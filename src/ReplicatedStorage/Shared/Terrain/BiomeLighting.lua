@@ -59,9 +59,9 @@ BiomeLighting.Day = {
 -- ores and enemies by at a distance.
 BiomeLighting.Night = {
 	Ambient = rgb(40, 44, 62),
-	OutdoorAmbient = rgb(118, 130, 168),
+	OutdoorAmbient = rgb(106, 117, 154),
 	Brightness = 2.2,
-	ExposureCompensation = 0.3,
+	ExposureCompensation = 0.22,
 	EnvironmentDiffuseScale = 0.45,
 	AirColor = rgb(120, 135, 175),
 	AirDecay = rgb(60, 70, 105),
@@ -88,14 +88,20 @@ BiomeLighting.Dusk = {
 -- Fully underground. Dim enough that a cave reads as unexplored and a
 -- placed light makes a real difference, not so dark that the walls next to
 -- the player vanish.
+--
+-- The Atmosphere must thin out here, not turn into dark fog: it scatters the
+-- SKY's light whatever its Color is, so any density glows teal-grey inside a
+-- sealed cave and lifts the whole thing (measured 2026-11-16: density 0.22
+-- in a sealed room lit it like an overcast day). With the air gone, Ambient
+-- alone sets how dark a cave is.
 BiomeLighting.Cave = {
-	Ambient = rgb(26, 26, 33),
+	Ambient = rgb(82, 80, 94),
 	OutdoorAmbient = rgb(70, 72, 82),
 	ExposureCompensation = 0,
 	EnvironmentDiffuseScale = 0.08,
 	AirColor = rgb(14, 14, 19),
 	AirDecay = rgb(8, 8, 12),
-	AirDensity = 0.48,
+	AirDensity = 0.03,
 	AirOffset = 0,
 	AirHaze = 0,
 	AirGlare = 0,

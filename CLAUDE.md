@@ -72,6 +72,18 @@ like (name plate, flash, damage number, death burst) is in `EnemyFeedback`.
 Per-creature behaviour goes in `Creatures/` (CreatureKit, VoxelMoves) or
 `Bosses/`, never in EnemyService.
 
+### Lighting (client)
+
+`StarterPlayerScripts/WorldLighting` owns Ambient, OutdoorAmbient,
+Brightness, exposure, the Atmosphere and the `BlockboundColor` grade, per
+player: clock, then biome mood, then cave. The looks are data in
+`Shared/Terrain/BiomeLighting`; tune there. `LightingPreset` (server) only
+sets the static setup once. Underground = the server's `Depth` attribute
+(PlayerBiome) AND rays up hitting `GeneratedTerrain`. A cinematic that needs
+the light creates `SignusDuskGrade` / `WishGrade` in Lighting or sets the
+Lighting attribute `LightingHold = true`; WorldLighting stops writing while
+either holds.
+
 ## Dependency rules
 
 - Dependencies point one way. Terrain modules form a DAG, roughly:

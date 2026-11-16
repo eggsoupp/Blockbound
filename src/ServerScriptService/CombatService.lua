@@ -121,6 +121,8 @@ local function pushStats(player, defense)
 
 	defense = defense or CombatService.getDefense(player)
 	sentDefense[player] = defense
+	-- For the biome scroll, which shows it beside the biome's recommendation.
+	player:SetAttribute("Defense", defense)
 
 	CombatStatsRE:FireClient(player, {
 		health = humanoid.Health,

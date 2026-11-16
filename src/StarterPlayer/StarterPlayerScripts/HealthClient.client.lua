@@ -386,7 +386,7 @@ local function setDefence(defense, reduction)
 		return
 	end
 
-	defenceLabel.Text = string.format("DEF %d  -%d%%", defense, math.floor((reduction or 0) * 100 + 0.5))
+	defenceLabel.Text = string.format("DEF %d", defense)
 	defence.Visible = true
 end
 

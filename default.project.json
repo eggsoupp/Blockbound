@@ -46,6 +46,9 @@
         "WorldLighting": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/WorldLighting.client.lua"
         },
+        "BiomeScroll": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/BiomeScroll.client.lua"
+        },
         "TouchControls": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/TouchControls.client.lua"
         },
@@ -735,6 +738,9 @@
           "$ignoreUnknownInstances": true,
           "CombatConfig": {
             "$path": "src/ReplicatedStorage/Shared/Combat/CombatConfig.lua"
+          },
+          "BiomeProgression": {
+            "$path": "src/ReplicatedStorage/Shared/Combat/BiomeProgression.lua"
           },
           "WeaponConfig": {
             "$path": "src/ReplicatedStorage/Shared/Combat/WeaponConfig.lua"

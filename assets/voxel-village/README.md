@@ -77,3 +77,9 @@ Only the world place needs it, because islands have no village.
 - `Trade/TradeStations` binds the pads.
 - `ShopClient` opens the Aspect Shop from the merchant's `StarfallShop` prompt.
 - `VillageAmbience.client` animates the merchant's idle and the waystone star.
+
+## MeshParts, not unions
+
+The live models are MeshParts made from this same box data, so the loading
+screen can preload them. After rebuilding the unions, redo the swap:
+see `assets/voxel-meshes/README.md`.

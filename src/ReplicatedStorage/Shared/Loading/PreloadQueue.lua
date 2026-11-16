@@ -9,7 +9,7 @@
 		queue:progress(2)        -- doneWeight, totalWeight over tiers 1 and 2
 		queue:remaining(1)       -- tier-1 jobs not finished yet
 		queue:waitingOn(2, 1.0)  -- tier-2 jobs worth waiting for (not stuck)
-		queue:setMaxTier(3)      -- let background jobs start
+		queue:setMaxTier(4)      -- let background jobs start
 		queue:setWorkers(2)      -- fewer workers once the game is playing
 		queue:setReserve(0)      -- stop keeping a worker free for tier 1
 		queue.Progressed         -- fires (job) whenever a job finishes
@@ -25,8 +25,9 @@
 
 	TIERS
 	  1  essential   the loading screen waits for these (up to its deadline)
-	  2  first pass  loaded while the screen is up, if there is time
-	  3  background  only once the screen has gone
+	  2  your own    the player's own effects: the screen waits a little
+	  3  extras      loaded while the screen is up, never waited for
+	  4  background  only once the screen has gone
 
 	Nothing here ever waits on a job. A worker stuck on an asset that will not
 	answer just stays stuck, and the others carry on with the queue; the screen
@@ -38,7 +39,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local PreloadQueue = {}
 PreloadQueue.__index = PreloadQueue
 
-local TIERS = 3
+local TIERS = 4
 local SLOW_AFTER = 1.0
 
 function PreloadQueue.new(workers: number)
@@ -52,11 +53,11 @@ function PreloadQueue.new(workers: number)
 
 	self.maxTier = 2
 	self.target = math.max(1, workers)
-	-- Workers kept free of tier 2 and 3, for essentials that arrive late (the
+	-- Workers kept free of the lower tiers, for essentials that arrive late (the
 	-- hotbar comes from the server a second or two in). Set to 0 once only
 	-- background work is left.
 	self.reserve = 1
-	self.runningLow = 0 -- running jobs of tier 2 or 3
+	self.runningLow = 0 -- running jobs of tier 2 and below
 	self.running = 0
 	self.idle = {} -- worker threads parked until there is work
 	self.current = nil -- the job started most recently

@@ -20,6 +20,8 @@
 	already hold two samples there). A biome announced in the last
 	REPEAT_SECONDS is not announced again, so walking a border does not flap.
 	Island: the plot under the player (IslandPlots), named after its owner.
+	The biome or plot the player joins in is not announced, only one they
+	walk into after it.
 
 	QA: set the LocalPlayer attribute BiomeScrollTest to a biome name (or
 	"Island") to show it now, cooldown or not.
@@ -461,6 +463,10 @@ local function islandInfo(plot)
 	}
 end
 
+-- The place the player joins in is not announced: the scroll is for walking
+-- into somewhere new. The first biome (or plot) seen is only remembered.
+local arrived = false
+
 local function announce(info, force)
 	if not info then
 		return
@@ -470,6 +476,12 @@ local function announce(info, force)
 		return
 	end
 	current = info.key
+	if not arrived and not force then
+		arrived = true
+		lastAnnounced[info.key] = now
+		return
+	end
+	arrived = true
 	local last = lastAnnounced[info.key]
 	if last and now - last < REPEAT_SECONDS and not force then
 		return

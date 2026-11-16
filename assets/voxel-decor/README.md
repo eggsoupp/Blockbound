@@ -66,3 +66,9 @@ names, kinds, recipes and heights. `Shared.Building.DecorModels` clones the
 voxel model and adds the code-side parts: the hinge, an invisible Seat, flame
 emitters, lights and rungs. `ServerScriptService.DecorServer` makes doors
 swing, lights go out and back on, and seats seat you.
+
+## MeshParts, not unions
+
+The live models are MeshParts made from this same box data, so the loading
+screen can preload them. After rebuilding the unions, redo the swap:
+see `assets/voxel-meshes/README.md`.

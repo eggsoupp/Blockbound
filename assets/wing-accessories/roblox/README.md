@@ -25,3 +25,9 @@ UpperTorso's BodyBackAttachment and keeps the character's `Flying` attribute;
 `StarterPlayerScripts.WingAnimator` animates the joints on every client.
 In Studio, a `DebugWings` attribute on the player (an item name) shows a pair
 without wearing it.
+
+## MeshParts, not unions
+
+The live models are MeshParts made from this same box data, so the loading
+screen can preload them. After rebuilding the unions, redo the swap:
+see `assets/voxel-meshes/README.md`.

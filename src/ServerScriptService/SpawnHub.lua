@@ -123,7 +123,10 @@ local function label(part, title, subtitle, height)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = false
+	-- Drawn over the village's own roofs and canopies (the merchant's stall
+	-- and the trade booths hid theirs), instead of being raised above them.
+	-- MaxDistance keeps it to the plaza.
+	gui.AlwaysOnTop = true
 	gui.Adornee = part
 	local function line(text, y, h, color)
 		local t = Instance.new("TextLabel")

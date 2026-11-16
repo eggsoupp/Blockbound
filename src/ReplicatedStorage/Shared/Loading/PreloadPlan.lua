@@ -8,21 +8,34 @@
 		plan:essentials()            -- UI art, fonts, the player's own clips
 		plan:inventory(snapshot)     -- the hotbar's tools, worn wings, shots
 		plan:abilities({ "Fireball" })
-		plan:firstPass()             -- what the device has time for
+		plan:firstPass()             -- extras the device has time for
+		plan:nearby(position, 90)    -- what is around the spawn point
+		plan:character(character)    -- the avatar, its accessories, wings
 		plan:background()            -- everything else, after the screen
 
 	THE ORDER
 	  1 essential   Theme's pixel atlas and item atlas, the font, every
 	                locomotion / weapon / tool / flight clip (small, and the
-	                player's own body), the swing trail, and the hotbar's
-	                tools. The screen waits for these, up to its deadline.
-	  2 first pass  The equipped abilities' effects, worn wings, the weapon
-	                shots of a legendary on the hotbar; on a computer also the
-	                rest of the tools and the weapon shot library. Capped by
-	                the device's budget; what does not fit drops to 3.
-	  3 background  Boss and enemy assets, every other ability's effects, the
+	                player's own body), the swing trail, the hotbar's tools,
+	                the character as it stands (avatar, worn wings) and the
+	                meshes and textures around the spawn point. The screen
+	                waits for these, up to its deadline.
+	  2 your own    The equipped abilities' effects, the worn wings' model,
+	                the weapon shots of a legendary on the hotbar. The screen
+	                waits a moment for these. Capped by the device's ownWeight;
+	                what does not fit drops to 4.
+	  3 extras      On a computer, the rest of the tools and the weapon shot
+	                library: loaded while the screen is up, never waited for.
+	                Capped by extraWeight.
+	  4 background  Boss and enemy assets, every other ability's effects, the
 	                terrain props, wings nobody is wearing. Loaded after the
 	                screen has faded, with fewer workers.
+
+	Village models and wings are unions. A union's geometry is not an asset
+	PreloadAsync can fetch: it arrives with the part when streaming sends it.
+	The loading screen waits for that itself (RequestStreamAroundAsync, the
+	WornWings model on the character); this plan only fetches what such
+	models point at (mesh ids, textures, decals).
 
 	Animations here are the published ones. LocomotionAnimations and
 	SwingAnimations build KeyframeSequences in code, so there is nothing of
@@ -38,16 +51,17 @@ local PreloadPlan = {}
 
 --[[
 	Per device: workers while the screen is up, workers once playing, and how
-	much first-pass weight (roughly, assets) the screen may take on. A phone
-	gets fewer of each - a slower radio, and less to spare while it renders.
+	much weight (roughly, assets) of the player's own effects (tier 2) and of
+	extras (tier 3) the screen may take on. A phone gets fewer of each - a
+	slower radio, and less to spare while it renders.
 
 	Few workers on purpose. Measured in Studio (2026-11-07): 10 workers loaded
 	no faster than 4 - the engine's own queue is the limit - but decoding that
 	much at once halved the frame rate the screen animates at.
 ]]
 PreloadPlan.Budgets = {
-	desktop = { workers = 4, backgroundWorkers = 3, firstPassWeight = 1200 },
-	mobile = { workers = 4, backgroundWorkers = 2, firstPassWeight = 160 },
+	desktop = { workers = 4, backgroundWorkers = 3, ownWeight = 400, extraWeight = 1200 },
+	mobile = { workers = 4, backgroundWorkers = 2, ownWeight = 160, extraWeight = 0 },
 }
 
 --[[
@@ -216,7 +230,8 @@ function PreloadPlan.new(queue, device: string)
 	self.queue = queue
 	self.device = if PreloadPlan.Budgets[device] then device else "desktop"
 	self.budget = PreloadPlan.Budgets[self.device]
-	self.firstPassWeight = 0
+	-- Weight taken on so far, per capped tier.
+	self.weights = { [2] = 0, [3] = 0 }
 	-- item (an Instance or an asset id) -> the job it was queued in
 	self.owners = {}
 	self.serial = 0
@@ -229,21 +244,24 @@ function Plan:owner(item)
 end
 
 --[[
-	Queues one job, holding tier 2 to the device's budget: once the first pass
-	is full, more first-pass work waits for the background instead.
+	Queues one job, holding tiers 2 and 3 to the device's budget: once one is
+	full, more of its work waits for the background instead.
 ]]
+local CAPS = { [2] = "ownWeight", [3] = "extraWeight" }
+
 function Plan:_add(job, tier: number)
 	local existing = self.queue:get(job.key)
 	if existing and existing.tier <= tier then
 		return existing
 	end
 
-	if tier == 2 then
+	local cap = CAPS[tier]
+	if cap then
 		local weight = job.weight or 1
-		if self.firstPassWeight + weight > self.budget.firstPassWeight then
-			tier = 3
+		if self.weights[tier] + weight > (self.budget[cap] or 0) then
+			tier = 4
 		else
-			self.firstPassWeight += weight
+			self.weights[tier] += weight
 		end
 	end
 
@@ -440,19 +458,27 @@ end
 
 --[[
 	The hotbar's tools are essential: they are in the player's hand the moment
-	the screen goes. Worn wings and the shots a legendary on the hotbar fires
-	are the player's own effects, so they come in the first pass.
+	the screen goes. Wings and the shots a legendary on the hotbar fires are
+	the player's own effects, so they come in tier 2.
+
+	Returns the name of the wings worn in the accessory column, if any: the
+	screen waits for the server to put that pair on the character.
 ]]
-function Plan:inventory(snapshot)
+function Plan:inventory(snapshot): string?
 	if type(snapshot) ~= "table" then
-		return
+		return nil
 	end
 
 	local hotbar = 9
+	local accessories = { first = 37, last = 41 }
 	local constants = load(ReplicatedStorage:FindFirstChild("InventoryConstants"))
 	if constants and type(constants.HotbarSlots) == "number" then
 		hotbar = constants.HotbarSlots
 	end
+	if constants and type(constants.AccessoryRange) == "table" then
+		accessories = constants.AccessoryRange
+	end
+	local worn = nil
 
 	local toolsFolder = ReplicatedStorage:FindFirstChild("Tools")
 	local wingsFolder = ReplicatedStorage:FindFirstChild("WingAssets")
@@ -472,7 +498,13 @@ function Plan:inventory(snapshot)
 			end
 			local pair = wingsFolder and wingsFolder:FindFirstChild(name)
 			if pair then
-				table.insert(wings, pair)
+				if index >= accessories.first and index <= accessories.last then
+					worn = name
+					-- On the player's back the moment the screen goes.
+					self:instances({ pair }, "your wings", 1)
+				else
+					table.insert(wings, pair)
+				end
 			end
 		end
 	end
@@ -482,6 +514,96 @@ function Plan:inventory(snapshot)
 	if shotsOnHotbar then
 		self:folder(ReplicatedStorage:FindFirstChild("WeaponShotLibrary"), "weapon effects", 2)
 	end
+	return worn
+end
+
+-- ---------------------------------------------------------------------------
+-- What the player will see first
+-- ---------------------------------------------------------------------------
+
+-- What a part (or a child of one) makes the client download, as a key that
+-- is the same for every copy: a hundred grass tufts are one fetch.
+local function contentKey(item: Instance): string?
+	local key = nil
+	if item:IsA("MeshPart") then
+		key = item.MeshId .. "|" .. item.TextureID
+	elseif item:IsA("Decal") then -- Texture is a Decal
+		key = item.Texture
+	elseif item:IsA("SpecialMesh") then
+		key = item.MeshId .. "|" .. item.TextureId
+	elseif item:IsA("SurfaceAppearance") then
+		-- Its maps cannot be read from a script; one per parent's mesh.
+		local parent = item.Parent
+		key = "sa|" .. (if parent and parent:IsA("MeshPart") then parent.MeshId else item.Name)
+	end
+	if key == nil or key == "" or key == "|" then
+		return nil
+	end
+	return key
+end
+
+--[[
+	Everything around `position` that downloads something - the spawn
+	village's textures, ground cover meshes, block faces - once per distinct
+	asset. Called by the screen when streaming has sent the area. Essential:
+	this is the first thing on screen when it fades.
+]]
+function Plan:nearby(position: Vector3, radius: number, label: string?)
+	local params = OverlapParams.new()
+	local character = game:GetService("Players").LocalPlayer.Character
+	if character then
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+	end
+	local parts = workspace:GetPartBoundsInRadius(position, radius, params)
+
+	local entries, seen = {}, {}
+	local function consider(item: Instance)
+		local key = contentKey(item)
+		if key and not seen[key] then
+			seen[key] = true
+			table.insert(entries, {
+				key = key,
+				weight = 1,
+				make = function()
+					return item
+				end,
+			})
+		end
+	end
+	for _, part in ipairs(parts) do
+		consider(part)
+		for _, child in ipairs(part:GetChildren()) do
+			consider(child)
+		end
+	end
+	self:_batch(entries, label or "the world", 1)
+	return #entries, #parts
+end
+
+-- The character as it stands: avatar clothes and accessories, the worn
+-- wings and whatever effects hang off them. One job per call; call again
+-- once the appearance or the wings arrive.
+function Plan:character(character: Instance, label: string?)
+	local entries, seen = {}, {}
+	for _, item in ipairs(character:GetDescendants()) do
+		local key = contentKey(item)
+		if not key and (item:IsA("Clothing") or item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam")) then
+			key = item:GetFullName() .. "#" .. item.ClassName
+		end
+		if key and not seen[key] then
+			seen[key] = true
+			table.insert(entries, {
+				key = key,
+				weight = 1,
+				make = function()
+					return item
+				end,
+			})
+		end
+	end
+	self:_batch(entries, label or "your character", 1)
+	return #entries
 end
 
 function Plan:abilities(names: { string })
@@ -507,39 +629,39 @@ function Plan:abilities(names: { string })
 end
 
 -- ---------------------------------------------------------------------------
--- 2. The first pass
+-- 3. Extras
 -- ---------------------------------------------------------------------------
 
--- What a computer has time for while the screen is up. A phone keeps its
--- budget for the player's own things above.
+-- What a computer has time for while the screen is up; the screen does not
+-- wait for any of it. A phone keeps its radio for the player's own things.
 function Plan:firstPass()
-	if self.device ~= "desktop" then
+	if (self.budget.extraWeight or 0) <= 0 then
 		return
 	end
-	self:folder(ReplicatedStorage:FindFirstChild("Tools"), "tools", 2)
-	self:folder(ReplicatedStorage:FindFirstChild("WeaponShotLibrary"), "weapon effects", 2)
+	self:folder(ReplicatedStorage:FindFirstChild("Tools"), "tools", 3)
+	self:folder(ReplicatedStorage:FindFirstChild("WeaponShotLibrary"), "weapon effects", 3)
 end
 
 -- ---------------------------------------------------------------------------
--- 3. The background
+-- 4. The background
 -- ---------------------------------------------------------------------------
 
 function Plan:background()
 	for _, entry in ipairs(PreloadPlan.Background) do
 		if entry.folder then
-			self:folder(ReplicatedStorage:FindFirstChild(entry.folder), entry.label, 3, entry.whole)
+			self:folder(ReplicatedStorage:FindFirstChild(entry.folder), entry.label, 4, entry.whole)
 		end
 		for _, name in ipairs(entry.modules or {}) do
-			self:moduleTextures(VFX:FindFirstChild(name), entry.label, 3)
+			self:moduleTextures(VFX:FindFirstChild(name), entry.label, 4)
 		end
 		for _, name in ipairs(entry.enemyModules or {}) do
 			local enemies = Shared:FindFirstChild("Enemies")
-			self:moduleTextures(enemies and enemies:FindFirstChild(name), entry.label, 3)
+			self:moduleTextures(enemies and enemies:FindFirstChild(name), entry.label, 4)
 		end
 		if entry.allParticles then
 			for _, child in ipairs(VFX:GetChildren()) do
 				if string.match(child.Name, "Particles$") and not entry.except[child.Name] then
-					self:moduleTextures(child, entry.label, 3)
+					self:moduleTextures(child, entry.label, 4)
 				end
 			end
 		end

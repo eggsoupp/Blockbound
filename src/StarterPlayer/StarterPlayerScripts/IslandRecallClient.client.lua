@@ -158,11 +158,9 @@ end
 -- Home is the island chosen with /switchisland (ActiveIsland); standing on it,
 -- the button leads back to the world instead.
 local function goingHome(): boolean
-	return not (
-		PlaceConfig.isIsland()
-		and workspace:GetAttribute("IslandOwnerId") == player.UserId
-		and (workspace:GetAttribute("IslandSlot") or 1) == (player:GetAttribute("ActiveIsland") or 1)
-	)
+	-- An island server always holds the player's own island (IslandLobby),
+	-- so from there the button only ever leads back to the world.
+	return not PlaceConfig.isIsland()
 end
 
 local function destinationText(destination: string?): string
@@ -180,8 +178,6 @@ local function refreshIcon()
 	drawIcon(if goingHome() then ISLAND_SPRITE else WORLD_SPRITE)
 end
 refreshIcon()
-workspace:GetAttributeChangedSignal("IslandOwnerId"):Connect(refreshIcon)
-workspace:GetAttributeChangedSignal("IslandSlot"):Connect(refreshIcon)
 player:GetAttributeChangedSignal("ActiveIsland"):Connect(refreshIcon)
 
 

@@ -24,8 +24,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local BlockConfig = require(Shared:WaitForChild("Blocks"):WaitForChild("BlockConfig"))
 local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
-local ChunkEdits = require(Shared.Terrain:WaitForChild("ChunkEdits"))
-local IslandConfig = require(Shared.Terrain:WaitForChild("IslandConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 
 local IS_ISLAND = PlaceConfig.isIsland()
@@ -132,12 +130,9 @@ RequestPlaceBlock.OnServerEvent:Connect(function(player, slotIndex, a, b, c)
 		return
 	end
 
-	-- An island stores every change in one save, which has a size limit. Mining
-	-- is never refused - the island bounds it - but building past the limit is.
-	if IS_ISLAND and ChunkEdits.getStats().totalEdits >= IslandConfig.MaxEdits then
-		sendResult(player, false, "Your island has reached its build limit")
-		return
-	end
+	-- An island's build limit, and whether its owner lets this player build
+	-- at all, are answered per island by the terrain's edit guard (IslandLobby),
+	-- which PlaceBlock and StationService.place both ask.
 
 	local placed, reason
 

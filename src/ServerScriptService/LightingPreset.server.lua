@@ -1,12 +1,17 @@
--- Blockbound's base lighting. The existing Day/Night Cycle owns the clock.
+-- Blockbound's base lighting: the static setup and which effects exist.
+-- The Day/Night Cycle owns the clock. Everything that changes with the clock,
+-- the biome or going underground (ambient, brightness, exposure, atmosphere,
+-- the BlockboundColor grade) is lit per player by WorldLighting.client.lua
+-- from Shared/Terrain/BiomeLighting. This script only writes its Day look once,
+-- and never again: a server write replicates and would fight the client.
 -- LightingStyle and PrioritizeLightingQuality are also set in the Rojo project
 -- because some Studio versions restrict changing them from gameplay scripts.
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local DAY_AMBIENT = Color3.fromRGB(110, 110, 115)
-local DAY_OUTDOOR = Color3.fromRGB(155, 155, 160)
-local NIGHT_AMBIENT = Color3.fromRGB(30, 35, 55)
-local NIGHT_OUTDOOR = Color3.fromRGB(45, 55, 80)
+local DAY = require(
+	ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Terrain"):WaitForChild("BiomeLighting")
+).Day
 
 local function configureStudioProperty(property, value)
 	local ok = pcall(function()
@@ -22,9 +27,11 @@ end
 configureStudioProperty("LightingStyle", Enum.LightingStyle.Soft)
 configureStudioProperty("PrioritizeLightingQuality", true)
 Lighting.GlobalShadows = true
-Lighting.Brightness = 2.2
-Lighting.ExposureCompensation = 0
-Lighting.EnvironmentDiffuseScale = 0.7
+Lighting.Brightness = DAY.Brightness
+Lighting.ExposureCompensation = DAY.ExposureCompensation
+Lighting.EnvironmentDiffuseScale = DAY.EnvironmentDiffuseScale
+Lighting.Ambient = DAY.Ambient
+Lighting.OutdoorAmbient = DAY.OutdoorAmbient
 -- Pixel-textured blocks should read as matte rather than glossy plastic.
 Lighting.EnvironmentSpecularScale = 0
 Lighting.ShadowSoftness = 0.25
@@ -50,19 +57,19 @@ end
 
 local correction = effect("ColorCorrectionEffect", "BlockboundColor", false)
 -- Gently temper the vivid block palette, especially grass and foliage.
-correction.Saturation = -0.1
-correction.Contrast = 0
-correction.Brightness = 0
-correction.TintColor = Color3.new(1, 1, 1)
+correction.Saturation = DAY.Saturation
+correction.Contrast = DAY.Contrast
+correction.Brightness = DAY.GradeBrightness
+correction.TintColor = DAY.Tint
 correction.Enabled = true
 
 local atmosphere = effect("Atmosphere", "Atmosphere", true)
-atmosphere.Density = 0.22
-atmosphere.Offset = 0.15
-atmosphere.Color = Color3.fromRGB(220, 225, 235)
-atmosphere.Decay = Color3.fromRGB(125, 130, 140)
-atmosphere.Haze = 0.7
-atmosphere.Glare = 0.05
+atmosphere.Density = DAY.AirDensity
+atmosphere.Offset = DAY.AirOffset
+atmosphere.Color = DAY.AirColor
+atmosphere.Decay = DAY.AirDecay
+atmosphere.Haze = DAY.AirHaze
+atmosphere.Glare = DAY.AirGlare
 
 local bloom = effect("BloomEffect", "Bloom", true)
 bloom.Intensity = 0.08
@@ -80,15 +87,3 @@ for _, child in Lighting:GetChildren() do
 		child.Enabled = false
 	end
 end
-
-local function updateAmbient()
-	local hour = Lighting.ClockTime
-	-- Smooth sunrise from 05:00–08:00 and sunset from 17:00–20:00.
-	local daylight = math.clamp(math.min((hour - 5) / 3, (20 - hour) / 3), 0, 1)
-	daylight = daylight * daylight * (3 - 2 * daylight)
-	Lighting.Ambient = NIGHT_AMBIENT:Lerp(DAY_AMBIENT, daylight)
-	Lighting.OutdoorAmbient = NIGHT_OUTDOOR:Lerp(DAY_OUTDOOR, daylight)
-end
-
-Lighting:GetPropertyChangedSignal("ClockTime"):Connect(updateAmbient)
-updateAmbient()

@@ -148,7 +148,11 @@ local function watchCharacter(character)
 	task.spawn(function()
 		while root.Parent and character.Parent do
 			if root.Position.Y < RESCUE_Y then
-				root.CFrame = spawn.CFrame + Vector3.new(0, 6, 0)
+				-- In an island server each player has their own island and
+				-- their own spawn on it (IslandLobby sets RespawnLocation).
+				local player = Players:GetPlayerFromCharacter(character)
+				local home = (player and player.RespawnLocation) or spawn
+				root.CFrame = home.CFrame + Vector3.new(0, 6, 0)
 				root.AssemblyLinearVelocity = Vector3.zero
 			end
 			task.wait(1)

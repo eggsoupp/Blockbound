@@ -43,14 +43,17 @@
         "BiomeSky": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/BiomeSky.client.lua"
         },
+        "WorldLighting": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WorldLighting.client.lua"
+        },
         "TouchControls": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/TouchControls.client.lua"
         },
         "IslandRecallClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/IslandRecallClient.client.lua"
         },
-        "IslandPickerClient": {
-          "$path": "src/StarterPlayer/StarterPlayerScripts/IslandPickerClient.client.lua"
+        "IslandSettingsClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/IslandSettingsClient.client.lua"
         },
         "PauseMenu": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/PauseMenu.client.lua",
@@ -394,6 +397,9 @@
           "BiomeSkies": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeSkies.lua"
           },
+          "BiomeLighting": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeLighting.lua"
+          },
           "NoiseField": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/NoiseField.lua"
           },
@@ -432,6 +438,9 @@
           },
           "IslandShape": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/IslandShape.lua"
+          },
+          "IslandPlots": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/IslandPlots.lua"
           },
           "CaveConfig": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/CaveConfig.lua"
@@ -872,6 +881,30 @@
             "CastPose": {
               "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/CastPose.lua"
             },
+            "WorldrendVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/WorldrendVFX.lua"
+            },
+            "CrimsonParticles": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/CrimsonParticles.lua"
+            },
+            "VfxMeshes": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/VfxMeshes.lua"
+            },
+            "CrimsonRendVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/CrimsonRendVFX.lua"
+            },
+            "WaterBladeVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/WaterBladeVFX.lua"
+            },
+            "TideFlipbooks": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/TideFlipbooks.lua"
+            },
+            "TideWater": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/TideWater.lua"
+            },
+            "DominionVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/DominionVFX.lua"
+            },
             "ThunderVFX": {
               "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/ThunderVFX.lua"
             },
@@ -944,6 +977,18 @@
           },
           "PenumbraMotion": {
             "$path": "src/ReplicatedStorage/Shared/Abilities/PenumbraMotion.lua"
+          },
+          "WorldrendPlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/WorldrendPlan.lua"
+          },
+          "CrimsonRendPlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/CrimsonRendPlan.lua"
+          },
+          "WaterBladePlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/WaterBladePlan.lua"
+          },
+          "DominionPlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/DominionPlan.lua"
           },
           "ThunderPlan": {
             "$path": "src/ReplicatedStorage/Shared/Abilities/ThunderPlan.lua"
@@ -1222,6 +1267,18 @@
         },
         "Penumbra": {
           "$path": "src/ServerScriptService/Abilities/Penumbra.lua"
+        },
+        "Worldrend": {
+          "$path": "src/ServerScriptService/Abilities/Worldrend.lua"
+        },
+        "CrimsonRend": {
+          "$path": "src/ServerScriptService/Abilities/CrimsonRend.lua"
+        },
+        "WaterBlade": {
+          "$path": "src/ServerScriptService/Abilities/WaterBlade.lua"
+        },
+        "DreadDominion": {
+          "$path": "src/ServerScriptService/Abilities/DreadDominion.lua"
         },
         "Thunderhead": {
           "$path": "src/ServerScriptService/Abilities/Thunderhead.lua"
@@ -1535,8 +1592,8 @@
       "IslandService": {
         "$path": "src/ServerScriptService/IslandService.server.lua"
       },
-      "IslandDirectory": {
-        "$path": "src/ServerScriptService/IslandDirectory.lua"
+      "IslandLobby": {
+        "$path": "src/ServerScriptService/IslandLobby.lua"
       },
       "TravelCommands": {
         "$path": "src/ServerScriptService/TravelCommands.server.lua"

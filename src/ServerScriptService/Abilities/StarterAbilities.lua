@@ -208,7 +208,7 @@ end
 
 function Ability.duration() return Plan.duration() end
 function Ability.cast(context)
-	if context.abilityName=="Fireball" or context.abilityName=="WaterBlade" then projectile(context)
+	if context.abilityName=="Fireball" then projectile(context)
 	elseif context.abilityName=="WindBurst" then wind(context)
 	elseif context.abilityName=="EchoStep" then
 		local destination=context.prepared.destination

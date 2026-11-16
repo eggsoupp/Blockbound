@@ -98,6 +98,10 @@ ContentAudit.VfxAssets = {
 	ThunderVFX = {"PackAssembly"},
 	PenumbraVFX = {"PackAssembly", "EclipseParticles", "CastPose", "ImpactFX", "AbilityKit"},
 	SignusVFX = {"SignusFX", "SignusParticles", "SignusVisuals", "SignusChoreography", "SignusAssemblies"},
+	WorldrendVFX = {"SignusVFX", "SignusVisuals", "SignusChoreography", "SignusAssemblies", "PackAssembly", "CastPose"},
+	CrimsonRendVFX = {"CrimsonParticles", "CastPose", "ImpactFX", "AbilityKit", "PackAssembly"},
+	WaterBladeVFX = {"TideWater", "TideFlipbooks", "VfxMeshes", "CastPose", "ImpactFX", "AbilityKit", "PackAssembly"},
+	DominionVFX = {"CrimsonParticles", "CastPose", "ImpactFX", "AbilityKit", "PackAssembly"},
 }
 
 -- Swing animations ToolConfig leaves blank on purpose (see ToolConfig.Animations).
@@ -109,10 +113,12 @@ ContentAudit.NoCastAnimationByDesign = {
 	Cataclysm = "cast and impact are communicated by authored particles",
 	Fireball = "particle charge and release",
 	WindBurst = "particle gather and directional pressure fan",
-	WaterBlade = "particle charge and crescent slash",
+	WaterBlade = "overhead slam posed in code by CastPose",
 	EchoStep = "departure, travel ribbon and arrival particles",
 	BlockWall = "physical terrain movement and dust particles",
 	Penumbra = "posed in code by CastPose (ground and flying poses differ)",
+	VioletTempest = "Crimson Rend: overhead-to-downward swing posed in code by CastPose",
+	RiftMaelstrom = "Dread Dominion: standing will pose posed in code by CastPose",
 }
 
 -- Every field ItemDefinitions documents or a system reads. Anything else is

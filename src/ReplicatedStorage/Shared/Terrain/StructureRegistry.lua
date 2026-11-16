@@ -676,6 +676,34 @@ local function getCandidates(cx, cz)
 
 	local list = {}
 
+	--[[
+		A place made of repeats of one template (the Island place's plots): a
+		chunk is a copy of a template chunk, moved. Its candidates are that
+		chunk's, moved with it - same rolls, same species, same turn - rather
+		than rolled again from this chunk's own position, which would grow
+		every plot a different set of trees. gx, gz and the patch stay the
+		template's, since those are what every later roll is made from.
+	]]
+	if options.templateChunk then
+		local tcx, tcz, shiftX, shiftZ = options.templateChunk(cx, cz)
+		if tcx == nil or tcx ~= cx or tcz ~= cz then
+			if tcx ~= nil then
+				for _, source in ipairs(getCandidates(tcx, tcz)) do
+					local copy = table.clone(source)
+					copy.x = source.x + shiftX
+					copy.z = source.z + shiftZ
+					copy.cx, copy.cz = cx, cz
+					copy.hashX, copy.hashZ = source.hashX or source.x, source.hashZ or source.z
+					copy.accepted = nil
+					table.insert(list, copy)
+				end
+			end
+			candidateCache[key] = list
+			candidateCacheCount += 1
+			return list
+		end
+	end
+
 	local minBlockX = cx * chunkSize
 	local minBlockZ = cz * chunkSize
 	local maxBlockX = minBlockX + chunkSize - 1
@@ -930,7 +958,7 @@ end
 	is what keeps cross-border structures identical on both sides.
 ]]
 function BuildContext:random(salt)
-	return hashUnit(self.blockX, self.blockZ, self.defIndex, SALT_CUSTOM + (salt or 0))
+	return hashUnit(self.hashX, self.hashZ, self.defIndex, SALT_CUSTOM + (salt or 0))
 end
 
 local function makeContext(candidate, writer)
@@ -938,6 +966,10 @@ local function makeContext(candidate, writer)
 		writer = writer,
 		blockX = candidate.x,
 		blockZ = candidate.z,
+		-- What `random` rolls from: the position, or for a copy of a template
+		-- structure the template's (see getCandidates).
+		hashX = candidate.hashX or candidate.x,
+		hashZ = candidate.hashZ or candidate.z,
 		surfaceY = candidate.surfaceY,
 		biome = candidate.biome,
 		variant = candidate.variant,
@@ -1345,6 +1377,10 @@ end
 	                       radius is the definition's footprint radius, so a
 	                       provider can check the ground under the whole base
 	                       (TerrainManager refuses footprints over cave air).
+	  templateChunk        optional function(cx, cz) -> tcx, tcz, shiftX, shiftZ
+	                       for a place built from repeats of one template: the
+	                       chunk this one copies and the blocks it is moved by,
+	                       or nil where nothing stands. See getCandidates.
 	}
 ]]
 function StructureRegistry.init(opts)

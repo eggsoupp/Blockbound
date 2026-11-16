@@ -470,6 +470,27 @@ function ChunkStreaming.start()
 	RunService.Heartbeat:Connect(onHeartbeatMovement)
 end
 
+--[[
+	Keeps a square of chunks loaded for the life of the server, whoever is or
+	is not near them: one more use on each, like a player who never leaves.
+	For ground that everyone should be able to see from afar - the islands of
+	an Island lobby. Built after everything players are waiting for.
+]]
+function ChunkStreaming.keepLoaded(centreCX, centreCZ, radius)
+	for dx = -radius, radius do
+		for dz = -radius, radius do
+			local cx, cz = centreCX + dx, centreCZ + dz
+			local key = chunkKey(cx, cz)
+			if isChunkInBounds(cx, cz) and not ChunkQueue.kept[key] then
+				ChunkQueue.kept[key] = { cx = cx, cz = cz }
+				usageCounts[key] = (usageCounts[key] or 0) + 1
+				pendingUnload[key] = nil
+			end
+		end
+	end
+	ChunkQueue.stale = true
+end
+
 function ChunkStreaming.hold(reason)
 	generationHolds[reason] = true
 end

@@ -470,6 +470,7 @@ if PlaceConfig.isIsland() then
 		WorldFloorY = true,
 		WorldSeed = true,
 		EdgeFalloffBlocks = true,
+		MaxStoredEdits = true,
 	}
 	for key, value in pairs(IslandConfig.Terrain) do
 		assert(overridable[key], "[TerrainConfig] IslandConfig.Terrain cannot override " .. key)

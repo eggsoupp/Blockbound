@@ -1,0 +1,233 @@
+--[[
+	WorldLighting
+
+	Lights the world for where this player is: the clock (day, dusk, night),
+	the biome they stand in, and how far underground they are. The looks are
+	data in Shared/Terrain/BiomeLighting. A client write to Lighting does not
+	replicate, so every player sees their own.
+
+	The server's LightingPreset sets the static parts (style, shadows, which
+	effects exist) and a plain day look for anyone without this script; from
+	here on this script owns Ambient, OutdoorAmbient, Brightness, exposure,
+	the Atmosphere and the BlockboundColor grade.
+
+	Underground = server Depth (blocks below the generated ground, from
+	PlayerBiome) AND cover (rays up from the head stopped by terrain). Depth
+	alone would darken the bottom of an open pit; cover alone would darken
+	the shade of a tree or a roof.
+
+	Steps aside while a cinematic holds the light: Signus's phase-two dusk
+	(SignusDuskGrade) and the wish night (WishGrade) write the same
+	properties. They capture what this script last wrote and restore it, so
+	the light picks up again without a jump.
+]]
+
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local BiomeLighting = require(
+	ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Terrain"):WaitForChild("BiomeLighting")
+)
+
+local player = Players.LocalPlayer
+
+local DAY = BiomeLighting.Day
+local NIGHT = BiomeLighting.Night
+local DUSK = BiomeLighting.Dusk
+local CAVE = BiomeLighting.Cave
+local BIOMES = BiomeLighting.Biomes
+local DETECT = BiomeLighting.CaveDetect
+local RATES = BiomeLighting.Rates
+
+local HOLDS = { "SignusDuskGrade", "WishGrade" }
+local COVER_INTERVAL = 0.25
+
+local FIELDS = {}
+for key in DAY do
+	table.insert(FIELDS, key)
+end
+
+local function lerp(a, b, t)
+	if typeof(a) == "Color3" then
+		return a:Lerp(b, t)
+	end
+	return a + (b - a) * t
+end
+
+local function copyInto(dst, src)
+	for _, key in FIELDS do
+		dst[key] = src[key]
+	end
+end
+
+-- Moves the keys `partial` names toward its values by t.
+local function overlay(dst, partial, t)
+	if t <= 0 or not partial then
+		return
+	end
+	for key, value in partial do
+		local current = dst[key]
+		if current ~= nil then
+			dst[key] = lerp(current, value, t)
+		end
+	end
+end
+
+-- 0 at night, 1 from 08:00 to 17:00, eased through dawn and dusk. The same
+-- curve SignusSky reads, so its dusk agrees with this light.
+local function daylight(hour)
+	local d = math.clamp(math.min((hour - 5) / 3, (20 - hour) / 3), 0, 1)
+	return d * d * (3 - 2 * d)
+end
+
+local function approach(current, target, rate, dt)
+	return current + (target - current) * (1 - math.exp(-rate * dt))
+end
+
+-- Cover: how many of five rays up from the head hit terrain -------------------
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.IgnoreWater = true
+
+local rayDirections
+do
+	local tilt = math.rad(DETECT.TiltDegrees)
+	local up, side = math.cos(tilt) * DETECT.RayLength, math.sin(tilt) * DETECT.RayLength
+	rayDirections = {
+		Vector3.new(0, DETECT.RayLength, 0),
+		Vector3.new(side, up, 0),
+		Vector3.new(-side, up, 0),
+		Vector3.new(0, up, side),
+		Vector3.new(0, up, -side),
+	}
+end
+
+local terrainRoot = nil
+local function coverWeight()
+	terrainRoot = terrainRoot or workspace:FindFirstChild("GeneratedTerrain")
+	local character = player.Character
+	local head = character and character:FindFirstChild("Head")
+	if not (terrainRoot and head) then
+		return 0
+	end
+	rayParams.FilterDescendantsInstances = { terrainRoot }
+	local origin = head.Position
+	local hits = 0
+	for _, direction in rayDirections do
+		if workspace:Raycast(origin, direction, rayParams) then
+			hits += 1
+		end
+	end
+	return DETECT.CoverByHits[hits] or 0
+end
+
+local function depthWeight()
+	local depth = player:GetAttribute("Depth")
+	if type(depth) ~= "number" then
+		return 0
+	end
+	return math.clamp((depth - DETECT.StartDepth) / (DETECT.FullDepth - DETECT.StartDepth), 0, 1)
+end
+
+-- State ------------------------------------------------------------------------
+
+local target = {}
+local current = {}
+copyInto(current, DAY)
+
+local biomeWeights = {}
+for name in BIOMES do
+	biomeWeights[name] = 0
+end
+
+local caveTarget = 0
+local caveWeight = 0
+local coverClock = 0
+local firstFrame = true
+
+local grade = Lighting:WaitForChild("BlockboundColor", 10)
+local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+
+local function held()
+	for _, name in HOLDS do
+		if Lighting:FindFirstChild(name) then
+			return true
+		end
+	end
+	return Lighting:GetAttribute("LightingHold") == true
+end
+
+local function write(look)
+	Lighting.Ambient = look.Ambient
+	Lighting.OutdoorAmbient = look.OutdoorAmbient
+	Lighting.Brightness = look.Brightness
+	Lighting.ExposureCompensation = look.ExposureCompensation
+	Lighting.EnvironmentDiffuseScale = look.EnvironmentDiffuseScale
+
+	if not (atmosphere and atmosphere.Parent) then
+		atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	end
+	if atmosphere then
+		atmosphere.Color = look.AirColor
+		atmosphere.Decay = look.AirDecay
+		atmosphere.Density = look.AirDensity
+		atmosphere.Offset = look.AirOffset
+		atmosphere.Haze = look.AirHaze
+		atmosphere.Glare = look.AirGlare
+	end
+
+	if not (grade and grade.Parent) then
+		grade = Lighting:FindFirstChild("BlockboundColor")
+	end
+	if grade then
+		grade.TintColor = look.Tint
+		grade.Saturation = look.Saturation
+		grade.Contrast = look.Contrast
+		grade.Brightness = look.GradeBrightness
+	end
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	-- Underground: sampled a few times a second, eased every frame.
+	coverClock -= dt
+	if coverClock <= 0 then
+		coverClock = COVER_INTERVAL
+		caveTarget = coverWeight() * depthWeight()
+	end
+	local caveRate = if caveTarget > caveWeight then RATES.CaveIn else RATES.CaveOut
+	caveWeight = approach(caveWeight, caveTarget, caveRate, dt)
+
+	local biome = player:GetAttribute("Biome")
+	for name, weight in biomeWeights do
+		local want = if name == biome then 1 else 0
+		biomeWeights[name] = if firstFrame then want else approach(weight, want, RATES.Biome, dt)
+	end
+
+	-- Build the look: clock, then dusk, then biome, then cave.
+	local day = daylight(Lighting.ClockTime)
+	for _, key in FIELDS do
+		target[key] = lerp(NIGHT[key], DAY[key], day)
+	end
+	overlay(target, DUSK, 4 * day * (1 - day))
+	for name, weight in biomeWeights do
+		if weight > 0.001 then
+			local mood = BIOMES[name]
+			overlay(target, mood.night, weight * (1 - day))
+			overlay(target, mood.day, weight * day)
+		end
+	end
+	overlay(target, CAVE, caveWeight)
+
+	local t = if firstFrame then 1 else 1 - math.exp(-RATES.Look * dt)
+	for _, key in FIELDS do
+		current[key] = lerp(current[key], target[key], t)
+	end
+	firstFrame = false
+
+	if not held() then
+		write(current)
+	end
+end)

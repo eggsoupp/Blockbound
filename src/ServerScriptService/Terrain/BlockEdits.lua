@@ -82,6 +82,36 @@ local TRACK_ORE = WorldZones.enabled
 	so it never promises ground it will be refused.
 ]]
 
+--[[
+	WHOSE GROUND (Island place)
+
+	An Island server holds several players' islands, so there every change
+	also has to be allowed by its owner. The island service installs one
+	function, guard(player, blockX, blockZ, placing) -> ok, reason, and it is
+	asked wherever a player's change arrives: BreakBlock, PlaceBlock,
+	InspectBlock (so no swing starts at ground that will be refused) and
+	CheckBuildZone / MayEdit for things that are not terrain blocks.
+
+	While a guard is installed, removeResolvedBlock refuses anything that did
+	not come through BreakBlock: a crater or a boss bite has no player the
+	owner could have given permission to. The open world installs none, and
+	pays one nil test per removed block.
+]]
+local editGuard = nil
+local guardPassed = false
+
+function BlockEdits.setEditGuard(guard)
+	editGuard = guard
+end
+
+-- May this player change the ground at this block column? ok, reason.
+function BlockEdits:MayEdit(player, blockX, blockZ, placing)
+	if not editGuard then
+		return true
+	end
+	return editGuard(player, blockX, blockZ, placing == true)
+end
+
 -- Why a block may not be put at this cell of a loaded chunk, or nil if it may.
 local function buildRefusal(data, cell, blockX, by, blockZ)
 	if isProtected(blockX, blockZ) then
@@ -313,6 +343,12 @@ function BlockEdits:InspectBlock(wx, wy, wz, initiator)
 		return nil, nil, "protected"
 	end
 
+	if editGuard and not editGuard(
+		initiator, data.minBlockX + index // CHUNK_SIZE, data.minBlockZ + index % CHUNK_SIZE, false
+	) then
+		return nil, nil, "no_permission"
+	end
+
 	local blockName = blockNameFor(data, cell, by)
 	if BlockConfig.isUnbreakable(blockName) then
 		return blockName, nil, "unbreakable"
@@ -336,6 +372,11 @@ end
 local function removeResolvedBlock(data, cell, by, refresh)
 	local index = cell - 1
 	if isProtected(data.minBlockX + index // CHUNK_SIZE, data.minBlockZ + index % CHUNK_SIZE) then
+		return false, nil, "protected"
+	end
+
+	-- See WHOSE GROUND: on an island only a player's own break gets through.
+	if editGuard and not guardPassed then
 		return false, nil, "protected"
 	end
 
@@ -414,12 +455,23 @@ function BlockEdits:BreakBlock(wx, wy, wz, initiator)
 	-- Usually already open from when the swing started (OpenEditZone); this
 	-- covers anything that breaks blocks without one, and keeps it alive.
 	local index = cell - 1
-	openEditZone(data.minBlockX + index // CHUNK_SIZE, data.minBlockZ + index % CHUNK_SIZE)
+	local blockX, blockZ = data.minBlockX + index // CHUNK_SIZE, data.minBlockZ + index % CHUNK_SIZE
+
+	guardPassed = false
+	if editGuard then
+		local allowed = editGuard(initiator, blockX, blockZ, false)
+		if not allowed then
+			return finish(false, nil, "no_permission")
+		end
+	end
+
+	openEditZone(blockX, blockZ)
 
 	-- A cave decoration several blocks tall is one piece: breaking any of
 	-- its blocks takes the rest, so no icicle tip is left in mid-air.
 	local stack, segment = stackOf(blockNameFor(data, cell, by))
 
+	guardPassed = true
 	local ok, item, reason = removeResolvedBlock(data, cell, by, stack == nil)
 	if stack and ok then
 		for k = 1, #stack do
@@ -428,8 +480,10 @@ function BlockEdits:BreakBlock(wx, wy, wz, initiator)
 				removeResolvedBlock(data, cell, y, false)
 			end
 		end
+		guardPassed = false
 		refreshAdjacentColumns(data.cx, data.cz, index // CHUNK_SIZE, index % CHUNK_SIZE)
 	end
+	guardPassed = false
 	return finish(ok, item, reason)
 end
 
@@ -529,6 +583,13 @@ function BlockEdits:PlaceBlock(player, blockX, by, blockZ, blockName)
 		return finish(false, refusal)
 	end
 
+	if editGuard then
+		local allowed, why = editGuard(player, blockX, blockZ, true)
+		if not allowed then
+			return finish(false, why or "You can't build here")
+		end
+	end
+
 	if reservedCells[key..":"..cell..":"..by] then return finish(false,"A block is moving here") end
 	if isPresentInData(data, cell, by) then
 		return finish(false, "Cell occupied")
@@ -586,7 +647,14 @@ end
 	concerned? Returns ok, reason. For builders that are not terrain blocks
 	(StationService), so stations obey the same zones as blocks do.
 ]]
-function BlockEdits:CheckBuildZone(blockX, by, blockZ)
+function BlockEdits:CheckBuildZone(blockX, by, blockZ, player)
+	if editGuard then
+		local allowed, why = editGuard(player, blockX, blockZ, true)
+		if not allowed then
+			return false, why or "You can't build here"
+		end
+	end
+
 	if not isStarter(blockX, blockZ) then
 		return true
 	end

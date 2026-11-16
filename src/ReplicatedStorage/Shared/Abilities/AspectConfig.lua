@@ -53,8 +53,8 @@ AspectConfig.Definitions = {
 	},
 	Storm = {
 		displayName = "Storm", rarity = "Rare", order = 5, icon = "tome_lightning",
-		blurb = "Thunder and a lightning step.",
-		abilities = { "Thunderhead", "EchoStep" },
+		blurb = "Thunder, comets, lightning step",
+		abilities = { "Thunderhead", "EchoStep", "AzureComet" },
 	},
 	Ink = {
 		displayName = "Ink", rarity = "Rare", order = 6, icon = "orb_shadow",
@@ -68,13 +68,13 @@ AspectConfig.Definitions = {
 	},
 	Chaos = {
 		displayName = "Chaos", rarity = "Legendary", order = 8, icon = "tome_blood",
-		blurb = "Rifts, tempests, world's end.",
+		blurb = "Rends, dread, the world's end.",
 		abilities = { "Cataclysm", "RiftMaelstrom", "VioletTempest" },
 	},
 	Celestial = {
 		displayName = "Celestial", rarity = "Legendary", order = 9, icon = "moon_charm_gold",
-		blurb = "Starlight and falling comets.",
-		abilities = { "CelestialLance", "AzureComet", "EclipsePrison", "Penumbra" },
+		blurb = "Starlight, eclipse, a rift beam",
+		abilities = { "CelestialLance", "Worldrend", "EclipsePrison", "Penumbra" },
 	},
 	Divinity = {
 		displayName = "Divinity", rarity = "Legendary", order = 10, icon = "sun_charm",

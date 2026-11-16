@@ -5,12 +5,18 @@ local CombatAudio = require(game:GetService("ReplicatedStorage").Shared.Audio.Co
 --   splash  a towering burst of toon water, spray thrown high, rings on the
 --           ground, and impact frames, a shake and a punch for anyone close
 --   surge   three widening rings of geysers race out from the splash
--- Every visible effect is an authored particle, trail or flipbook; Parts are
--- invisible emitter hosts only.
+--   drain   the puddle left behind breathes bubbles as it drains
+-- The orb is a TideWater ball of water that swells, wobbles and stretches
+-- along its flight; the splash adds TideWater's crown, geyser of shards and
+-- puddle to the toon water, and each surge geyser is a burst of shards
+-- (2026-11-16, with Water Blade's rework). The rest is authored particles,
+-- trails and flipbooks.
 local Plan = require(script.Parent.Parent.DelugePlan)
 local Kit = require(script.Parent.AbilityKit)
 local ImpactFX = require(script.Parent.ImpactFX)
 local Library = require(script.Parent.DelugeParticles)
+local Water = require(script.Parent.TideWater)
+local Flipbooks = require(script.Parent.TideFlipbooks)
 
 local VFX = {}
 local T = Plan.Tuning
@@ -51,9 +57,10 @@ local SOUND_SPLASH = "impact.water"
 local SOUND_BOOM = CombatAudio.ids.boom_deep1
 
 function VFX.preload()
+	Water.preload()
 	if preloaded then return end
 	preloaded = true
-	Kit.preload(Kit.textures(Library, Sheets), {SOUND_GATHER, SOUND_SPLASH, SOUND_BOOM})
+	Kit.preload(Kit.textures(Library, Sheets, Flipbooks.Library), {SOUND_GATHER, SOUND_SPLASH, SOUND_BOOM})
 end
 
 function VFX.duration()
@@ -123,6 +130,17 @@ function VFX.play(payload, scope)
 		Lifetime = 0.22, LightEmission = 0.8, Brightness = 1.6, FaceCamera = true, Enabled = false,
 	})
 	local orbLight = Kit.light(orb, SEA, 16)
+	-- The water itself, and bubbles glinting in it and shed off it.
+	local ball = Water.orb(folder, "Deluge")
+	local glints = Water.emitter("Gloss", core, {
+		Color = colors(Water.Colors.GLOSS), Size = Water.scaled(Flipbooks.Library.Gloss.Size, 1.3, 0.4), Speed = NumberRange.new(0.5, 1.5),
+		SpreadAngle = Vector2.new(180, 180), Lifetime = NumberRange.new(0.5, 0.8), Acceleration = Vector3.zero, Rate = 7, LockedToPart = true,
+	})
+	local shedding = Water.emitter("Bubble", core, {
+		Color = colors(Water.Colors.BUBBLE), Size = Water.scaled(Flipbooks.Library.Bubble.Size, 1.1, 0.4), Speed = NumberRange.new(1, 4),
+		SpreadAngle = Vector2.new(180, 180), Lifetime = NumberRange.new(0.8, 1.3), Rate = 12,
+	})
+	local ORB = 5.5
 
 	-- Splash ------------------------------------------------------------------
 	local splashFrame = CFrame.lookAt(landing, landing + normal)
@@ -156,6 +174,20 @@ function VFX.play(payload, scope)
 		{emitter("Ripple", flat, {Size = ns(26), Color = colors(FOAM, SEA), LightInfluence = 0, EmissionDirection = Enum.NormalId.Front}), 1},
 	}
 	local splashLight = Kit.light(base, SEA, 40)
+	local waterPose, waterLand = Water.splash(folder, landing, {
+		scale = 1.25, height = 1.2, born = hitAt, puddleLife = T.Aftermath + 0.4, seed = payload.seed or 11, particles = 0.7,
+	})
+	local drainHost = Kit.host(folder, "Drain", CFrame.new(landing + Vector3.new(0, 0.4, 0)), Vector3.new(15, 0.2, 15))
+	local draining = {
+		Water.emitter("Bubble", drainHost, {
+			Color = colors(Water.Colors.BUBBLE), EmissionDirection = Enum.NormalId.Top, Size = Water.scaled(Flipbooks.Library.Bubble.Size, 1.9, 0.45),
+			Speed = NumberRange.new(1.5, 4), SpreadAngle = Vector2.new(20, 20), Rate = 8,
+		}),
+		Water.emitter("Gloss", drainHost, {
+			Color = colors(Water.Colors.GLOSS), EmissionDirection = Enum.NormalId.Top, Size = Water.scaled(Flipbooks.Library.Gloss.Size, 1.6, 0.4),
+			Speed = NumberRange.new(1.5, 3.5), SpreadAngle = Vector2.new(25, 25), Rate = 4,
+		}),
+	}
 	local lingering = {
 		emitter("Mist", high, {Size = curve({0, 6}, {1, 12}), Lifetime = NumberRange.new(1, 1.4), Rate = 7, Speed = NumberRange.new(2, 5),
 			SpreadAngle = Vector2.new(180, 180), Color = ColorSequence.new(FOAM), Transparency = curve({0, 1}, {0.3, 0.6}, {1, 1}),
@@ -170,6 +202,7 @@ function VFX.play(payload, scope)
 	-- Geyser spots on each ring, dropped onto whatever ground is under them.
 	local params = Kit.rayParams({folder})
 	local rings = {}
+	local surgeBodies = {}
 	for index, radius in ipairs(T.SurgeRings) do
 		local count = math.round(radius * 0.75)
 		local spin = random:NextNumber(0, math.pi * 2)
@@ -180,6 +213,12 @@ function VFX.play(payload, scope)
 			local hit = workspace:Raycast(around + Vector3.new(0, 6, 0), Vector3.new(0, -14, 0), params)
 			if hit then
 				-- Flipbooks are centred on their emitter, so the splash sits raised.
+				-- A burst of water shards under each geyser.
+				local shards = Water.splash(folder, hit.Position, {
+					scale = 0.3, height = 1.4, born = Plan.surgeAt(index) + random:NextNumber(0, 0.04), crown = false, particles = 0,
+					seed = index * 97 + i,
+				})
+				table.insert(surgeBodies, shards)
 				table.insert(spots, {
 					ground = Kit.attachment(base, CFrame.new(hit.Position + Vector3.new(0, 0.3, 0))),
 					raised = Kit.attachment(base, CFrame.new(hit.Position + Vector3.new(0, 4.5, 0))),
@@ -219,6 +258,23 @@ function VFX.play(payload, scope)
 				swirl.Size, blob.Size = ns(5.5), ns(4.5)
 			end
 			if elapsed < T.Gather then orb.CFrame = CFrame.new(position) end
+			-- The ball swells and wobbles while it gathers, then stretches
+			-- along its flight.
+			local wobble = math.sin(elapsed * 31) * 0.07
+			local size
+			if elapsed < T.Gather then
+				local d = 0.6 + (ORB - 0.6) * Kit.smooth(elapsed / T.Gather)
+				size = Vector3.new(d * (1 + wobble), d * (1 - wobble), d * (1 + wobble))
+			else
+				size = Vector3.new(ORB * (0.86 + wobble * 0.5), ORB * (0.86 - wobble * 0.5), ORB * 1.35)
+			end
+			ball.set(orb.CFrame, size, math.min(1, elapsed / 0.08))
+		else
+			ball.hide()
+		end
+		waterPose(elapsed)
+		for _, pose in ipairs(surgeBodies) do
+			pose(elapsed)
 		end
 		local gathering = elapsed < T.Gather
 		local flying = elapsed >= T.Gather and elapsed < hitAt
@@ -233,6 +289,9 @@ function VFX.play(payload, scope)
 		local age = elapsed - hitAt
 		splashLight.Brightness = if age >= 0 then math.exp(-age * 5) * 3 else 0
 		Kit.setEnabled(lingering, age >= 0.1 and age < T.Aftermath - 0.5)
+		Kit.setEnabled(draining, age >= 0.3 and age < T.Aftermath - 0.2)
+		glints.Enabled = elapsed < hitAt
+		shedding.Enabled = elapsed < hitAt
 	end, {folder})
 
 	timeline.at(0, function()
@@ -240,6 +299,7 @@ function VFX.play(payload, scope)
 	end)
 	timeline.at(hitAt, function()
 		Kit.burst(splash)
+		waterLand()
 		Kit.sound(base, SOUND_SPLASH, 0.9, 0.9)
 		Kit.sound(base, SOUND_BOOM, 0.35, 0.75)
 		ImpactFX.hit(landing, {tint = SEA, pattern = "double", shake = 1.7, shakeDuration = 0.5, punch = 6, radius = 75})

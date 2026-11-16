@@ -7,12 +7,18 @@ local CombatAudio = require(game:GetService("ReplicatedStorage").Shared.Audio.Co
 --           bolt trailing a ribbon of spray, landing in a toon splash with a
 --           ripple ring and a shake; the last bolt adds impact frames and a
 --           punch
--- Every visible effect is an authored particle, Beam or Trail; Parts are
--- invisible emitter hosts only.
+-- 2026-11-16 (with Water Blade's rework): the pool is a TideWater puddle
+-- mesh under the rings, the stamp and every landing burst up as TideWater
+-- splashes (crown and shards), the orbs and bolts are TideWater balls of
+-- water, and bubbles rise off the pool. The stamp's mist is smaller: it
+-- used to bury the caster in blue cloud.
 local Plan = require(script.Parent.Parent.TidePlan)
 local Kit = require(script.Parent.AbilityKit)
 local ImpactFX = require(script.Parent.ImpactFX)
 local Library = require(script.Parent.TideParticles)
+local Water = require(script.Parent.TideWater)
+local Flipbooks = require(script.Parent.TideFlipbooks)
+local Meshes = require(script.Parent.VfxMeshes)
 
 local VFX = {}
 local T = Plan.Tuning
@@ -34,10 +40,19 @@ local SOUND_WATER = "impact.water"
 local SOUND_SWISH = "whoosh.light"
 
 function VFX.preload()
+	Water.preload()
 	if preloaded then return end
 	preloaded = true
-	Kit.preload(Kit.textures(Library, Sheets), {SOUND_WATER, SOUND_SWISH})
+	Kit.preload(Kit.textures(Library, Sheets, Flipbooks.Library), {SOUND_WATER, SOUND_SWISH})
 end
+
+-- The pool's surface: dark water with a sheen over it.
+local POOL_LAYERS = {
+	{ "PoolWater", Enum.Material.Neon, Color3.fromRGB(16, 92, 205), 0.45, Vector3.one },
+	{ "PoolSheen", Enum.Material.SmoothPlastic, Water.Colors.SHEEN, 0.3, Vector3.new(0.9, 1, 0.9) },
+}
+local PUDDLE = Meshes.Shape.TidePuddle
+local ORB_SIZE = 2.4
 
 function VFX.duration()
 	return Plan.duration()
@@ -116,10 +131,11 @@ local function summon(payload, scope)
 	local stamp = {
 		{emitter("Splash", feet, {Color = colors(FOAM, AQUA), Size = ns(9), Lifetime = NumberRange.new(0.5), LightEmission = 0.2,
 			LightInfluence = 0}), 2},
-		{emitter("Spray", feet, {Size = ns(10), Lifetime = NumberRange.new(0.6), LightInfluence = 0}), 2},
+		{emitter("Spray", feet, {Size = ns(6), Lifetime = NumberRange.new(0.5), LightInfluence = 0, Transparency = curve({0, 0.3}, {1, 1})}), 1},
 		{emitter("Ring", feet, {Color = colors(FOAM, AQUA), Size = curve({0, 2}, {1, 22}), Lifetime = NumberRange.new(0.35), Brightness = 1.5}), 1},
-		{emitter("Mist", feet, {Color = colors(FOAM, AQUA), Size = curve({0, 3}, {1, 7}), Speed = NumberRange.new(14, 22),
-			Lifetime = NumberRange.new(0.8), Drag = 4, LightInfluence = 0.3, Brightness = 1}), 10},
+		{emitter("Mist", feet, {Color = colors(FOAM, AQUA), Size = curve({0, 2}, {1, 4}), Speed = NumberRange.new(14, 22),
+			Lifetime = NumberRange.new(0.6), Drag = 4, LightInfluence = 0.3, Brightness = 1,
+			Transparency = curve({0, 0.3}, {1, 1})}), 4},
 		{emitter("Dots", feet, {Color = ColorSequence.new(FOAM), Speed = NumberRange.new(10, 20), SpreadAngle = Vector2.new(60, 60),
 			EmissionDirection = Enum.NormalId.Top, Acceleration = Vector3.new(0, -30, 0), Size = curve({0, 0}, {0.2, 0.6}, {1, 0}),
 			Lifetime = NumberRange.new(0.6, 1)}), 16},
@@ -139,15 +155,31 @@ local function summon(payload, scope)
 			Size = curve({0, 0}, {0.2, 0.4}, {1, 0}), ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume, Rate = 10}),
 	}
 	local poolLight = Kit.light(poolHost, AQUA, 22)
+	local poolWater = Water.meshes(folder, "TidePuddle", POOL_LAYERS)
+	local poolYaw = CFrame.Angles(0, Random.new(#payload.id):NextNumber(0, math.pi * 2), 0)
+	local stampPose, stampLand = Water.splash(folder, pool, {scale = 0.55, height = 0.8, born = 0, seed = #payload.id, particles = 0.5, spikes = false})
+	local rising = {
+		Water.emitter("Bubble", floor, {
+			Color = colors(Water.Colors.BUBBLE), EmissionDirection = Enum.NormalId.Top, Size = Water.scaled(Flipbooks.Library.Bubble.Size, 1.5, 0.45),
+			Speed = NumberRange.new(1.5, 4), SpreadAngle = Vector2.new(20, 20), Rate = 7,
+		}),
+		Water.emitter("Gloss", floor, {
+			Color = colors(Water.Colors.GLOSS), EmissionDirection = Enum.NormalId.Top, Size = Water.scaled(Flipbooks.Library.Gloss.Size, 1.2, 0.4),
+			Speed = NumberRange.new(1.5, 3.5), SpreadAngle = Vector2.new(25, 25), Rate = 3,
+		}),
+	}
 
 	-- The orbs --------------------------------------------------------------------
 	local orbs = {}
 	for i = 1, T.Shots do
 		local host = Kit.host(folder, "Orb" .. i, CFrame.new(pool))
 		local at = Kit.attachment(host)
-		orbs[i] = {host = host, emitters = {
-			emitter("Swirl", at, {Color = colors(FOAM, AQUA), Size = curve({0, 1.6}, {1, 2.4}), Lifetime = NumberRange.new(0.4), Rate = 16,
+		orbs[i] = {host = host, ball = Water.orb(folder, "Tide" .. i, 0.3), emitters = {
+			emitter("Swirl", at, {Color = colors(FOAM, AQUA), Size = curve({0, 1.2}, {1, 1.8}), Lifetime = NumberRange.new(0.4), Rate = 10,
 				LockedToPart = true, LightInfluence = 0, LightEmission = 0.2}),
+			Water.emitter("Gloss", at, {Color = colors(Water.Colors.GLOSS), Size = Water.scaled(Flipbooks.Library.Gloss.Size, 0.8, 0.3),
+				Speed = NumberRange.new(0.2, 0.8), SpreadAngle = Vector2.new(180, 180), Lifetime = NumberRange.new(0.5, 0.8),
+				Acceleration = Vector3.zero, Rate = 3, LockedToPart = true}),
 			emitter("Bubble", at, {Color = colors(FOAM, AQUA), Size = ns(2.2), Lifetime = NumberRange.new(1.2), Rate = 3, LockedToPart = true,
 				LightInfluence = 0}),
 			emitter("Flare", at, {Color = ColorSequence.new(AQUA), Size = ns(3), Rate = 8, LockedToPart = true}),
@@ -173,16 +205,36 @@ local function summon(payload, scope)
 			layoutCircle(ring, R * p, if elapsed > 0.3 then 0.6 * (1 - p) * fade else 0)
 		end
 		Kit.setEnabled(bubbling, elapsed > 0.2 and elapsed < total - 0.5)
+		Kit.setEnabled(rising, elapsed > 0.3 and elapsed < total - 0.6)
 		poolLight.Brightness = 1.2 * fade * open
+		for _, layer in ipairs(poolWater) do
+			local size = layer.spec[5]
+			local radius = R * 0.95 * open
+			layer.part.Size = PUDDLE.size * Vector3.new(radius * size.X, 1.5, radius * size.Z)
+			layer.part.CFrame = CFrame.new(pool + Vector3.new(0, 0.05 + 0.02 * size.Y, 0)) * poolYaw
+			layer.part.Transparency = 1 - layer.spec[4] * fade * math.min(1, elapsed / 0.1)
+		end
+		stampPose(elapsed)
 		local centre = if root and root.Parent then root.Position else payload.origin.Position
 		for i, orb in ipairs(orbs) do
 			local shown = not rig.fired[i] and elapsed > 0.15
 			Kit.setEnabled(orb.emitters, shown)
-			if shown then orb.host.CFrame = CFrame.new(Plan.orbit(centre, i, elapsed)) end
+			if shown then
+				local at = Plan.orbit(centre, i, elapsed)
+				orb.host.CFrame = CFrame.new(at)
+				-- Each ball rises out of the pool, then wobbles as it circles.
+				local grow = Kit.smooth((elapsed - 0.15) / 0.3)
+				local wobble = math.sin(elapsed * 17 + i * 1.9) * 0.08
+				local d = ORB_SIZE * grow
+				orb.ball.set(CFrame.new(at), Vector3.new(d * (1 + wobble), d * (1 - wobble), d * (1 + wobble)), grow * fade)
+			else
+				orb.ball.hide()
+			end
 		end
 	end, {folder})
 	timeline.at(0, function()
 		Kit.burst(stamp)
+		stampLand()
 		Kit.sound(poolHost, SOUND_WATER, 0.6, 0.8)
 		ImpactFX.shake(pool, 0.6, 0.25, 50)
 	end)
@@ -235,7 +287,6 @@ local function shot(payload, scope)
 	local splash = {
 		{emitter("Splash", splashAt, {Color = colors(FOAM, AQUA), Size = ns(7 * scale), Lifetime = NumberRange.new(0.45), LightEmission = 0.2,
 			LightInfluence = 0}), 2},
-		{emitter("Spray", splashAt, {Size = ns(7 * scale), Lifetime = NumberRange.new(0.55), LightInfluence = 0}), 1},
 		{emitter("Bubble", splashAt, {Color = colors(FOAM, AQUA), Size = ns(1.6), Lifetime = NumberRange.new(0.5), Speed = NumberRange.new(6, 12),
 			SpreadAngle = Vector2.new(60, 60), EmissionDirection = Enum.NormalId.Top, Acceleration = Vector3.new(0, -25, 0), LightInfluence = 0}), 5},
 		{emitter("Ring", splashAt, {Color = colors(FOAM, AQUA), Size = curve({0, 1}, {1, 10 * scale}), Lifetime = NumberRange.new(0.25),
@@ -243,12 +294,17 @@ local function shot(payload, scope)
 		{emitter("Dots", splashAt, {Color = ColorSequence.new(FOAM), Speed = NumberRange.new(14, 26), SpreadAngle = Vector2.new(70, 70),
 			EmissionDirection = Enum.NormalId.Top, Acceleration = Vector3.new(0, -50, 0), Size = curve({0, 0}, {0.15, 0.7}, {1, 0}),
 			Lifetime = NumberRange.new(0.5, 0.8)}), math.round(14 * scale)},
-		{emitter("Mist", splashAt, {Color = colors(FOAM, AQUA), Size = curve({0, 2}, {1, 4.5 * scale}), Speed = NumberRange.new(8, 12),
-			Lifetime = NumberRange.new(0.6), Drag = 4, LightInfluence = 0.3, Brightness = 1}), 5},
+		{emitter("Mist", splashAt, {Color = colors(FOAM, AQUA), Size = curve({0, 1.5}, {1, 2.5 * scale}), Speed = NumberRange.new(8, 12),
+			Lifetime = NumberRange.new(0.5), Drag = 4, LightInfluence = 0.3, Brightness = 1, Transparency = curve({0, 0.3}, {1, 1})}), 3},
 	}
 	local ripple = circle(landHost, 0.8, FOAM, 0.6, 0.15)
 	local rippleGlow = circle(landHost, 2.5, AQUA, 1, 0.1)
 	local light = Kit.light(landHost, AQUA, 16)
+	local ball = Water.orb(folder, "Bolt", 0.4)
+	local landPose, landBurst = Water.splash(folder, landing, {
+		scale = 0.38 * scale, height = 1.1, born = T.Flight, seed = payload.seed, particles = 0.45,
+		puddleLife = if final then 1 else nil,
+	})
 
 	local timeline = Kit.drive(scope, payload.startedAt, total, function(elapsed)
 		local flying = elapsed < T.Flight
@@ -257,7 +313,13 @@ local function shot(payload, scope)
 			local position = Plan.arc(from, landing, t)
 			local ahead = Plan.arc(from, landing, math.min(1, t + 0.05))
 			boltHost.CFrame = if (ahead - position).Magnitude > 0.01 then CFrame.lookAt(position, ahead) else CFrame.new(position)
+			-- Stretched along its flight.
+			local d = ORB_SIZE * (if final then 1.3 else 1)
+			ball.set(boltHost.CFrame, Vector3.new(d * 0.8, d * 0.8, d * 1.7), 1)
+		else
+			ball.hide()
 		end
+		landPose(elapsed)
 		Kit.setEnabled(body, flying)
 		for _, trail in ipairs(ribbon) do
 			if trail.Enabled ~= flying then trail.Enabled = flying end
@@ -275,6 +337,7 @@ local function shot(payload, scope)
 	end)
 	timeline.at(T.Flight, function()
 		Kit.burst(splash)
+		landBurst()
 		Kit.sound(landHost, SOUND_WATER, 0.45, rng:NextNumber(0.85, 1.15))
 		if final then
 			ImpactFX.hit(landing, {tint = AQUA, pattern = "double", shake = 1.2, shakeDuration = 0.35, punch = 4, radius = 70})

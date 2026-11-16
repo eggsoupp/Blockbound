@@ -124,6 +124,11 @@ local function strataJitter(blockX, blockZ)
 		return 0
 	end
 
+	-- Island place: every plot is a copy of one template, soil depth included.
+	if ColumnSource.templateBlock then
+		blockX, blockZ = ColumnSource.templateBlock(blockX, blockZ)
+	end
+
 	local v = math.sin(blockX * 91.7 + blockZ * 47.3 + baseSeed * 0.618) * 43758.5453
 	v -= math.floor(v)
 	return math.floor(v * (2 * STRATA_JITTER + 1)) - STRATA_JITTER

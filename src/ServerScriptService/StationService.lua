@@ -62,9 +62,9 @@ local spawnStation
 -- See StationService.setChangeListener.
 local changeListener = nil
 
-local function notifyChanged()
+local function notifyChanged(blockX, blockZ)
 	if changeListener then
-		changeListener()
+		changeListener(blockX, blockZ)
 	end
 end
 
@@ -466,7 +466,8 @@ function StationService.place(player, blockX, by, blockZ, stationId)
 			return false, if o == Vector3.zero then "Cell occupied" else "Not enough room"
 		end
 		-- The same spawn zones a block obeys (Shared.Terrain.WorldZones).
-		local allowed, zoneReason = TerrainManager:CheckBuildZone(x, y, z)
+		-- On an island, also whether its owner lets this player build.
+		local allowed, zoneReason = TerrainManager:CheckBuildZone(x, y, z, player)
 		if not allowed then
 			return false, zoneReason
 		end
@@ -480,7 +481,7 @@ function StationService.place(player, blockX, by, blockZ, stationId)
 		-- In the open world this chunk now has something to clear away once
 		-- it is abandoned; see removeInChunk.
 		TerrainManager:NoteChange(blockX, blockZ)
-		notifyChanged()
+		notifyChanged(blockX, blockZ)
 	end
 	return ok, reason
 end
@@ -553,7 +554,8 @@ function StationService.exportAll()
 end
 
 --[[
-	Called with no arguments whenever a player places or picks up a station.
+	Called whenever a player places or picks up a station, or a chest's
+	contents change, with the block column it stands in (blockX, blockZ).
 	Restores do not count: they change nothing that is not already saved.
 ]]
 function StationService.setChangeListener(listener)
@@ -915,9 +917,14 @@ function StationService.tryBreak(player, target)
 		return false, nil, "not_empty"
 	end
 
+	-- On somebody else's island, only with their say-so.
+	if not TerrainManager:MayEdit(player, station.x, station.z) then
+		return false, nil, "no_permission"
+	end
+
 	unregister(station)
 	destroyStation(station)
-	notifyChanged()
+	notifyChanged(station.x, station.z)
 
 	return true, station.stationId
 end
@@ -949,9 +956,17 @@ end
 	Something about a station changed that a save should keep - a chest's
 	contents. Marks the island unsaved, exactly as placing one does.
 ]]
-function StationService.markChanged()
-	notifyChanged()
+function StationService.markChanged(station)
+	if station then
+		notifyChanged(station.x, station.z)
+	else
+		notifyChanged()
+	end
 end
+
+-- Removes every station standing in a chunk, with nothing handed back: for
+-- an island being cleared out of its plot once it has been saved.
+StationService.removeInChunk = removeInChunk
 
 --[[
 	Is this player standing close enough to a live station of the given type?

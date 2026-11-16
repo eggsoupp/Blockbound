@@ -216,6 +216,9 @@ function TerrainManager:Init()
 
 		isInWorld = isBlockInWorld,
 
+		-- Island place only: every plot is a copy of one template island.
+		templateChunk = ColumnSource.templateChunk,
+
 		-- The island keeps its spawn clearing and beach free of trees; the
 		-- open world keeps structures off ground a cave has hollowed out.
 		allowStructureAt = function(blockX, blockZ, radius)
@@ -260,6 +263,24 @@ end
 function TerrainManager:GetChunk(cx, cz)
 	return chunks[chunkKey(cx, cz)]
 end
+
+-- Builds a chunk again from its ChunkEdits as they are now; false means it
+-- is busy and to ask again. See ChunkRegeneration.rebuild.
+function TerrainManager:RebuildChunk(cx, cz)
+	return ChunkRegeneration.rebuild(cx, cz)
+end
+
+-- Keeps a square of chunks loaded whether or not a player is near.
+function TerrainManager:KeepLoaded(cx, cz, radius)
+	ChunkStreaming.keepLoaded(cx, cz, radius)
+end
+
+-- Island place: who may change which ground. See BlockEdits.setEditGuard.
+function TerrainManager:SetEditGuard(guard)
+	BlockEdits.setEditGuard(guard)
+end
+
+TerrainManager.MayEdit = BlockEdits.MayEdit
 
 --[[
 	Pauses chunk generation until every hold is released. Chunks players walk

@@ -7,6 +7,7 @@ local Cues = {}
 local references = {
 	Fireball = {cast={{"cast.magic",.4,1.15}}, release={{"cast.launch",.45,1.15}}, hit={{"impact.fire",.65,1.05}}},
 	VioletTempest = {cast={{"cast.magic",.45,.85}}, strike={{"impact.lightning",.62,1.05}}},
+	WaterBlade = {cast={{"heavy_whoosh",.38,1.15}}, strike={{"impact.water",.75,.9},{"boss.splat",.35,1.05}}, surge={{"impact.water",.32,1.25}}},
 	CelestialLance = {cast={{"charge.energy",.45,1}}, release={{"cast.launch",.5,1.2},{"laser_shot",.3,1.1}}, hit={{"impact.energy",.65,1.05}}},
 	WraithfireOrb = {cast={{"cast.dark",.45,.8}}, release={{"cast.launch",.45,.85}}, hit={{"impact.fire",.6,.8},{"impact.dark",.36,1.15}}},
 	RiftMaelstrom = {cast={{"air_suction",.4,.8}}, pulse={{"ability_portal",.25,1.1}}, collapse={{"portal_close",.45,.8},{"impact.dark",.65,.9}}},

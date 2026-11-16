@@ -51,9 +51,16 @@ IslandConfig.Seed = 718201
 	Applied over TerrainConfig in the Island place, before its derived values
 	are computed.
 
-	13 x 13 chunks is 208 blocks, 832 studs, across: the island in the middle
-	and a wide margin of sky around it to build out into. Nothing outside the
-	island generates, so the margin costs nothing until someone builds there.
+	One island's cell is 9 x 9 chunks - 144 blocks, 576 studs, across: the
+	island in the middle and a margin of sky around it to build out into. The
+	place holds a 3 x 3 square of those cells, six of which are plots
+	(Shared.Terrain.IslandPlots), so it is 27 chunks a side. Nothing outside an
+	island generates, so the sky costs nothing until someone builds there.
+
+	MaxStoredEdits is what ChunkEdits may hold before it starts forgetting
+	edits for chunks that are not loaded. On an island a forgotten edit would
+	be missing from the next save, so it has to cover every plot filled to
+	MaxEdits at once, with room to spare.
 
 	The floor sits just under the tip of the island's spike. Below it nothing
 	can exist, so it is also how far down anyone can build. It has to stay
@@ -61,8 +68,9 @@ IslandConfig.Seed = 718201
 	UndersideLumps), which IslandShape clamps to two blocks above the floor.
 ]]
 IslandConfig.Terrain = {
-	GridChunksX = 13,
-	GridChunksZ = 13,
+	GridChunksX = 27,
+	GridChunksZ = 27,
+	MaxStoredEdits = 1300000,
 	WorldFloorY = -12,
 	WorldSeed = IslandConfig.Seed,
 

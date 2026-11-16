@@ -190,6 +190,33 @@ function ChunkRegeneration.noteChange(blockX, blockZ)
 	end
 end
 
+--[[
+	Builds a chunk again from its ChunkEdits as they are now, for a caller that
+	has just replaced them (an island being loaded into a plot, or cleared out
+	of one). Works whether or not regeneration is running.
+
+	Returns true when there is nothing left to do: the chunk was not standing,
+	or it has been taken down and queued. false when it cannot be touched yet -
+	mid-build, or holding blocks in flight - and the caller should ask again:
+	a chunk that was mid-build may have replayed the old edits.
+]]
+function ChunkRegeneration.rebuild(cx, cz)
+	local key = chunkKey(cx, cz)
+	if generatingChunks[key] or pinnedChunks[key] then
+		return false
+	end
+
+	if chunks[key] then
+		ChunkBuilder.unloadChunk(cx, cz)
+		rebuiltCount += 1
+		if ChunkData.isWanted(key) then
+			-- First in line: somebody is probably standing on it.
+			ChunkQueue.enqueue(cx, cz, 0)
+		end
+	end
+	return true
+end
+
 -- listener(cx, cz) runs when a chunk is reset, loaded or not. It must not
 -- yield, and must not edit terrain.
 function ChunkRegeneration.onReset(listener)

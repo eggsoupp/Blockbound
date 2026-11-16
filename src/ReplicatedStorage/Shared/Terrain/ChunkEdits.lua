@@ -341,6 +341,25 @@ function ChunkEdits.forEachChunk(visit)
 end
 
 --[[
+	One chunk's edits, for a save that covers part of the world (one island of
+	a lobby): the same live maps forEachChunk hands over, under the same rules,
+	or nil when the chunk has none.
+]]
+function ChunkEdits.read(chunkKey)
+	local entry = chunkStore[chunkKey]
+	if entry and entry.count > 0 then
+		return entry.removed, entry.placed
+	end
+	return nil
+end
+
+-- How many edits a chunk holds.
+function ChunkEdits.countIn(chunkKey)
+	local entry = chunkStore[chunkKey]
+	return if entry then entry.count else 0
+end
+
+--[[
 	Loads saved edits for one chunk, as a list of { cell, by, blockName|false }
 	where false means "removed". Returns how many were new.
 

@@ -1245,6 +1245,13 @@ function InventoryStore.isReadOnly(player)
 	return session ~= nil and session.readOnly
 end
 
+-- Whether this player's load has finished, well or badly: every section that
+-- had something stored has been handed it by now.
+function InventoryStore.isLoaded(player)
+	local session = sessions[player.UserId]
+	return session ~= nil and not session.loading
+end
+
 --[[
 	Whether any save or release is still being written, for anyone.
 

@@ -433,9 +433,33 @@ EnemyService.inSafeZone = inSafeZone
 	hurt, and then only after whoever hurt it (EnemyService.damage records
 	them in entry.provokedBy).
 ]]
+--[[
+	Wild flyers stay out of caves.
+
+	A flyer moves straight through anything, so one that chased whoever was
+	nearest dived through the ground at a player in a cave below. A wild
+	flyer now leaves alone anybody who is underground (PlayerBiome's Depth,
+	blocks of generated ground over them, at least CAVE_DEPTH), and gives up
+	a chase when its target goes down. Ghosts (`seesThroughWalls`) keep
+	hunting through rock; that is what they are. On the surface nothing
+	changes. (Sight lines would be the wrong test: wild packs are spawned
+	out of sight on purpose, so a flyer that needed one never woke up.)
+]]
+local CAVE_DEPTH = EnemyConfig.Spawning.caveDepth
+
+local function staysAboveGround(entry): boolean
+	return entry.wild == true and entry.def.movement == "Fly" and not entry.def.seesThroughWalls
+end
+
+local function isUnderground(player): boolean
+	local depth = player:GetAttribute("Depth")
+	return type(depth) == "number" and depth >= CAVE_DEPTH
+end
+
 local function findTarget(entry, position)
 	local best, bestDistance = nil, entry.def.aggroRange
 	local passive = entry.def.passive
+	local surfaceOnly = staysAboveGround(entry)
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		local character = player.Character
@@ -452,7 +476,7 @@ local function findTarget(entry, position)
 
 		if hrp and humanoid and humanoid.Health > 0 then
 			local distance = (hrp.Position - position).Magnitude
-			if distance < bestDistance then
+			if distance < bestDistance and not (surfaceOnly and isUnderground(player)) then
 				best, bestDistance = player, distance
 			end
 		end
@@ -611,11 +635,47 @@ end
 	generated terrain alike, and drops into anything that has been mined out.
 	GetSurfaceY - the terrain column height - would only see the last of those,
 	which is what previously let slimes hop straight through walls.
+
+	Asked from the FEET (GetStandY), not from the pivot plus a climb: that
+	start could be inside a low cave's ceiling, and the hopper then landed on
+	top of the rock over its head. `referenceY` is the pivot, as before.
+
+	Feet buried deeper than the climb (a block placed on it, a bad spawn)
+	fall back to the old scan, which lifts it out instead of letting it sink.
 ]]
 local function supportAt(entry, x, z, referenceY)
-	return TerrainManager:GetSupportY(
-		x, z, referenceY, entry.def.scanUpBlocks, entry.def.scanDownBlocks
-	)
+	local def = entry.def
+	local feetY = referenceY - entry.feetOffset
+	local stand = TerrainManager:GetStandY(x, z, feetY, def.scanUpBlocks, def.scanDownBlocks)
+	if stand then
+		return stand
+	end
+	if TerrainManager:IsSolidAt(
+		math.floor(x / STUD_SIZE),
+		math.floor(feetY / STUD_SIZE + 0.001),
+		math.floor(z / STUD_SIZE)
+	) then
+		return TerrainManager:GetSupportY(x, z, referenceY, def.scanUpBlocks, def.scanDownBlocks)
+	end
+	return nil
+end
+
+--[[
+	Studs of open air above a hopper's head in its own column, up to `limit`
+	studs (more counts as `limit`). A jump is never higher than this, so a
+	slime in a low tunnel makes low hops instead of rising into the rock.
+]]
+local function headroomAt(entry, x, z, headY, limit)
+	local blockX = math.floor(x / STUD_SIZE)
+	local blockZ = math.floor(z / STUD_SIZE)
+	local first = math.floor(headY / STUD_SIZE)
+	local last = math.floor((headY + limit) / STUD_SIZE)
+	for by = first, last do
+		if TerrainManager:IsSolidAt(blockX, by, blockZ) then
+			return math.max(0, by * STUD_SIZE - headY)
+		end
+	end
+	return limit
 end
 
 --[[
@@ -631,6 +691,72 @@ local function blockedAt(x, y, z)
 		math.floor(y / STUD_SIZE),
 		math.floor(z / STUD_SIZE)
 	)
+end
+
+-- How much of a body's radius the wall test reaches out to. A little short
+-- of all of it, so a slime can still squeeze through a gap its own width.
+local EDGE_SHARE = 0.8
+
+--[[
+	Does a body moving its edge from (ox, oz) to (px, pz) push into rock, at
+	the feet, the head, or (a body taller than two blocks) halfway up? Only
+	where the point it is leaving was open; see stepHop.
+]]
+local function bodyEnters(px, pz, ox, oz, feetY, feetNow, headY, headNow)
+	if blockedAt(px, feetY, pz) and not blockedAt(ox, feetNow, oz) then
+		return true
+	end
+	if blockedAt(px, headY, pz) and not blockedAt(ox, headNow, oz) then
+		return true
+	end
+	if headY - feetY > STUD_SIZE * 2 then
+		local midY, midNow = (feetY + headY) * 0.5, (feetNow + headNow) * 0.5
+		if blockedAt(px, midY, pz) and not blockedAt(ox, midNow, oz) then
+			return true
+		end
+	end
+	return false
+end
+
+-- A jelly body (SlimeBody) stretches tall as it takes off; the ceiling tests
+-- count it this much taller than it measured at spawn.
+local BODY_STRETCH = 1.4
+
+local function collisionHeight(entry)
+	return if entry.body then entry.height * BODY_STRETCH else entry.height
+end
+
+--[[
+	On landing, slides the body out of any wall its edge came down into: the
+	in-air test only watches the LEADING edge, so dropping off a step left the
+	trailing half of a slime inside the step. Each axis is pushed to the
+	block boundary, and only when the centre is not in rock (or a gap
+	narrower than the body would push it into the other wall).
+]]
+local function pushClear(px, pz, level, reach)
+	if blockedAt(px + reach, level, pz) and not blockedAt(px - reach, level, pz) then
+		px = math.floor((px + reach) / STUD_SIZE) * STUD_SIZE - reach - 0.05
+	elseif blockedAt(px - reach, level, pz) and not blockedAt(px + reach, level, pz) then
+		px = (math.floor((px - reach) / STUD_SIZE) + 1) * STUD_SIZE + reach + 0.05
+	end
+	if blockedAt(px, level, pz + reach) and not blockedAt(px, level, pz - reach) then
+		pz = math.floor((pz + reach) / STUD_SIZE) * STUD_SIZE - reach - 0.05
+	elseif blockedAt(px, level, pz - reach) and not blockedAt(px, level, pz + reach) then
+		pz = (math.floor((pz - reach) / STUD_SIZE) + 1) * STUD_SIZE + reach + 0.05
+	end
+	return px, pz
+end
+
+local function settleClear(x, z, feetY, headY, reach)
+	if reach <= 0 then
+		return x, z
+	end
+	local px, pz = pushClear(x, z, feetY, reach)
+	px, pz = pushClear(px, pz, headY, reach)
+	if blockedAt(px, feetY, pz) or blockedAt(px, headY, pz) then
+		return x, z
+	end
+	return px, pz
 end
 
 --[[
@@ -682,6 +808,16 @@ local function beginJump(entry, position, targetPosition, isLunge)
 	local power = if isLunge then def.lungeJumpPower else def.jumpPower
 	local maxDistance = if isLunge then def.lungeMaxDistance else def.maxHopDistance
 	local maxSpeed = if isLunge then def.lungeMaxSpeed else def.maxHopSpeed
+
+	-- Under a ceiling the arc is flattened to fit: the peak (power^2 / 2g)
+	-- stays half a stud below the rock. Open sky costs a few lookups and
+	-- changes nothing.
+	local apex = power * power / (2 * def.gravity)
+	local headY = position.Y - entry.feetOffset + collisionHeight(entry)
+	local room = headroomAt(entry, position.X, position.Z, headY, apex + 1) - 0.5
+	if room < apex then
+		power = math.sqrt(2 * def.gravity * math.max(room, 0.75))
+	end
 
 	local flat = Vector3.new(targetPosition.X - position.X, 0, targetPosition.Z - position.Z)
 	local distance = flat.Magnitude
@@ -774,11 +910,46 @@ local function stepHop(entry, position, targetPosition, dt, now, crowd)
 			AND the cell being left is not. When both read solid the question is
 			meaningless, and doing nothing lets the enemy hop back out instead of
 			trapping it.
+
+			Tested at the body's LEADING EDGE, one axis at a time, at the feet
+			and the head (and the middle of a tall body): testing only the
+			centre let a slime come to rest half inside a cave wall or a
+			stalagmite, and let a tall one walk its head into an overhang. One
+			axis at a time, so a hop along a wall slides along it.
 		]]
+		local feetNow = position.Y - entry.feetOffset + 0.1
 		local feetY = y - entry.feetOffset + 0.1
-		if blockedAt(x, feetY, z) and not blockedAt(position.X, feetY, position.Z) then
-			x, z = position.X, position.Z
-			velocity = Vector3.new(0, velocity.Y, 0)
+		local tall = collisionHeight(entry)
+		local headNow = feetNow + tall - 0.2
+		local headY = feetY + tall - 0.2
+		local reach = (entry.bodyRadius or 0) * EDGE_SHARE
+
+		if velocity.X ~= 0 then
+			local side = if velocity.X > 0 then reach else -reach
+			if bodyEnters(
+				x + side, position.Z, position.X + side, position.Z,
+				feetY, feetNow, headY, headNow
+			) then
+				x = position.X
+				velocity = Vector3.new(0, velocity.Y, velocity.Z)
+			end
+		end
+		if velocity.Z ~= 0 then
+			local side = if velocity.Z > 0 then reach else -reach
+			if bodyEnters(
+				x, z + side, x, position.Z + side,
+				feetY, feetNow, headY, headNow
+			) then
+				z = position.Z
+				velocity = Vector3.new(velocity.X, velocity.Y, 0)
+			end
+		end
+
+		-- Rising into a cave's ceiling or an overhang stops the rise; it
+		-- drops from there. Same guard as the walls.
+		if velocity.Y > 0 and blockedAt(x, headY, z) and not blockedAt(x, headNow, z) then
+			y = position.Y
+			velocity = Vector3.new(velocity.X, 0, velocity.Z)
 		end
 
 		-- Only look for ground on the way down. Half the arc costs no scan at
@@ -811,9 +982,20 @@ local function stepHop(entry, position, targetPosition, dt, now, crowd)
 				entry.stateUntil = now + def.groundedSeconds * jitter(CROWD.sitJitter)
 				entry.lunging = false
 				entry.landingAt = nil
+				-- Out of any wall its trailing edge came down into, as long
+				-- as that leaves it on the same floor.
+				local pivotY = support + entry.feetOffset
+				local sx, sz = settleClear(
+					x, z, support + 0.1, support + collisionHeight(entry) - 0.2,
+					(entry.bodyRadius or 0) * EDGE_SHARE
+				)
+				if (sx ~= x or sz ~= z) and supportAt(entry, sx, sz, pivotY) == support then
+					x, z = sx, sz
+				end
+
 				entry.groundY = support
 				entry.nextGroundCheck = now + 0.25
-				return Vector3.new(x, support + entry.feetOffset, z), nil
+				return Vector3.new(x, pivotY, z), nil
 			end
 		end
 
@@ -1491,7 +1673,10 @@ end
 	`wild` marks the pack as the world's own - EnemySpawner's - which is what
 	keeps it out of the spawn clearing (EnemyConfig.Spawning.safeBlocks).
 ]]
-function EnemyService.spawnPack(name, center, count, spread, wild: boolean?)
+-- `accept(position) -> boolean`, optional and wild packs only: a further
+-- test each scattered member's spot must pass (the spawner's "not in the
+-- player's sight" for caves). The first member's spot was already tested.
+function EnemyService.spawnPack(name, center, count, spread, wild: boolean?, accept: ((Vector3) -> boolean)?)
 	if typeof(center) ~= "Vector3" then
 		return 0, "no position to spawn at"
 	end
@@ -1518,6 +1703,9 @@ function EnemyService.spawnPack(name, center, count, spread, wild: boolean?)
 				local tryX = center.X + (math.random() - 0.5) * 2 * spread
 				local tryZ = center.Z + (math.random() - 0.5) * 2 * spread
 				local ground = EnemyService.findStandingSpot(tryX, tryZ, center.Y, 3)
+				if ground and accept and not accept(Vector3.new(tryX, ground, tryZ)) then
+					ground = nil
+				end
 				if ground then
 					x, y, z = tryX, ground, tryZ
 					break
@@ -2140,6 +2328,9 @@ local function stepAll(dt)
 			local character = entry.chasing.Character
 			local hrp = character and character:FindFirstChild("HumanoidRootPart")
 			if hrp and entry.wild and inSafeZone(hrp.Position) then
+				hrp = nil
+			end
+			if hrp and staysAboveGround(entry) and isUnderground(entry.chasing) then
 				hrp = nil
 			end
 			if hrp and (hrp.Position - position).Magnitude <= entry.def.giveUpRange then

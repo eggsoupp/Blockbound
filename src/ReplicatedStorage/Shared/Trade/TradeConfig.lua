@@ -80,6 +80,11 @@ TradeConfig.DeclinedCooldown = 20
 -- before the other player clicks.
 TradeConfig.ConfirmDelay = 2
 
+-- Once both have confirmed, the trade waits this long before anything
+-- changes hands. Either player can stop it (back to the table) or cancel the
+-- trade in that time; the offers are locked.
+TradeConfig.FinalCountdown = 10
+
 -- An open trade nobody has touched for this long is cancelled.
 TradeConfig.IdleSeconds = 300
 

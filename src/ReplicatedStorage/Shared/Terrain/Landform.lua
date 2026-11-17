@@ -1,48 +1,46 @@
 --[[
 	Landform
 
-	The geography of the world: continents, mountain ranges, rivers, lakes and
-	landmarks. LandformConfig holds the numbers; this holds the arithmetic.
+	The geography of the world: continents, mountain ranges, dunes, rivers,
+	lakes, landmarks and what an infection does to the ground it takes.
+	LandformConfig holds the numbers; this holds the arithmetic.
 
 	  Landform.init(seed)
 	  Landform.setSiteProbe(fn)   -> how to ask BiomeMap what a POSITION is like
+	  Landform.setTreatments(t)   -> the infections' landform numbers
 	  Landform.sampleLow(bx, bz)  -> the six slow fields, for BiomeMap's lattice
+	  Landform.geographyAt(x, z)  -> continent, ranges, basin, for BiomeLayout
 	  Landform.detail(bx, bz)     -> per-block roughness, -1..1
-	  Landform.compose(bx, bz, ...) -> landHeight, waterTop, mountain, shoreLevel
+	  Landform.compose(bx, bz, ...) -> land, waterTop, mountain, shoreLevel,
+	                                   face, bankMix, lakeLevel, lakeReach, stone
 
 	WHERE THIS SITS
 
-	BiomeMap decides WHICH biome a column is and blends its parameters; this
-	decides what the ground actually does. The split matters because every field
-	here is world-wide and shared: a biome contributes only amplitudes, so a
-	mountain range crossing out of the snow does not stop at the border, it
-	tapers - and the cost of generation does not depend on how many biomes
-	exist.
+	BiomeMap decides WHICH biome and landform a column is and blends their
+	parameters; this decides what the ground actually does. Every field here is
+	world-wide and shared: a biome contributes only amplitudes, so a mountain
+	range crossing out of the snow does not stop at the border, it tapers.
 
-	Everything is a pure function of (blockX, blockZ) and the seed. Nothing here
-	looks at a neighbouring column, which is what lets BiomeMap cache the slow
-	half on a lattice and lets any column be sampled entirely on its own.
+	Everything is a pure function of (blockX, blockZ) and the seed. Nothing
+	here looks at a neighbouring column, which is what lets BiomeMap cache the
+	slow half on a lattice and lets any column be sampled entirely on its own.
 
 	THE PROFILE
 
-	`compose` needs about a dozen blended per-biome numbers. They arrive in
-	Landform.Profile, a shared table BiomeMap fills in before each call, rather
-	than as arguments or a fresh table - this runs 256 times per chunk and both
-	alternatives cost more than the call itself.
+	`compose` needs about fifteen blended numbers. They arrive in
+	Landform.Profile, a shared table BiomeMap fills in before each call.
 
 	THE SITE PROBE
 
-	Two features here - lakes and landmarks - are OBJECTS on a cell grid rather
-	than fields, and an object has to settle its properties once for its whole
-	body instead of per column. A lake in particular has to choose one surface
-	height and hold it, or the water runs downhill.
+	Lakes and landmarks are OBJECTS on a cell grid rather than fields, and an
+	object has to settle its properties once for its whole body: a lake has to
+	choose one surface height and hold it, or the water runs downhill.
 
-	Choosing that height needs to know what the ground is like at the lake's
-	own site, which is a biome question, and BiomeMap is the module that
-	answers biome questions - but BiomeMap already requires this one. So the
-	dependency is inverted: BiomeMap installs a probe at init, and this calls
-	it a handful of times per CELL, memoised. A session resolves a few hundred
-	cells, so the cost does not show up anywhere.
+	Choosing it needs the real ground around the lake, which is a biome
+	question, and BiomeMap already requires this module. So the dependency is
+	inverted: BiomeMap installs a probe that fills Landform.Site with the
+	blended profile of any position, and this calls it a few dozen times per
+	lake cell, memoised.
 
 	The probe must not touch Landform.Profile - it is called from inside
 	compose, which is reading it.
@@ -62,6 +60,7 @@ local Landform = {}
 local MIN_HEIGHT = TerrainConfig.MinHeight
 local MAX_HEIGHT = TerrainConfig.MaxHeight
 local WORLD_SPAN = TerrainConfig.WorldRadiusBlocks * 2
+local PLAINS_RADIUS = TerrainConfig.SpawnPlainsRadiusBlocks
 
 local CONTINENT_SCALE = LandformConfig.ContinentScaleBlocks
 local CONTINENT_CONTRAST = LandformConfig.ContinentContrast
@@ -77,6 +76,10 @@ local HILL_SCALE = LandformConfig.HillScaleBlocks
 local HILL_CONTRAST = LandformConfig.HillContrast
 local DETAIL_SCALE = LandformConfig.DetailScaleBlocks
 
+local INV_DUNE_WAVELENGTH = 1 / LandformConfig.DuneWavelengthBlocks
+local DUNE_WANDER = LandformConfig.DuneWander
+local DUNE_TROUGH = LandformConfig.DuneTrough
+
 local RIVER_SCALE = LandformConfig.RiverScaleBlocks
 local RIVER_GAIN = LandformConfig.RiverGain
 local RIVER_WIDTH_HIGH = LandformConfig.RiverWidthHigh
@@ -90,6 +93,10 @@ local RIVER_DEPTH_LOW = LandformConfig.RiverDepthLow
 local RIVER_MAX_LAND = LandformConfig.RiverMaxLandHeight
 local RIVER_FADE = LandformConfig.RiverFadeBlocks
 
+local SHELF = LandformConfig.BeachShelfBlocks
+local INV_SHELF = 1 / SHELF
+local SHELF_SLOPE = LandformConfig.BeachShelfSlope
+
 local BASIN_SCALE = LandformConfig.BasinScaleBlocks
 local BASIN_CONTRAST = LandformConfig.BasinContrast
 local BASIN_THRESHOLD = LandformConfig.BasinThreshold
@@ -102,10 +109,16 @@ local INV_LAKE_CELL = 1 / LAKE_CELL
 local LAKE_CHANCE = LandformConfig.LakeChance
 local LAKE_JITTER = LandformConfig.LakeJitter
 local LAKE_FREEBOARD = LandformConfig.LakeFreeboardBlocks
+local LAKE_NATURAL_FREEBOARD = LandformConfig.LakeNaturalFreeboardBlocks
+local LAKE_SILL = LandformConfig.LakeSillBlocks
 local LAKE_SEA_MARGIN = LandformConfig.LakeSeaMarginBlocks
 local LAKE_RANGE_CEILING = LandformConfig.LakeRangeCeiling
 local LAKE_RISE_TOLERANCE = LandformConfig.LakeRiseToleranceBlocks
 local LAKE_RISE_FADE = LandformConfig.LakeRiseFadeBlocks
+local LAKE_CANDIDATES = LandformConfig.LakeCandidates
+local LAKE_MIN_WET = LandformConfig.LakeMinWetFraction
+local LAKE_RIVER_MIX = LandformConfig.LakeRiverMix
+local INV_LAKE_LEVEE = 1 / LandformConfig.LakeLeveeBand
 
 local LANDMARK_CELL = LandformConfig.LandmarkCellBlocks
 local INV_LANDMARK_CELL = 1 / LANDMARK_CELL
@@ -113,12 +126,8 @@ local LANDMARK_CHANCE = LandformConfig.LandmarkChance
 
 --[[
 	How far a river valley may pull the surrounding ground down, and how deep
-	the channel itself may cut.
-
-	Both are bounds on APPEARANCE and on COST at once. An uncapped bank grade
-	turns every upland river into a canyon the width of the flood plain, and
-	every block of extra depth is another exposed side face on both walls - the
-	one thing in this renderer that scales with how dramatic the terrain is.
+	the channel itself may cut. Bounds on APPEARANCE and on COST at once: every
+	block of extra depth is another exposed side face on both walls.
 ]]
 local MAX_BANK_DROP = 18
 local MAX_RIVER_CUT = 28
@@ -132,72 +141,72 @@ local BANK_STRENGTH = 0.62
 -- Cliff terracing. More steps means finer ledges; the strength is per biome.
 local CLIFF_STEPS = 7
 
---[[
-	How finely a lake's rim is probed when its surface height is settled.
+-- A lake's rim is probed every this many blocks, within these counts, and its
+-- inside at this many points halfway out. See rawLakeCell.
+local LAKE_PROBE_SPACING = 48
+local LAKE_PROBE_MIN = 7
+local LAKE_PROBE_MAX = 16
+local LAKE_INTERIOR_PROBES = 5
 
-	The minimum reference AROUND THE RIM is the whole safety argument, and it
-	is enough on its own: the water can only appear where the bowl dug the
-	ground below the surface, and at the rim the bowl digs nothing, so the rim
-	is the only place the level has to be provably under the ground. The
-	interior is free to dip lower - that just makes the lake deeper.
+-- How far the two sets of lobes pull a lake's outline in from its ellipse.
+local LAKE_LOBE_3 = 0.26
+local LAKE_LOBE_5 = 0.12
 
-	One probe every LAKE_PROBE_SPACING blocks of rim, so a pond costs the
-	minimum and a great lake gets the resolution its size needs. The reference
-	varies over hundreds of blocks, so this is comfortably finer than it moves.
-]]
-local LAKE_PROBE_SPACING = 55
-local LAKE_PROBE_MIN = 8
-local LAKE_PROBE_MAX = 28
-
---[[
-	Sizes a lake is allowed to shrink to when the ground it landed on is
-	tilted, and how far its rim may sit below its middle before it does.
-
-	The tilt bound is really a statement about depth: a lake whose rim is N
-	blocks below its centre carries N blocks of water at the centre before its
-	own depth is added, and LandformConfig.MaxWaterDepth stops rendering past
-	nine. Past that the extra is not a deeper lake, it is a bowl the water
-	never fills to the top of.
-]]
-local LAKE_FIT_SCALES = { 1.0, 0.66, 0.42 }
-local LAKE_MAX_TILT = 8
+-- Sizes a lake is tried at, largest first, before it is skipped. Two, not
+-- more: each one is a full survey, and nine cells can resolve in one column
+-- call when a player first comes over a hill (measured: 16 ms with three
+-- sizes and denser probes, against a 6 ms generation slice).
+local LAKE_FIT_SCALES = { 1.0, 0.58 }
 
 -- ---------------------------------------------------------------------------
 -- Shared scratch
 -- ---------------------------------------------------------------------------
 
---[[
-	Filled by BiomeMap before every compose() call. Never survives a yield, so
-	sharing one table across every column is safe and saves an allocation per
-	column.
-]]
-Landform.Profile = {
-	baseHeight = 30,
-	continentAmplitude = 20,
-	hillAmplitude = 10,
-	mountainAmplitude = 8,
-	ridgeSharpness = 1.5,
-	roughness = 1,
-	cliffStrength = 0,
+local function newProfile()
+	return {
+		baseHeight = 30,
+		continentAmplitude = 20,
+		hillAmplitude = 10,
+		mountainAmplitude = 8,
+		ridgeSharpness = 1.5,
+		roughness = 1,
+		cliffStrength = 0,
+		duneAmplitude = 0,
 
-	-- Shifts this biome along the mountain-belt ramp. The belt FIELD is shared
-	-- world-wide; this only moves where a given biome meets its threshold, so
-	-- an alpine biome gets more of the same ranges rather than ranges of its
-	-- own that would stop at its border.
-	rangeBias = 0,
+		-- Shifts along the mountain-belt ramp; the belt FIELD is shared.
+		rangeBias = 0,
 
-	riverAffinity = 1,
-	lakeAffinity = 1,
-	landmarkAffinity = 1,
-	aridity = 0,
+		riverAffinity = 1,
+		lakeAffinity = 1,
+		landmarkAffinity = 1,
+		aridity = 0,
 
-	-- 0..1, and the only member of this table that is not a biome trait: it is
-	-- the spawn guarantee, faded in by BiomeMap. The ground is lifted clear of
-	-- the water table where it is low, so the starting area cannot come up
-	-- flooded on a seed whose continental lowland happens to sit under the
-	-- origin.
-	waterAllowed = 1,
-}
+		-- Which infection has this column (an index into the treatments, 0 for
+		-- none) and how deep into it the column is, 0 at its edge to 1.
+		infection = 0,
+		infectionDepth = 0,
+
+		-- 0..1, the spawn guarantee: the ground is lifted clear of the water
+		-- table where it is low, so the starting area cannot come up flooded.
+		waterAllowed = 1,
+
+		-- Site probes only: how far the continent is eased toward neutral at
+		-- this position (the spawn guarantee again), and the world-border
+		-- falloff there (1 well inside the world).
+		continentEase = 0,
+		edge = 1,
+	}
+end
+
+-- Filled by BiomeMap before every compose() call. Never survives a yield.
+Landform.Profile = newProfile()
+
+-- Filled by the site probe, for a position rather than for the column being
+-- composed. Separate, because the probe runs while compose is reading Profile.
+Landform.Site = newProfile()
+
+-- A third, for the one probe a landmark cell makes (see landmarkCell).
+Landform.MarkSite = newProfile()
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -235,64 +244,63 @@ end
 -- ---------------------------------------------------------------------------
 
 local continentField, rangeField, mountainField
-local hillField, detailField, riverField, basinField
+local hillField, detailField, riverField, basinField, scarField
 local activeSeed = 0
 
--- Memoised cells; see lakeCell / landmarkCell. Declared here so init can drop
--- them on a reseed, which it must - the entries are keyed on the old seed.
+-- Memoised cells; see lakeCell / landmarkCell / featureCell. Declared here so
+-- init can drop them on a reseed.
 local landmarkCells = {}
 local lakeCells = {}
 local rawLakeCells = {}
 
--- The 3x3 cell windows a column reads, held between calls; see lakeWindowAt
--- and markWindowAt. Declared here so init and setSiteProbe can invalidate them
--- - assigning them further down would create globals instead.
+-- The 3x3 cell windows a column reads, held between calls.
 local lakeWindow, lakeWindowCount = {}, 0
 local lakeWindowX, lakeWindowZ = math.huge, math.huge
 local markWindow, markWindowCount = {}, 0
 local markWindowX, markWindowZ = math.huge, math.huge
 
+-- Infection treatments by index, and their feature cells. See INFECTIONS.
+local Infect = { treatments = {}, cells = {}, window = {}, windowCount = 0, windowKey = nil }
+
 --[[
-	What a position is like, for the cell grids. Installed by BiomeMap.
-
-	  probe(x, z) -> baseHeight, continentAmplitude, hillAmplitude,
-	                 aridity, lakeAffinity
-
-	Nil until BiomeMap.init runs, and the cell code copes: without it lakes
-	simply do not form, which is the right failure for a module being unit
-	tested on its own rather than a crash.
+	What a position is like, for the cell grids. Installed by BiomeMap as
+	probe(x, z, into), filling the profile table it is handed. Nil until BiomeMap.init runs, and the cell code copes:
+	without it lakes simply do not form.
 ]]
 local siteProbe = nil
 
-function Landform.setSiteProbe(fn)
-	siteProbe = fn
+local function dropCells()
+	table.clear(landmarkCells)
 	table.clear(lakeCells)
 	table.clear(rawLakeCells)
-	table.clear(landmarkCells)
+	table.clear(Infect.cells)
+	Infect.windowKey = nil
 	lakeWindowX, lakeWindowZ = math.huge, math.huge
 	markWindowX, markWindowZ = math.huge, math.huge
+end
+
+function Landform.setSiteProbe(fn)
+	siteProbe = fn
+	dropCells()
+end
+
+-- `list[index]` is an infection's `treatment` table from BiomeConfig.
+function Landform.setTreatments(list)
+	Infect.treatments = list or {}
+	table.clear(Infect.cells)
+	Infect.windowKey = nil
 end
 
 function Landform.init(seed)
 	LandformConfig.validate()
 	activeSeed = seed or 0
-	table.clear(landmarkCells)
-	table.clear(lakeCells)
-	table.clear(rawLakeCells)
-	lakeWindowX, lakeWindowZ = math.huge, math.huge
-	markWindowX, markWindowZ = math.huge, math.huge
+	dropCells()
 
 	--[[
 		Each field gets its own Y plane so they do not correlate, and its own
 		span so NoiseField can keep the world inside one Perlin period.
-
-		`rotate` turns the sampling frame off the world axes, and it is set for
-		every field slow enough that the world covers only a handful of Perlin
-		cells - continent, ranges, rivers, basins. Those are the fields whose
-		lattice would otherwise be READABLE as a square grid running along the
-		same axes as the chunks. The mountain and hill fields are fine detail
-		by comparison, cover hundreds of cells, and would spend period budget
-		they do not have to spare on it.
+		`rotate` turns the sampling frame off the world axes for every field
+		slow enough that its lattice would otherwise read as a square grid.
 	]]
 	local function field(salt, plane, scale, octaves, persistence, lacunarity, rotate)
 		return NoiseField.new(
@@ -329,22 +337,19 @@ function Landform.init(seed)
 		17, 359.3, BASIN_SCALE,
 		LandformConfig.BasinOctaves, LandformConfig.BasinPersistence, 2, true
 	)
+
+	-- The creases an infection cuts or raises along. One octave, sampled only
+	-- on infected ground. Its span is set for the finest scale a treatment
+	-- may ask for (LandformConfig.InfectionLineMinScaleBlocks).
+	scarField = field(18, 383.3, LandformConfig.InfectionLineMinScaleBlocks, 1, 0.5, 2, true)
 end
 
 --[[
-	The slow half, all six fields at once.
-
-	Returned as six values rather than a table because BiomeMap calls this per
-	lattice point and stores them in parallel arrays. Everything here changes
-	over hundreds of blocks, which is what makes sampling it on a lattice and
-	interpolating between points indistinguishable from sampling it directly.
+	The slow half, all six fields at once, for BiomeMap's lattice. Everything
+	with a THRESHOLD downstream of it goes through :shaped rather than
+	:sample01, because raw fbm does not reach the ends of its own range.
 ]]
 function Landform.sampleLow(bx, bz)
-	-- Everything with a THRESHOLD downstream of it goes through :shaped rather
-	-- than :sample01, because raw fbm does not reach the ends of its own
-	-- range. Hills are shaped too, though nothing thresholds them: four-octave
-	-- fbm sits in a tighter bell still, so without it a biome asking for 26
-	-- blocks of relief would see about half of that.
 	local continent = continentField:shaped(bx, bz, CONTINENT_SCALE, CONTINENT_CONTRAST)
 	local ranges = rangeField:shaped(bx, bz, RANGE_SCALE, RANGE_CONTRAST)
 	local ridge = mountainField:ridged(bx, bz, MOUNTAIN_SCALE, MOUNTAIN_GAIN)
@@ -356,47 +361,22 @@ function Landform.sampleLow(bx, bz)
 end
 
 -- Per-block roughness. The one field not on the lattice: it exists precisely
--- to vary between adjacent columns, so interpolating it would erase it.
+-- to vary between adjacent columns.
 function Landform.detail(bx, bz)
 	return detailField:sample(bx, bz, DETAIL_SCALE)
 end
 
---[[
-	Continental elevation on its own, for BiomeMap's climate lapse.
-
-	It is the only piece of geography that exists before a biome has been
-	chosen - every other field here is scaled by numbers that come FROM the
-	biome - which is what makes it the one thing biome selection is allowed to
-	read without a circular dependency. Sampled at region sites only, a few
-	hundred times per session.
-]]
+-- Continental elevation on its own, for BiomeMap's climate lapse.
 function Landform.continentAt(x, z)
 	return continentField:shaped(x, z, CONTINENT_SCALE, CONTINENT_CONTRAST)
 end
 
--- ---------------------------------------------------------------------------
--- The reference surface
--- ---------------------------------------------------------------------------
-
---[[
-	The ground with everything that can only ADD height taken back off - see
-	LandformConfig's header. A lower bound on the terrain, and the thing every
-	water level in the world is measured down from.
-
-	Two callers, and they must agree exactly or water stands above dry land:
-	compose() below, which has the blended profile in hand already, and the
-	lake cells, which ask the site probe for it.
-]]
-local function referenceHeight(base, hillAmplitude, continentAmplitude, continent, basinOpen)
-	local reference = base
-		- hillAmplitude * 0.5
-		+ (continent - CONTINENT_PIVOT) * continentAmplitude
-
-	if basinOpen > 0 then
-		reference -= BASIN_DEPTH * basinOpen
-	end
-
-	return reference
+-- The geography that exists before any biome is chosen, for BiomeLayout:
+-- where the land is high, where the ranges run, where the basins are.
+function Landform.geographyAt(x, z)
+	return continentField:shaped(x, z, CONTINENT_SCALE, CONTINENT_CONTRAST),
+		rangeField:shaped(x, z, RANGE_SCALE, RANGE_CONTRAST),
+		basinField:shaped(x, z, BASIN_SCALE, BASIN_CONTRAST)
 end
 
 -- How far open the basin field is here, 0..1, before the biome's lake affinity
@@ -406,40 +386,218 @@ local function basinOpenness(basin, lakeAffinity)
 	return if open > 1 then 1 else open
 end
 
--- Forward declaration: the reference has to account for a landmark that DIGS,
--- and landmarks are defined further down.
+-- Forward declaration: landmarks are defined further down.
 local landmarkAt
 
--- The reference at an arbitrary position, for the cell grids. Costs a probe
--- plus two noise samples, and only ever runs a handful of times per cell.
-local function referenceAt(x, z)
-	local base, continentAmplitude, hillAmplitude, _aridity, lakeAffinity = siteProbe(x, z)
+-- ---------------------------------------------------------------------------
+-- The ground before water
+-- ---------------------------------------------------------------------------
 
-	local continent = continentField:shaped(x, z, CONTINENT_SCALE, CONTINENT_CONTRAST)
-	local basin = basinField:shaped(x, z, BASIN_SCALE, BASIN_CONTRAST)
+--[[
+	The land with no lake, river or infection in it yet, and the REFERENCE
+	surface under it.
 
-	local reference = referenceHeight(
-		base, hillAmplitude, continentAmplitude, continent, basinOpenness(basin, lakeAffinity)
+	The reference is the ground with everything that can only ADD height taken
+	back off (see LandformConfig's header). It is a lower bound on the terrain
+	and every river level is measured down from it.
+
+	Two callers, and they must agree exactly or water stands above dry land:
+	compose(), with the column's blended profile, and the lake cells, which ask
+	the site probe for the profile of the positions they survey. That is why
+	this takes the profile as an argument.
+
+	Returns land, reference, mountain (the mountain term, 0..1) and face (0..1,
+	how much this column is the riser of a cliff rather than a ledge).
+]]
+local function shapeLand(profile, bx, bz, continent, ranges, ridge, hills, basin, detail)
+	local elevation = continent - CONTINENT_PIVOT
+
+	-- The mountain belt, and the mountains in it. rangeBias shifts a profile
+	-- along the ramp without giving it a field of its own.
+	local belt = band(
+		ranges + profile.rangeBias, RANGE_THRESHOLD, RANGE_THRESHOLD + RANGE_FEATHER
 	)
+	local mountain, face = 0, 0
 
-	-- A crater or a hollow landmark takes the ground down without any of the
-	-- fields above knowing, so it comes off here too - otherwise a lake whose
-	-- rim clipped one would settle on a surface above the ground there.
-	local lift, _flatten, rim = landmarkAt(x, z)
+	-- A range standing on high ground is a bigger range than the same one out
+	-- on the plain.
+	local mountainAmplitude = profile.mountainAmplitude
+	if MOUNTAIN_LIFT ~= 0 then
+		local scale = 1 + MOUNTAIN_LIFT * elevation
+		if scale < 0.15 then
+			scale = 0.15
+		end
+		mountainAmplitude *= scale
+	end
+
+	if belt > 0 and mountainAmplitude > 0 then
+		mountain = ridge ^ profile.ridgeSharpness
+
+		--[[
+			Soft terracing: the slope is rounded toward a set of steps but
+			eased across each riser, so the ground gets ledges and drops
+			rather than a smooth slope. `face` is highest in the middle of a
+			riser, which is where bare rock shows.
+		]]
+		local cliff = profile.cliffStrength
+		if cliff > 0 then
+			local scaled = mountain * CLIFF_STEPS
+			local floored = math.floor(scaled)
+			local frac = scaled - floored
+			mountain += ((floored + smoothstep(frac)) / CLIFF_STEPS - mountain) * cliff
+			face = 4 * frac * (1 - frac) * cliff * belt
+		end
+
+		mountain *= belt
+	end
+
+	-- Landmarks, before the relief they suppress is added.
+	local lift, flatten, rim = landmarkAt(bx, bz, profile.landmarkAffinity)
+	local relief = 1 - flatten
+	local hillAmplitude = profile.hillAmplitude * relief
+	local continental = elevation * profile.continentAmplitude
+
+	-- The hill term is CENTRED: it digs as far as it lifts, so baseHeight is
+	-- the height the ground averages. The reference takes off the same half.
+	local land = profile.baseHeight
+		+ continental
+		+ (hills - 0.5) * hillAmplitude
+		+ mountain * mountainAmplitude
+		+ detail * profile.roughness * relief
+		+ lift + rim
+
+	local reference = profile.baseHeight - hillAmplitude * 0.5 + continental
+
+	--[[
+		Dunes: long parallel crests with a sharp top and a broad trough,
+		running across a fixed wind direction and wandering with the hills so
+		no two are straight. One sine per column, and only where a profile
+		asks for dunes.
+	]]
+	local dune = profile.duneAmplitude * relief
+	if dune > 0.05 then
+		local u = (bx * 0.819 + bz * 0.574) * INV_DUNE_WAVELENGTH
+			+ hills * DUNE_WANDER + ranges * (DUNE_WANDER * 0.6)
+		local s = math.sin(u * math.pi)
+		if s < 0 then
+			s = -s
+		end
+		local crest = 1 - s
+		land += (crest * math.sqrt(crest) - DUNE_TROUGH) * dune
+		reference -= DUNE_TROUGH * dune
+	end
+
+	-- Basins: whole districts below their surroundings. Off the reference too,
+	-- so a river runs down into one instead of standing on a levee above it.
+	local basinOpen = basinOpenness(basin, profile.lakeAffinity)
+	if basinOpen > 0 then
+		land -= BASIN_DEPTH * basinOpen
+		reference -= BASIN_DEPTH * basinOpen
+	end
+
+	-- A landmark that DIGS is the one addition that can go the other way.
 	local hollow = lift + rim
 	if hollow < 0 then
 		reference += hollow
 	end
 
-	return reference
+	--[[
+		The beach shelf. Ground within a few blocks above the sea is laid
+		back, so a coast is a strand some blocks wide rather than the place a
+		hillside happens to meet the water. The same curve is applied to the
+		reference; it only rises, so the reference stays under the land.
+	]]
+	local above = land - SEA_LEVEL
+	if above > 0 and above < SHELF then
+		land = SEA_LEVEL + above * (SHELF_SLOPE + (1 - SHELF_SLOPE) * smoothstep(above * INV_SHELF))
+	end
+	above = reference - SEA_LEVEL
+	if above > 0 and above < SHELF then
+		reference = SEA_LEVEL + above * (SHELF_SLOPE + (1 - SHELF_SLOPE) * smoothstep(above * INV_SHELF))
+	end
+
+	return land, reference, mountain, face
+end
+
+--[[
+	How much of a river this column is: `core` for the channel, `bankMix` for
+	the flood plain around it, both 0..1.
+
+	Rivers are the creases of a ridged field. Width is a fraction OF THE FIELD;
+	it widens downstream, with the biome's affinity and as the ground falls
+	away (the drainage bias), and gives out at altitude.
+]]
+local function riverMix(profile, land, continent, riverness)
+	local riverAffinity = profile.riverAffinity
+	if riverAffinity <= 0 then
+		return 0, 0
+	end
+
+	local altitude = 1 - band(land, RIVER_MAX_LAND - RIVER_FADE, RIVER_MAX_LAND)
+	if altitude <= 0 then
+		return 0, 0
+	end
+
+	local drainage = 1
+	if RIVER_DRAINAGE_BIAS ~= 0 then
+		drainage = 1 - RIVER_DRAINAGE_BIAS * (continent - CONTINENT_PIVOT)
+		if drainage < 0.25 then
+			drainage = 0.25
+		end
+	end
+
+	local downstream = 1 - continent
+	local width = (RIVER_WIDTH_HIGH + downstream * (RIVER_WIDTH_LOW - RIVER_WIDTH_HIGH))
+		* riverAffinity * drainage
+	local bankWidth = RIVER_BANK_WIDTH * riverAffinity * drainage
+
+	-- Three multipliers stack here, so the ceiling is enforced, not assumed.
+	if width > 0.9 then
+		width = 0.9
+	end
+	if bankWidth > 0.95 then
+		bankWidth = 0.95
+	end
+
+	local core, bankMix = 0, 0
+	if width > 0 then
+		core = smoothstep(clamp01((riverness - (1 - width)) / width)) * altitude
+	end
+	if bankWidth > 0 then
+		bankMix = smoothstep(clamp01((riverness - (1 - bankWidth)) / bankWidth)) * altitude
+	end
+
+	return core, bankMix
+end
+
+--[[
+	The natural ground at an arbitrary position, for the lake cells: the land
+	as it stands before any lake or river is cut, less the per-block roughness
+	(so it is a floor under what the columns there will actually get).
+
+	Returns land, reference, bankMix, edge.
+]]
+local function probeGround(x, z)
+	local site = Landform.Site
+	siteProbe(x, z, site)
+
+	local continent, ranges, ridge, hills, riverness, basin = Landform.sampleLow(x, z)
+	local ease = site.continentEase
+	if ease > 0 then
+		continent += (CONTINENT_PIVOT - continent) * ease
+	end
+
+	local land, reference = shapeLand(site, x, z, continent, ranges, ridge, hills, basin, 0)
+	local _core, bankMix = riverMix(site, land, continent, riverness)
+
+	return land - site.roughness, reference, bankMix, site.edge
 end
 
 -- ---------------------------------------------------------------------------
 -- Weighted cell kinds
 -- ---------------------------------------------------------------------------
 
--- Turns a weight list into cumulative thresholds in 0..1, so picking one is a
--- walk over a handful of numbers rather than a sum per lookup.
+-- Turns a weight list into cumulative thresholds in 0..1.
 local function cumulative(list)
 	local thresholds = table.create(#list)
 	local total = 0
@@ -450,8 +608,8 @@ local function cumulative(list)
 	local running = 0
 	for index, entry in ipairs(list) do
 		running += entry.weight
-		-- The last is pinned to 1 rather than computed, so floating-point
-		-- drift can never leave a sliver of the roll matching nothing.
+		-- The last is pinned to 1, so drift can never leave a sliver of the
+		-- roll matching nothing.
 		thresholds[index] = if index == #list then 1 else running / total
 	end
 
@@ -477,13 +635,30 @@ local lakeThresholds = cumulative(lakeKinds)
 --[[
 	Everything about a lake cell EXCEPT what its neighbours think, memoised.
 
-	All of it is settled once per cell rather than per column, which is what
-	lets a lake have a single flat surface at all. The expensive part is the
-	ring of reference probes; see LandformConfig's LAKES section for why the
-	minimum over them is the whole safety argument.
+	A LAKE IS FITTED TO THE GROUND THAT IS ALREADY THERE.
 
-	`false` is stored for an empty cell so a miss is one table read rather than
-	a rehash every time a column asks.
+	It used to take its level from the reference surface - the ground with the
+	hills removed - and dig a bowl down to it. In rolling country that put
+	every lake at the bottom of a pit: measured on three seeds, the land stood
+	17 blocks above the water 12 blocks back from the shore. The ground bent
+	down to make room for the water.
+
+	Now the cell looks at the land as it will actually stand:
+
+	  WHERE    a few candidate sites in the cell are tried and the LOWEST is
+	           kept, so a lake sits in a hollow, a valley floor or a mountain
+	           basin when the cell has one.
+	  LEVEL    the lowest natural ground around the rim, less a small
+	           freeboard: the level the hollow would fill to before it spilled.
+	           A lake on a river takes the river's level instead (the
+	           reference), so the two meet without a step.
+	  FIT      the inside is then surveyed. If enough of it is already under
+	           that level the lake fills a real hollow and is kept; if not,
+	           it is kept only when the digging needed is shallow for its size
+	           (`dig` on the kind). Otherwise it is tried smaller, and if the
+	           smallest still does not fit, there is no lake here.
+
+	`false` is stored for an empty cell so a miss is one table read.
 ]]
 local function rawLakeCell(cx, cz)
 	local key = (cx + 4096) * 16384 + (cz + 4096)
@@ -498,55 +673,57 @@ local function rawLakeCell(cx, cz)
 		return nil
 	end
 
-	local jitterX = 0.5 + (hash(cx, cz, activeSeed * 0.031 + 5.17) - 0.5) * 2 * LAKE_JITTER
-	local jitterZ = 0.5 + (hash(cx, cz, activeSeed * 0.037 + 23.41) - 0.5) * 2 * LAKE_JITTER
+	local site = Landform.Site
 
-	local centreX = (cx + jitterX) * LAKE_CELL
-	local centreZ = (cz + jitterZ) * LAKE_CELL
+	local function siteAt(index)
+		local jx = 0.5 + (hash(cx, cz, activeSeed * 0.031 + 5.17 + index * 13.7) - 0.5) * 2 * LAKE_JITTER
+		local jz = 0.5 + (hash(cx, cz, activeSeed * 0.037 + 23.41 + index * 7.3) - 0.5) * 2 * LAKE_JITTER
+		return (cx + jx) * LAKE_CELL, (cz + jz) * LAKE_CELL
+	end
 
 	--[[
-		The affinity at the site scales the chance, so a swamp is riddled with
-		water and a desert is not - and it is asked ONCE, for the whole lake,
-		rather than per column. Asked per column it would carve a lake into
-		crescents wherever it crossed a biome border.
+		The affinity at the cell's first site scales the chance, so lakeland is
+		riddled with water and a desert is not - asked ONCE, for the whole
+		lake, so one that crosses a border is not carved into crescents. Rolled
+		before anything is surveyed: most refusals cost one probe.
 	]]
-	local _base, _continentAmplitude, _hillAmplitude, _aridity, lakeAffinity =
-		siteProbe(centreX, centreZ)
-
-	if hash(cx, cz, activeSeed * 0.041 + 61.29) >= LAKE_CHANCE * lakeAffinity then
+	local firstX, firstZ = siteAt(0)
+	siteProbe(firstX, firstZ, site)
+	if site.edge < 1 or hash(cx, cz, activeSeed * 0.041 + 61.29) >= LAKE_CHANCE * site.lakeAffinity then
 		rawLakeCells[key] = false
 		return nil
 	end
 
 	-- Not in the heart of a range. Foothills and flanks still get tarns.
-	local ranges = rangeField:shaped(centreX, centreZ, RANGE_SCALE, RANGE_CONTRAST)
+	local ranges = rangeField:shaped(firstX, firstZ, RANGE_SCALE, RANGE_CONTRAST)
 	if band(ranges, RANGE_THRESHOLD, RANGE_THRESHOLD + RANGE_FEATHER) > LAKE_RANGE_CEILING then
 		rawLakeCells[key] = false
 		return nil
 	end
 
+	-- WHERE: the lowest of the candidate sites.
+	local centreX, centreZ = firstX, firstZ
+	local centreLand, centreReference, centreMix = probeGround(firstX, firstZ)
+	for index = 1, LAKE_CANDIDATES - 1 do
+		local x, z = siteAt(index)
+		local land, reference, mix, edge = probeGround(x, z)
+		if edge >= 1 and land < centreLand then
+			centreX, centreZ = x, z
+			centreLand, centreReference, centreMix = land, reference, mix
+		end
+	end
+
 	local kind = lakeKinds[pick(lakeThresholds, hash(cx, cz, activeSeed * 0.043 + 17.83))]
 
 	--[[
-		An ellipse rather than a circle, area preserved, at a random angle. The
-		shoreline is organic either way - it is where the dug bed crosses the
-		flat surface, and the bed carries the terrain's own noise - but a field
-		of circles reads as a field of circles from the air.
+		An ellipse rather than a circle, area preserved, at a random angle.
+
+		The floor on the eccentricity is 1 / (1 + stretch), and it is a
+		CORRECTNESS bound: the long axis is r * max(e, 1/e), and the config's
+		3x3 window bound was checked against r * (1 + stretch).
 	]]
 	local stretch = kind.stretch or 0
 	local eccentric = 1 + stretch * (hash(cx, cz, activeSeed * 0.047 + 7.61) * 2 - 1)
-
-	--[[
-		The floor is 1 / (1 + stretch), and it is a CORRECTNESS bound rather
-		than a taste one.
-
-		Area is preserved by taking the axes as r*e and r/e, so the LONG one is
-		r * max(e, 1/e) - and an eccentricity of 1 - stretch makes 1/e larger
-		than 1 + stretch, not smaller. At stretch 0.45 that is r * 1.82 against
-		the r * 1.45 the config's 3x3 window bound was checked against, so the
-		widest lakes would have reached two cells away from columns that only
-		ever test one, and been sliced off along the grid.
-	]]
 	local minEccentric = 1 / (1 + stretch)
 	if eccentric < minEccentric then
 		eccentric = minEccentric
@@ -558,75 +735,100 @@ local function rawLakeCell(cx, cz)
 	local axisCos = math.cos(angle)
 	local axisSin = math.sin(angle)
 
-	--[[
-		The surface: the LOWEST reference anywhere on the lake's own rim, less
-		the freeboard.
-
-		The rim is the only place this has to hold. Water appears where the
-		bowl has dug the ground below the surface, and at the rim the bowl digs
-		nothing - so a surface under the untouched ground there is a surface
-		the lake cannot spill over. Inside, a lower reference simply means
-		deeper water.
-
-		Probed on the real ellipse rather than on a circle around it, because a
-		circle samples ground the lake never reaches and can miss a dip on the
-		rim itself.
-
-		AND THE SIZE IS FITTED TO THE GROUND, largest first.
-
-		Taking the minimum over a rim that sits on a slope hands the lake a
-		surface far below its own middle - and that is not a lower lake, it is
-		a lake that should have been smaller. Measured with one fixed radius,
-		40% of cells came out with a level under the sea and were thrown away
-		entirely, most of them large ones on gently tilted country.
-
-		So each size is tried in turn and the first whose rim is level enough
-		to hold water is kept. A lake in a hollow gets its full extent; one on
-		a slope shrinks until it fits the basin it is actually in, which is
-		what a lake does. Only if even the smallest is still tilted does it
-		fall back to that size and let the sea margin below decide.
-	]]
-	local function rimMinimum(a, b)
+	-- LEVEL and FIT for one size. Returns the level, or nil if a lake of this
+	-- size does not fit here.
+	local function survey(a, b)
 		local perimeter = math.pi * (a + b)
 		local ring = math.clamp(
 			math.ceil(perimeter / LAKE_PROBE_SPACING), LAKE_PROBE_MIN, LAKE_PROBE_MAX
 		)
 
-		local lowest = math.huge
+		local rimLand, rimReference, mix = math.huge, centreReference, centreMix
+		local rimSum = 0
 		for i = 0, ring - 1 do
 			local theta = (i / ring) * 2 * math.pi
 			local ex = math.cos(theta) * a
 			local ez = math.sin(theta) * b
 
-			local reference = referenceAt(
+			local land, reference, bank, edge = probeGround(
 				centreX + ex * axisCos - ez * axisSin,
 				centreZ + ex * axisSin + ez * axisCos
 			)
-			if reference < lowest then
-				lowest = reference
+			-- Out on the border falloff the ground is not what was probed.
+			if edge < 1 then
+				return nil
+			end
+			rimSum += land
+			if land < rimLand then
+				rimLand = land
+			end
+			if reference < rimReference then
+				rimReference = reference
+			end
+			if bank > mix then
+				mix = bank
 			end
 		end
 
-		return lowest
+		-- The lowest point of the rim, or a little above it where the rest of
+		-- the rim stands higher: a notch in the rim is closed by a low sill
+		-- (the levee in compose) rather than draining the whole hollow.
+		local brim = rimLand + LAKE_SILL
+		local rimMean = rimSum / ring
+		if brim > rimMean then
+			brim = rimMean
+		end
+		local level = math.floor(brim - LAKE_NATURAL_FREEBOARD)
+		if mix > LAKE_RIVER_MIX then
+			local riverLevel = math.floor(rimReference - LAKE_FREEBOARD)
+			if riverLevel < level then
+				level = riverLevel
+			end
+		end
+
+		local wet, dig, count = 0, 0, 1
+		if centreLand < level then
+			wet = 1
+		else
+			dig = centreLand - level + 1
+		end
+
+		for i = 0, LAKE_INTERIOR_PROBES - 1 do
+			local theta = ((i + 0.5) / LAKE_INTERIOR_PROBES) * 2 * math.pi
+			local ex = math.cos(theta) * a * 0.55
+			local ez = math.sin(theta) * b * 0.55
+			local land = probeGround(
+				centreX + ex * axisCos - ez * axisSin,
+				centreZ + ex * axisSin + ez * axisCos
+			)
+			count += 1
+			if land < level then
+				wet += 1
+			else
+				dig += land - level + 1
+			end
+		end
+
+		if wet / count >= LAKE_MIN_WET or dig / count <= kind.dig then
+			return level
+		end
+		return nil
 	end
 
-	local centre = referenceAt(centreX, centreZ)
-	local lowest = centre
-
+	local level = nil
 	for index = 1, #LAKE_FIT_SCALES do
 		local scale = LAKE_FIT_SCALES[index]
-		local a = semiA * scale
-		local b = semiB * scale
-
-		local rim = rimMinimum(a, b)
-		if rim > centre then
-			rim = centre
-		end
-
-		if centre - rim <= LAKE_MAX_TILT or index == #LAKE_FIT_SCALES then
-			semiA, semiB, lowest = a, b, rim
+		level = survey(semiA * scale, semiB * scale)
+		if level then
+			semiA *= scale
+			semiB *= scale
 			break
 		end
+	end
+
+	if not level then
+		rawLakeCells[key] = false
+		return nil
 	end
 
 	entry = {
@@ -639,7 +841,10 @@ local function rawLakeCell(cx, cz)
 		reach = if semiA > semiB then semiA else semiB,
 		invShore = 1 / kind.shore,
 		depth = kind.depth,
-		level = math.floor(lowest - LAKE_FREEBOARD),
+		level = level,
+		-- Where the outline's lobes sit (see lakeAt).
+		lobe3 = hash(cx, cz, activeSeed * 0.059 + 41.3) * 2 * math.pi,
+		lobe5 = hash(cx, cz, activeSeed * 0.061 + 53.9) * 2 * math.pi,
 	}
 
 	rawLakeCells[key] = entry
@@ -650,21 +855,10 @@ end
 	The same cell, after its neighbours have had their say.
 
 	Two lakes whose discs overlap must hold the SAME surface, or the sheet of
-	water steps where one disc ends and the other carries on. Each of them
-	settled its own level from its own rim, and rims a couple of hundred blocks
-	apart rarely agree to the block.
-
-	So a cell takes the lowest level among the lakes it overlaps, itself
-	included. The test is symmetric - a circle around each, which is generous
-	rather than exact - so both members of a pair reach the same answer and
-	their shared water is flat. Lower is also the only safe direction: it can
-	shrink a lake, never spill it over ground its own rim probe cleared.
-
-	Overlap is tested one step out, which settles every pair. A CHAIN of three
-	where the outer two do not touch can still disagree by a block or two at
-	the middle join; resolving that properly means a flood fill across the
-	whole grid, which is exactly the global, unbounded computation the cell
-	model exists to avoid.
+	water steps where one disc ends and the other carries on. So a cell takes
+	the lowest level among the lakes it overlaps, itself included. Lower is
+	the only safe direction: it can shrink a lake (or leave its hollow dry),
+	never spill it over ground its own rim survey cleared.
 
 	The sea margin is applied here, after the merge, because it is the merged
 	level that the water actually stands at.
@@ -708,80 +902,86 @@ local function lakeCell(cx, cz)
 		return nil
 	end
 
-	local entry = {
-		centreX = raw.centreX,
-		centreZ = raw.centreZ,
-		cos = raw.cos,
-		sin = raw.sin,
-		invA = raw.invA,
-		invB = raw.invB,
-		reach = raw.reach,
-		invShore = raw.invShore,
-		depth = raw.depth,
-		level = level,
-	}
+	local entry = table.clone(raw)
+	entry.level = level
 
 	lakeCells[key] = entry
 	return entry
 end
 
---[[
-	The 3x3 window of lake cells around a column, compacted to only the cells
-	that actually hold one.
-
-	A cell is hundreds of blocks and a chunk is sixteen, so every column of a
-	chunk almost always wants the same window. Resolving it once per window
-	rather than once per column turns nine hashed table lookups per column into
-	a loop over the usual zero or one entries.
-]]
+-- The 3x3 window of lake cells around a column, compacted to the cells that
+-- hold one. A cell is hundreds of blocks and a chunk is sixteen, so every
+-- column of a chunk almost always wants the same window.
 local function lakeWindowAt(cellX, cellZ)
 	if cellX ~= lakeWindowX or cellZ ~= lakeWindowZ then
-		lakeWindowX = cellX
-		lakeWindowZ = cellZ
-		lakeWindowCount = 0
-
+		local count = 0
 		for ox = -1, 1 do
 			for oz = -1, 1 do
 				local cell = lakeCell(cellX + ox, cellZ + oz)
 				if cell then
-					lakeWindowCount += 1
-					lakeWindow[lakeWindowCount] = cell
+					count += 1
+					lakeWindow[count] = cell
 				end
 			end
 		end
+
+		-- Set last: resolving a cell surveys the ground, which is not allowed
+		-- to leave a half-filled window behind if it errors.
+		lakeWindowX = cellX
+		lakeWindowZ = cellZ
+		lakeWindowCount = count
 	end
 
 	return lakeWindowCount
 end
 
 --[[
-	The lake covering a column, if any: its surface height and how deep into
-	the bowl the column sits (1 at the middle, 0 at the rim).
+	The lake covering a column, if any.
 
-	Where two lakes overlap the LOWEST surface wins, and the strongest bowl.
-	Lower is the safe direction - a new lake entering the picture can only
-	deepen the water, never raise it over ground that a moment ago was dry -
-	and it is also what a pair of merged basins does.
+	  level   its surface
+	  shape   how far into the bowl the column sits, 0 at the rim to 1
+	  depth   how far below the surface the bowl's floor is
+	  levee   1 on the very rim easing to 0 a little way in: where the ground
+	          is kept above the water, so a dip in the rim between two survey
+	          points cannot let the lake stand against open air
+	  reach   the lake's long semi-axis, so callers can tell a pond from a lake
+
+	Where two lakes overlap the LOWEST surface wins and the strongest bowl,
+	and the levee only stands where no lake is deeper than its rim.
 ]]
 local function lakeAt(bx, bz)
 	if lakeWindowAt(math.floor(bx * INV_LAKE_CELL), math.floor(bz * INV_LAKE_CELL)) == 0 then
-		return 0, 0, 0
+		return 0, 0, 0, 0, 0
 	end
 
-	local level, shape, depth = 0, 0, 0
+	local level, shape, depth, levee, reach = 0, 0, 0, 1, 0
 
 	for i = 1, lakeWindowCount do
 		local cell = lakeWindow[i]
 
 		local dx = bx - cell.centreX
 		local dz = bz - cell.centreZ
-		local reach = cell.reach
+		local cellReach = cell.reach
 
-		if dx > -reach and dx < reach and dz > -reach and dz < reach then
+		if dx > -cellReach and dx < cellReach and dz > -cellReach and dz < cellReach then
 			local cos, sin = cell.cos, cell.sin
 			local u = (dx * cos + dz * sin) * cell.invA
 			local v = (dz * cos - dx * sin) * cell.invB
 			local distance = u * u + v * v
+
+			if distance < 1 then
+				--[[
+					The outline is the ellipse pulled IN by a few lobes, so a lake
+					on level ground has bays and points instead of reading as a
+					disc from a hilltop. Only ever inward: the ellipse is what the
+					rim survey cleared and what the 3x3 window bound allows.
+				]]
+				local theta = math.atan2(v, u)
+				local lobe = 1
+					- LAKE_LOBE_3 * (0.5 + 0.5 * math.sin(3 * theta + cell.lobe3))
+					- LAKE_LOBE_5 * (0.5 + 0.5 * math.sin(5 * theta + cell.lobe5))
+				distance /= lobe * lobe
+			end
 
 			if distance < 1 then
 				local t = 1 - math.sqrt(distance)
@@ -795,12 +995,27 @@ local function lakeAt(bx, bz)
 					if level == 0 or cell.level < level then
 						level = cell.level
 					end
+					if cellReach > reach then
+						reach = cellReach
+					end
+
+					local rim = 1 - t * INV_LAKE_LEVEE
+					if rim < 0 then
+						rim = 0
+					end
+					if rim < levee then
+						levee = rim
+					end
 				end
 			end
 		end
 	end
 
-	return level, shape, depth
+	if shape <= 0 then
+		return 0, 0, 0, 0, 0
+	end
+
+	return level, shape, depth, levee, reach
 end
 
 -- ---------------------------------------------------------------------------
@@ -869,11 +1084,20 @@ local function landmarkCell(cx, cz)
 
 	if allowed and mark.needsArid then
 		if siteProbe then
-			local _base, _continentAmplitude, _hillAmplitude, aridity = siteProbe(centreX, centreZ)
-			allowed = aridity >= 0.5
+			-- Its own table: this can run in the middle of a ground probe that
+			-- is still reading Landform.Site.
+			siteProbe(centreX, centreZ, Landform.MarkSite)
+			allowed = Landform.MarkSite.aridity >= 0.5
 		else
 			allowed = false
 		end
+	end
+
+	-- A landmark that belongs to one kind of country (a mesa, a great peak)
+	-- stays wholly outside the starting Plains.
+	if allowed and (mark.needsArid or mark.needsRange) then
+		local reach = PLAINS_RADIUS + mark.radius
+		allowed = centreX * centreX + centreZ * centreZ >= reach * reach
 	end
 
 	if not allowed then
@@ -929,8 +1153,7 @@ end
 	The nine cells around the column are enough because LandformConfig.validate
 	refuses a radius over half a cell, so nothing further away can reach here.
 ]]
-function landmarkAt(bx, bz)
-	local affinity = Landform.Profile.landmarkAffinity
+function landmarkAt(bx, bz, affinity)
 	if affinity <= 0 or LANDMARK_CHANCE <= 0 then
 		return 0, 0, 0
 	end
@@ -980,160 +1203,216 @@ function landmarkAt(bx, bz)
 end
 
 -- ---------------------------------------------------------------------------
+-- Infections
+-- ---------------------------------------------------------------------------
+
+--[[
+	What Corruption and Crimson do to the ground they have taken.
+
+	The land under an infection is still the host biome's - the blended
+	profile is the desert's or the snowfield's - and this is laid over it,
+	scaled by how deep into the infection the column is, so at the edge the
+	ground is only recoloured and the shapes grow as you walk in.
+
+	Two treatments, picked by `kind` (BiomeConfig, INFECTIONS):
+
+	  "Cut"    narrow chasms along the creases of the scar field, only through
+	           ground that stands above the valley floors, and thorn spires:
+	           steep cones on a cell grid.
+	  "Swell"  raised veins along the same creases, and boils: round mounds on
+	           a cell grid, some with a maw sunk into the crown.
+
+	Returns the height change and `stone` (1 where the treatment's own stone
+	should show: chasm walls, spires, veins, the lips of maws).
+]]
+local function featureCell(index, treatment, cx, cz)
+	local cells = Infect.cells[index]
+	if not cells then
+		cells = {}
+		Infect.cells[index] = cells
+	end
+
+	local key = (cx + 16384) * 65536 + (cz + 16384)
+	local entry = cells[key]
+	if entry ~= nil then
+		return entry or nil
+	end
+
+	local salt = activeSeed * 0.013 + index * 41.3
+	if hash(cx, cz, salt + 1.7) >= treatment.chance then
+		cells[key] = false
+		return nil
+	end
+
+	local radius = treatment.radiusMin
+		+ hash(cx, cz, salt + 9.3) * (treatment.radiusMax - treatment.radiusMin)
+	entry = {
+		x = (cx + hash(cx, cz, salt + 3.1)) * treatment.cellBlocks,
+		z = (cz + hash(cx, cz, salt + 5.9)) * treatment.cellBlocks,
+		radius = radius,
+		maw = hash(cx, cz, salt + 12.1) < (treatment.mawChance or 0),
+	}
+	cells[key] = entry
+	return entry
+end
+
+-- The same window trick as lakes: a feature cell is a few dozen blocks, so
+-- neighbouring columns share a window.
+local function featureWindowAt(index, treatment, cellX, cellZ)
+	local windowKey = index * 4294967296 + (cellX + 16384) * 65536 + (cellZ + 16384)
+	if windowKey ~= Infect.windowKey then
+		local count = 0
+		local window = Infect.window
+		for ox = -1, 1 do
+			for oz = -1, 1 do
+				local cell = featureCell(index, treatment, cellX + ox, cellZ + oz)
+				if cell then
+					count += 1
+					window[count] = cell
+				end
+			end
+		end
+		Infect.windowKey = windowKey
+		Infect.windowCount = count
+	end
+	return Infect.windowCount
+end
+
+local function infect(index, depth, bx, bz, land, reference, detail)
+	local treatment = Infect.treatments[index]
+	if not treatment then
+		return 0, 0
+	end
+
+	local delta = detail * treatment.roughness * depth
+	local stone = 0
+	local cut = treatment.kind == "Cut"
+
+	-- Creases of the scar field: a zero crossing of a continuous field is a
+	-- curve, so these come out as connected lines rather than as pits.
+	local line = scarField:sample(bx, bz, treatment.lineScaleBlocks)
+	if line < 0 then
+		line = -line
+	end
+
+	local width = treatment.lineWidth
+	if line < width then
+		local k = 1 - line / width
+		if cut then
+			-- Only through ground that stands up: ridges split, flats do not.
+			local gate = band(land - reference, treatment.lineMinRise, treatment.lineMinRise + 8)
+			if gate > 0 then
+				-- Steep walls and a narrow floor.
+				local dig = k * (2 - k) * treatment.lineDepth * band(depth, 0.15, 0.7) * gate
+				-- Never down into the water table: a chasm is dry.
+				local room = land - (SEA_LEVEL + 3)
+				if dig > room then
+					dig = if room > 0 then room else 0
+				end
+				delta -= dig
+				if dig > 1.5 then
+					stone = 1
+				end
+			end
+		else
+			delta += k * treatment.lineHeight * band(depth, 0.1, 0.5)
+			if k > 0.35 then
+				stone = 1
+			end
+		end
+	end
+
+	-- Spires or boils.
+	local grown = band(depth, 0.2, 0.7)
+	if grown > 0 then
+		local cell = treatment.cellBlocks
+		local count = featureWindowAt(
+			index, treatment, math.floor(bx / cell), math.floor(bz / cell)
+		)
+		for i = 1, count do
+			local feature = Infect.window[i]
+			local dx = bx - feature.x
+			local dz = bz - feature.z
+			local radius = feature.radius
+			if dx > -radius and dx < radius and dz > -radius and dz < radius then
+				local q = (dx * dx + dz * dz) / (radius * radius)
+				if q < 1 then
+					if cut then
+						-- A cone that steepens toward the tip.
+						local k = 1 - math.sqrt(q)
+						local lift = radius * treatment.lift * k * math.sqrt(k) * grown
+						delta += lift
+						if lift > 1.5 then
+							stone = 1
+						end
+					else
+						-- A dome, and for some a maw in the crown.
+						delta += radius * treatment.lift * math.sqrt(1 - q) * grown
+						if feature.maw then
+							if q < 0.2 then
+								delta -= treatment.mawDepth * (1 - q / 0.2) * grown
+								stone = 1
+							elseif q < 0.36 then
+								stone = 1
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return delta, stone
+end
+
+-- ---------------------------------------------------------------------------
 -- Composition
 -- ---------------------------------------------------------------------------
 
 --[[
-	Soft terracing, for cliffs and mesa ledges.
-
-	Rounds the value toward a set of steps but eases across each riser, so the
-	ground gets flats and breaks rather than either a smooth slope or a
-	staircase of exact one-block treads.
-]]
-local function terrace(v, steps)
-	local scaled = v * steps
-	local floored = math.floor(scaled)
-	local frac = scaled - floored
-	return (floored + smoothstep(frac)) / steps
-end
-
---[[
 	Everything above, turned into one column.
 
-	Takes the six interpolated slow fields plus the per-column detail, reads the
-	blended biome numbers out of Landform.Profile, and returns:
+	Takes the six interpolated slow fields plus the per-column detail, reads
+	the blended numbers out of Landform.Profile, and returns:
 
 	  land        the final integer land height
 	  waterTop    the water surface above it, 0 for a dry column
 	  mountain    the mountain term, so BiomeMap can put rock on bare ridges
-	  shoreLevel  the water level this column is NEAR, whether or not it is
-	              itself wet, so BiomeMap can lay a beach along the water line
+	  shoreLevel  the water level this column is NEAR, wet or not, so BiomeMap
+	              can lay a beach along the water line
+	  face        0..1, how much this column is a cliff face
+	  bankMix     0..1, how much it is a river's flood plain
+	  lakeLevel   the surface of the lake this column lies in, 0 for none
+	  lakeReach   that lake's long semi-axis in blocks
+	  stone       1 where an infection's own stone should show
 
-	`edge` is the world-border falloff, applied here rather than by the caller
-	so that water is decided against the height the column actually ends up
-	with - which is what turns the border into a coastline instead of a dry
-	ramp with rivers hanging off it.
+	`edge` is the world-border falloff, applied here so that water is decided
+	against the height the column actually ends up with.
 ]]
 function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, basin, detail, edge)
 	local profile = Landform.Profile
 
-	--[[
-		Elevation relative to the pivot, and the number most of what follows is
-		built on. NEGATIVE in lowland, which is the whole point: the continent
-		term can now take height away as well as add it, so the world has
-		genuine low country for water to gather in rather than a floor at each
-		biome's baseHeight. See LandformConfig.ContinentPivot.
-	]]
-	local elevation = continent - CONTINENT_PIVOT
-
-	-- 1. The mountain belt, and the mountains in it.
-	--
-	-- rangeBias shifts a biome along the ramp without giving it a field of its
-	-- own, so the cold country meets the gate sooner than the grassland it
-	-- borders while both are still looking at the same ranges.
-	local belt = band(
-		ranges + profile.rangeBias, RANGE_THRESHOLD, RANGE_THRESHOLD + RANGE_FEATHER
+	-- 1. The ground before water, and the reference every river level is
+	-- measured down from.
+	local land, reference, mountain, face = shapeLand(
+		profile, bx, bz, continent, ranges, ridge, hills, basin, detail
 	)
-	local mountain = 0
-
-	-- A range standing on high ground is a bigger range than the same one out
-	-- on the plain, which is what stops the belt reading as an even corrugation
-	-- and gives the graded approach as you walk up into a cordillera.
-	local mountainAmplitude = profile.mountainAmplitude
-	if MOUNTAIN_LIFT ~= 0 then
-		local scale = 1 + MOUNTAIN_LIFT * elevation
-		if scale < 0.15 then
-			scale = 0.15
-		end
-		mountainAmplitude *= scale
-	end
-
-	if belt > 0 and mountainAmplitude > 0 then
-		mountain = ridge ^ profile.ridgeSharpness
-
-		local cliff = profile.cliffStrength
-		if cliff > 0 then
-			mountain += (terrace(mountain, CLIFF_STEPS) - mountain) * cliff
-		end
-
-		mountain *= belt
-	end
-
-	-- 2. Landmarks, before the relief they suppress is added.
-	local lift, flatten, rim = landmarkAt(bx, bz)
-
-	--[[
-		3. The land itself.
-
-		The hill term is CENTRED: (hills - 0.5) digs as far as it lifts, so
-		baseHeight is the height the ground averages rather than its floor, and
-		raising a biome's hillAmplitude gives it hollows as well as rises. The
-		reference below subtracts the same half amplitude, which is what keeps
-		it a lower bound on the ground.
-	]]
-	local relief = 1 - flatten
-	local hillAmplitude = profile.hillAmplitude
 	local roughness = profile.roughness
 
-	local land = profile.baseHeight
-		+ elevation * profile.continentAmplitude
-		+ (hills - 0.5) * hillAmplitude * relief
-		+ mountain * mountainAmplitude
-		+ detail * roughness * relief
-
-	land += lift + rim
+	-- 2. How much of a river this is. Worked out before the lake so the lake's
+	-- rim knows to let a river through.
+	local core, bankMix = riverMix(profile, land, continent, riverness)
 
 	--[[
-		4. Basins: broad hollows, whole districts below their surroundings.
+		3. Lakes.
 
-		Subtracted from the REFERENCE as well, further down, which is the
-		difference between a river running down into a basin and a river
-		standing on a levee above one. See LandformConfig's BASINS section.
+		The bowl only takes ground that is already near the water: it fades
+		out over LakeRiseFadeBlocks above LakeRiseToleranceBlocks, so higher
+		ground inside the lake's outline is left standing as shore, headland
+		or island. The lake's level was fitted to the natural ground (see
+		rawLakeCell), so in a real hollow almost nothing is dug at all.
 	]]
-	local basinOpen = basinOpenness(basin, profile.lakeAffinity)
-	if basinOpen > 0 then
-		land -= BASIN_DEPTH * basinOpen
-	end
-
-	--[[
-		5. The reference surface - the ground with everything that can only add
-		height taken back off. Every water level below is measured down from
-		it, and it is a LOWER BOUND on the terrain, which is the invariant that
-		keeps water from standing above dry ground. See LandformConfig's
-		header.
-
-		A landmark that DIGS is the one addition that can go the other way, so
-		its negative part comes off the reference too and a river crossing a
-		crater descends into it.
-	]]
-	local reference = referenceHeight(
-		profile.baseHeight, hillAmplitude * relief, profile.continentAmplitude,
-		continent, basinOpen
-	)
-
-	local hollow = lift + rim
-	if hollow < 0 then
-		reference += hollow
-	end
-
-	--[[
-		6. Lakes. Dug before the river is cut, so a channel running into one
-		ends up in the bowl rather than crossing it.
-
-		THE BOWL FADES OUT AGAINST RISING GROUND rather than being cut off by a
-		hard limit on how far it may dig. Those are not the same thing: a hard
-		limit stops digging while the bowl is still asking for more, so a lake
-		that lands against a hillside gouges a pit exactly as deep as the limit
-		and then fails to reach its own water line - a dry crater with a lake's
-		outline. Measured with a 30-block cap, six of every fourteen lakes came
-		out with no water in them at all.
-
-		Fading instead means the lake simply stops where the ground gets too
-		high for it, which is where a lake does stop. The dig is bounded as a
-		side effect - nothing past the tolerance is ever dug - and the shore
-		comes out following the hillside rather than a circle.
-	]]
-	local lakeLevel, lakeShape, lakeDepth = lakeAt(bx, bz)
+	local lakeLevel, lakeShape, lakeDepth, levee, lakeReach = lakeAt(bx, bz)
 
 	if lakeShape > 0 then
 		local rise = land - lakeLevel
@@ -1142,101 +1421,49 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 				rise, LAKE_RISE_TOLERANCE, LAKE_RISE_TOLERANCE + LAKE_RISE_FADE
 			)
 		end
-	end
 
-	if lakeShape > 0 then
-		local target = lakeLevel - lakeDepth
-		if land > target then
-			land -= (land - target) * lakeShape
+		if lakeShape > 0 then
+			local target = lakeLevel - lakeDepth
+			if land > target then
+				land -= (land - target) * lakeShape
+			end
+		end
+
+		-- The rim stays above the water, except where a river comes through.
+		levee *= 1 - bankMix
+		if levee > 0 then
+			local floor = lakeLevel + 1
+			if land < floor then
+				land += (floor - land) * levee
+			end
 		end
 	end
 
 	--[[
-		7. Rivers, and the valleys they run in.
+		4. Rivers, and the valleys they run in.
 
-		The channel is cut relative to the reference, less the biome's own
-		roughness - the one term that can put the ground BELOW the reference,
-		and therefore the one the freeboard has to cover for the invariant to
-		hold at every single column rather than merely on average.
+		The channel is cut relative to the reference, less the roughness - the
+		one term that can put the ground BELOW the reference, and therefore
+		the one the freeboard has to cover.
 	]]
 	local downstream = 1 - continent
 	local surface = reference - RIVER_FREEBOARD - roughness
 
-	-- A river never runs below the sea it drains into. Clamping here is what
-	-- makes an estuary: approaching the lowlands the channel flattens out to
-	-- exactly the level of the sea and merges with it instead of meeting it at
-	-- a one-block step.
+	-- A river never runs below the sea it drains into: approaching the
+	-- lowlands the channel flattens to sea level and merges with it.
 	if surface < SEA_LEVEL then
 		surface = SEA_LEVEL
 	end
 
-	--[[
-		A river meeting a lake takes the lake's level, graded over the lake's
-		own extent. Both are derived from the same reference so they are never
-		far apart, and this closes the last few blocks between them - which is
-		what a river slowing into still water looks like.
-	]]
+	-- A river meeting a lake takes the lake's level, graded over the lake's
+	-- own extent.
 	if lakeShape > 0 then
 		surface += (lakeLevel - surface) * lakeShape
 	end
 
-	-- The border eases the ground down to a coastline, and the rivers with it,
-	-- so a channel does not hang in the air over the falloff.
+	-- The border eases the ground down to a coastline, and the rivers with it.
 	if edge < 1 then
 		surface = SEA_LEVEL + (surface - SEA_LEVEL) * edge
-	end
-
-	local riverAffinity = profile.riverAffinity
-	local core, bankMix = 0, 0
-
-	if riverAffinity > 0 then
-		-- Rivers give out at altitude: a summit should not be perforated by
-		-- channels, and the fade is what turns a river crossing high ground
-		-- into a gorge that peters out rather than one that climbs.
-		local altitude = 1 - band(land, RIVER_MAX_LAND - RIVER_FADE, RIVER_MAX_LAND)
-
-		if altitude > 0 then
-			--[[
-				Drainage. The network thickens as the ground falls away and
-				thins to headwaters on high country, so the channels gather
-				downhill instead of being scattered evenly over terrain the
-				noise field knows nothing about. `downstream` above already
-				makes an individual river BROADER downstream; this decides how
-				many there are at all.
-			]]
-			local drainage = 1
-			if RIVER_DRAINAGE_BIAS ~= 0 then
-				drainage = 1 - RIVER_DRAINAGE_BIAS * elevation
-				if drainage < 0.25 then
-					drainage = 0.25
-				end
-			end
-
-			local width = (RIVER_WIDTH_HIGH + downstream * (RIVER_WIDTH_LOW - RIVER_WIDTH_HIGH))
-				* riverAffinity * drainage
-			local bankWidth = RIVER_BANK_WIDTH * riverAffinity * drainage
-
-			--[[
-				These are fractions OF THE FIELD, and a width of 1 means "every
-				column is river". Three multipliers stack here - the lowland
-				interpolation, the biome's affinity and the drainage bias - and
-				the config numbers alone do not make the ceiling obvious, so it
-				is enforced rather than assumed.
-			]]
-			if width > 0.9 then
-				width = 0.9
-			end
-			if bankWidth > 0.95 then
-				bankWidth = 0.95
-			end
-
-			if width > 0 then
-				core = smoothstep(clamp01((riverness - (1 - width)) / width)) * altitude
-			end
-			if bankWidth > 0 then
-				bankMix = smoothstep(clamp01((riverness - (1 - bankWidth)) / bankWidth)) * altitude
-			end
-		end
 	end
 
 	if bankMix > 0 then
@@ -1253,10 +1480,8 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 	end
 
 	if core > 0 then
-		-- Cut the channel. Bounded the same way: where the ground is far above
-		-- the water table the river becomes a dry valley rather than a canyon
-		-- to the bottom of the map, which is both what happens in the world and
-		-- what keeps the exposed wall affordable.
+		-- Cut the channel, bounded the same way: far above the water table the
+		-- river becomes a dry valley rather than a canyon.
 		local depth = RIVER_DEPTH_HIGH + downstream * (RIVER_DEPTH_LOW - RIVER_DEPTH_HIGH)
 		local bed = surface - depth
 		local floor = land - MAX_RIVER_CUT
@@ -1269,23 +1494,26 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 		end
 	end
 
-	-- 8. The world border, eased down so the map ends in a shore.
+	-- 5. What an infection does to the ground, away from the water so shores
+	-- and river banks keep their shape.
+	local stone = 0
+	local infection = profile.infection
+	if infection ~= 0 then
+		local strength = profile.infectionDepth * (1 - lakeShape) * (1 - bankMix)
+		if strength > 0.02 then
+			local delta
+			delta, stone = infect(infection, strength, bx, bz, land, reference, detail)
+			land += delta
+		end
+	end
+
+	-- 6. The world border, eased down so the map ends in a shore.
 	if edge < 1 then
 		land = MIN_HEIGHT + (land - MIN_HEIGHT) * edge
 	end
 
-	--[[
-		9. The spawn guarantee, as a floor under the ground rather than as a
-		veto on the water.
-
-		It used to be the latter - standing water was simply refused where the
-		guarantee was strong - and a veto is a hard threshold, so the ocean
-		began along a visible circle at exactly the radius where it lapsed.
-		Lifting the GROUND instead is smooth, needs no special case in the
-		water rules below, and is also the more honest fix: the reason the
-		starting area is dry is that it is high, which is a thing a player can
-		see.
-	]]
+	-- 7. The spawn guarantee, as a floor under the ground rather than as a
+	-- veto on the water: the starting area is dry because it is high.
 	local guarantee = 1 - profile.waterAllowed
 	if guarantee > 0 then
 		local dry = SEA_LEVEL + 3
@@ -1303,26 +1531,16 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 	land = math.floor(land + 0.5)
 
 	--[[
-		10. Where the water actually stands.
+		8. Where the water actually stands.
 
-		Three sources, and they answer three different questions:
-
-		  A RIVER's surface follows the reference downhill, so it descends with
-		  the land it runs through.
-
-		  A LAKE cannot do that - a level that changes across its own width is
-		  a sloping sheet of water - so it holds one number over its whole
-		  body, chosen in lakeCell above and guaranteed to sit below the
-		  untouched ground everywhere inside it.
-
-		  THE SEA fills everything under one global level, which is what makes
-		  the continental lowlands into inland seas and the border into a
-		  coastline.
+		  A RIVER's surface follows the reference downhill.
+		  A LAKE holds one number over its whole body.
+		  THE SEA fills everything under one global level.
 
 		Taking the highest of whichever apply is safe because each one is
-		already below the dry ground beside it: the river by the freeboard, the
-		lake by the minimum over its own probe ring, and the sea because being
-		under it is the test.
+		already below the dry ground beside it: the river by the freeboard,
+		the lake by its rim survey and levee, and the sea because being under
+		it is the test.
 	]]
 	local waterTop = 0
 
@@ -1343,9 +1561,7 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 
 	if waterTop > 0 then
 		-- Shallow up anything past the cap by raising the BED, never by
-		-- lowering the surface: standing water has to hold one level across its
-		-- whole area or its edge steps. This also bounds what a shoreline
-		-- column costs to draw, which is the only place water is not free.
+		-- lowering the surface.
 		if waterTop - land > MAX_WATER_DEPTH then
 			land = waterTop - MAX_WATER_DEPTH
 		end
@@ -1355,23 +1571,9 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 		end
 	end
 
-	--[[
-		The water level this column is NEAR, wet or not, so BiomeMap can lay a
-		beach along the line rather than clipping grass off at the exact block
-		the water reaches.
-
-		A dry column cannot see its neighbours - but it does not need to. The
-		three things that could put water beside it are the sea, a lake and a
-		river, and it already knows all three: the sea has one level
-		everywhere, the lake is an object it is either inside or not, and the
-		river's surface it computed itself. Taking the highest that applies
-		here and letting BiomeMap compare it against the column's own height is
-		what makes a shore a band a couple of blocks deep rather than a line.
-
-		`bankMix` rather than `core` for the river, so the sand covers the bank
-		the river built and not merely the channel: outside the flood plain the
-		height test refuses it anyway.
-	]]
+	-- The water level this column is NEAR, wet or not. A dry column cannot
+	-- see its neighbours, but it knows the three things that could put water
+	-- beside it: the sea, a lake it is inside, and the river it computed.
 	local shoreLevel = if lakeShape > 0 then lakeLevel else SEA_LEVEL
 
 	if bankMix > 0 then
@@ -1385,24 +1587,18 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 		shoreLevel = waterTop
 	end
 
-	return land, waterTop, mountain, shoreLevel
+	if lakeShape <= 0 then
+		lakeLevel = 0
+		lakeReach = 0
+	end
+
+	return land, waterTop, mountain, shoreLevel, face, bankMix, lakeLevel, lakeReach, stone
 end
 
---[[
-	Drops the memoised cell grids.
-
-	They are pure functions of position and the seed, so this is only ever a
-	speed cache and dropping it is always safe. BiomeMap.clearCaches calls it,
-	which matters for exactly one caller: TerrainBench tears the world down and
-	then times the rebuild as a COLD load, and a cold load that kept a few
-	hundred resolved lakes would not be one.
-]]
+-- Drops the memoised cell grids. They are pure functions of position and the
+-- seed, so this is only ever a speed cache and dropping it is always safe.
 function Landform.clearCaches()
-	table.clear(landmarkCells)
-	table.clear(lakeCells)
-	table.clear(rawLakeCells)
-	lakeWindowX, lakeWindowZ = math.huge, math.huge
-	markWindowX, markWindowZ = math.huge, math.huge
+	dropCells()
 end
 
 function Landform.getStats()

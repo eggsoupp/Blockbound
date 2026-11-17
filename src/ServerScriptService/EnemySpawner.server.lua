@@ -28,6 +28,23 @@
 	else in this file would stop a player concluding that mobs appear because
 	they are standing there, because without it that is precisely what happens.
 
+	A CREATURE MAY BELONG TO ONE LANDFORM OF A BIOME
+
+	`spawnBiomes` may name a landform by its label ("Lakeland") instead of a
+	biome. Where the ground is that landform, and it has creatures of its own,
+	they are what spawns there instead of the biome's. That is where the old
+	Swamp's creatures live now: in the Plains' lakeland, and nowhere else on
+	the Plains.
+
+	CAVES ARE THEIR OWN LAYER
+
+	A player underground gets packs in the cave around them, and only of the
+	creatures that walk or hop there (no flyers, no passive animals); a
+	player on the surface never gets a pack in a cave below. Underground is
+	measured against the generated ground (BiomeMap.sampleColumn), the same
+	Depth PlayerBiome publishes. See the UNDERGROUND note on
+	EnemyConfig.Spawning for the numbers and why each differs.
+
 	THE BIOME IS READ AT THE SPAWN, NOT UNDER THE PLAYER
 
 	It reaches a hundred and fifty studs now, which is far enough to be over a
@@ -84,18 +101,37 @@ local SAFE_RADIUS = S.safeBlocks * STUD_SIZE
 	exist shows up as an empty list rather than as silence.
 ]]
 local byBiome: { [string]: { string } } = {}
+-- The same, for underground: only what can live in a cave.
+local byBiomeCave: { [string]: { string } } = {}
+
+-- Walkers and hoppers only. A flyer passes through rock and a bird in a
+-- cave reads wrong; a passive animal has no business down there.
+local function livesInCaves(definition): boolean
+	if definition.caves ~= nil then
+		return definition.caves == true
+	end
+	return definition.movement ~= "Fly" and not definition.passive
+end
+
+local function addTo(lists, biome: string, name: string)
+	local list = lists[biome]
+	if not list then
+		list = {}
+		lists[biome] = list
+	end
+	table.insert(list, name)
+end
 
 for name, definition in pairs(EnemyConfig.Definitions) do
 	local biomes = definition.spawnBiomes
 
 	if type(biomes) == "table" then
+		local caves = livesInCaves(definition)
 		for _, biome in ipairs(biomes) do
-			local list = byBiome[biome]
-			if not list then
-				list = {}
-				byBiome[biome] = list
+			addTo(byBiome, biome, name)
+			if caves then
+				addTo(byBiomeCave, biome, name)
 			end
-			table.insert(list, name)
 		end
 	end
 end
@@ -103,6 +139,9 @@ end
 -- Sorted, so which slime a given roll produces does not depend on the order
 -- pairs() happened to walk the definitions in this session.
 for _, list in pairs(byBiome) do
+	table.sort(list)
+end
+for _, list in pairs(byBiomeCave) do
 	table.sort(list)
 end
 
@@ -195,11 +234,36 @@ sightRay.IgnoreWater = true
 	eyes and the spot. A pack can still turn up ahead of you, but only behind
 	a hill or round a corner, which is where you would come across it anyway.
 ]]
-local function inPlainSight(eye: Vector3, look: Vector3, point: Vector3): boolean
+local function clearLine(eye: Vector3, offset: Vector3): boolean
+	local terrain = workspace:FindFirstChild("GeneratedTerrain")
+	if not terrain then
+		return true
+	end
+	sightRay.FilterDescendantsInstances = { terrain }
+	return workspace:Raycast(eye, offset, sightRay) == nil
+end
+
+--[[
+	`hiddenWithin` is the near limit inside the cone. `anyDirection` is for
+	caves: there a spot the player can see from where they stand counts as
+	in sight whichever way the camera points, because sight lines underground
+	are short and turning round is all it takes.
+]]
+local function inPlainSight(
+	eye: Vector3,
+	look: Vector3,
+	point: Vector3,
+	hiddenWithin: number,
+	anyDirection: boolean
+): boolean
 	local offset = point - eye
 	local distance = offset.Magnitude
 	if distance <= 0 then
 		return false
+	end
+
+	if anyDirection and clearLine(eye, offset) then
+		return true
 	end
 
 	local flat = Vector3.new(offset.X, 0, offset.Z)
@@ -212,16 +276,12 @@ local function inPlainSight(eye: Vector3, look: Vector3, point: Vector3): boolea
 		return false
 	end
 
-	if distance < S.hiddenWithin then
+	if distance < hiddenWithin then
 		return true
 	end
 
-	local terrain = workspace:FindFirstChild("GeneratedTerrain")
-	if not terrain then
-		return true
-	end
-	sightRay.FilterDescendantsInstances = { terrain }
-	return workspace:Raycast(eye, offset, sightRay) == nil
+	-- Underground the line was already tested above.
+	return not anyDirection and clearLine(eye, offset)
 end
 
 --[[
@@ -231,9 +291,9 @@ end
 	order is undefined - this can genuinely run first. Nothing spawns until the
 	terrain is up, which is correct: there would be no ground to stand on.
 ]]
-local function biomeAt(x: number, z: number): string?
-	local ok, _, biomeName = pcall(
-		BiomeMap.sampleColumn,
+local function biomeAt(x: number, z: number, lists): string?
+	local ok, biomeName, _place, landform = pcall(
+		BiomeMap.describe,
 		math.floor(x / STUD_SIZE),
 		math.floor(z / STUD_SIZE)
 	)
@@ -242,14 +302,40 @@ local function biomeAt(x: number, z: number): string?
 		return nil
 	end
 
+	-- A landform with creatures of its own answers for itself.
+	if landform and lists[landform] then
+		return landform
+	end
+
 	return biomeName
 end
 
-local function nearbyCount(position: Vector3): number
-	local count = 0
+--[[
+	Blocks of generated ground above a point (0 on the surface), or nil when
+	the terrain cannot answer yet. The same measure as PlayerBiome's Depth.
+]]
+local function depthAt(x: number, y: number, z: number): number?
+	local ok, height = pcall(
+		BiomeMap.sampleColumn,
+		math.floor(x / STUD_SIZE),
+		math.floor(z / STUD_SIZE)
+	)
+	if not ok or type(height) ~= "number" then
+		return nil
+	end
+	return height - math.floor(y / STUD_SIZE)
+end
 
-	EnemyService.forEachNear(position, S.countRadius, function()
-		count += 1
+-- Enemies near the player in the same layer: within `band` blocks of
+-- height, so the surface over a cave does not fill the cave's cap.
+local function nearbyCount(position: Vector3, band: number): number
+	local count = 0
+	local reach = band * STUD_SIZE
+
+	EnemyService.forEachNear(position, S.countRadius, function(_, at)
+		if math.abs(at.Y - position.Y) <= reach then
+			count += 1
+		end
 	end)
 
 	return count
@@ -269,7 +355,15 @@ local function attempt(player: Player)
 	local look = viewDirection(player, root)
 	local eye = position + Vector3.new(0, 2, 0)
 
-	if nearbyCount(position) >= S.perPlayerCap then
+	local playerDepth = depthAt(position.X, position.Y, position.Z)
+	if not playerDepth then
+		return
+	end
+	local underground = playerDepth >= S.caveDepth
+
+	local band = if underground then S.caveHeightBand else S.heightBand
+	local cap = if underground then S.caveCap else S.perPlayerCap
+	if nearbyCount(position, band) >= cap then
 		return
 	end
 
@@ -306,9 +400,15 @@ local function attempt(player: Player)
 		legal one would sit exactly on the edge of the cone, and a player would
 		learn that edge very quickly.
 	]]
-	for _ = 1, S.tries do
+	local tries = if underground then S.caveTries else S.tries
+	local minRadius = if underground then S.caveMinRadius else S.minRadius
+	local maxRadius = if underground then S.caveMaxRadius else S.maxRadius
+	local hiddenWithin = if underground then S.caveHiddenWithin else S.hiddenWithin
+	local lists = if underground then byBiomeCave else byBiome
+
+	for _ = 1, tries do
 		local angle = random:NextNumber(0, math.pi * 2)
-		local distance = random:NextNumber(S.minRadius, S.maxRadius)
+		local distance = random:NextNumber(minRadius, maxRadius)
 
 		local x = position.X + math.cos(angle) * distance
 		local z = position.Z + math.sin(angle) * distance
@@ -319,12 +419,21 @@ local function attempt(player: Player)
 
 		-- A real floor with room on it, near the player's own height: not
 		-- inside a hill, a cliff, a tree or a lake. See findStandingSpot.
-		local groundY = clear and EnemyService.findStandingSpot(x, z, position.Y, S.heightBand)
+		local groundY = clear and EnemyService.findStandingSpot(x, z, position.Y, band)
 		local point = groundY and Vector3.new(x, groundY, z)
 
-		if point and not inPlainSight(eye, look, point + Vector3.new(0, 3, 0)) then
-			local biome = biomeAt(point.X, point.Z)
-			local candidates = biome and byBiome[biome]
+		-- In the player's own layer: a cave for a player in a cave, the
+		-- surface for a player on it.
+		if point then
+			local spotDepth = depthAt(x, groundY + 1, z)
+			if not spotDepth or (spotDepth >= S.caveDepth) ~= underground then
+				point = nil
+			end
+		end
+
+		if point and not inPlainSight(eye, look, point + Vector3.new(0, 3, 0), hiddenWithin, underground) then
+			local biome = biomeAt(point.X, point.Z, lists)
+			local candidates = biome and lists[biome]
 
 			if candidates and #candidates > 0 then
 				local name = pickWeighted(candidates)
@@ -333,8 +442,16 @@ local function attempt(player: Player)
 					then random:NextInteger(packSize.Min, packSize.Max)
 					else random:NextInteger(S.groupMin, S.groupMax)
 
+				-- Underground the rest of the pack must be out of sight too:
+				-- a scatter of a few studs is enough to step round a corner.
+				local accept = if underground
+					then function(spot: Vector3): boolean
+						return not inPlainSight(eye, look, spot + Vector3.new(0, 3, 0), hiddenWithin, true)
+					end
+					else nil
+
 				local spawned, reason =
-					EnemyService.spawnPack(name, point, count, S.packSpread, true)
+					EnemyService.spawnPack(name, point, count, S.packSpread, true, accept)
 
 				if spawned > 0 then
 					log(string.format(

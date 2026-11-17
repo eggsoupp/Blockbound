@@ -25,6 +25,10 @@
 
 	CONFIRM is greyed out for TradeConfig.ConfirmDelay after anything changes,
 	on either side - long enough to see what changed before agreeing to it.
+
+	Once both have confirmed the trade counts down (TradeConfig.FinalCountdown):
+	the offers are locked, CONFIRM becomes STOP (back to the table) and CANCEL
+	still ends the trade.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -281,6 +285,7 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 		return list or {}
 	end
 	local confirmAt = 0
+	local settleAt = 0 -- when the countdown to the exchange ends (countdown phase)
 	local hoverText = ""
 	local refresh
 
@@ -322,6 +327,11 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 
 	local function open(): boolean
 		return view ~= nil and view.phase == "open"
+	end
+
+	-- The buttons still answer in the countdown; the offers do not.
+	local function buttonsLive(): boolean
+		return view ~= nil and (view.phase == "open" or view.phase == "countdown")
 	end
 
 	local function setOffer(kind: string, name: string, count: number)
@@ -467,8 +477,10 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 			return
 		end
 
-		local settling = view.phase ~= "open"
+		local counting = view.phase == "countdown"
+		local settling = view.phase == "settling"
 		local waitLeft = math.max(0, confirmAt - os.clock())
+		local settleLeft = math.max(0, settleAt - os.clock())
 		local empty = #view.mine.items + #view.mine.aspects + #listed(view.mine, "permanent")
 			+ #view.theirs.items + #view.theirs.aspects + #listed(view.theirs, "permanent") == 0
 
@@ -482,6 +494,10 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 		if settling then
 			confirm.label.Text = "COMPLETING..."
 			confirm.setEnabled(false)
+		elseif counting then
+			confirm.label.Text = string.format("STOP  %d", math.ceil(settleLeft))
+			confirm.setColor("tan")
+			confirm.setEnabled(true)
 		elseif view.mine.confirmed then
 			confirm.label.Text = "UNDO CONFIRM"
 			confirm.setColor("tan")
@@ -497,6 +513,8 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 			status.Text = hoverText
 		elseif settling then
 			status.Text = "Completing the trade - do not leave"
+		elseif counting then
+			status.Text = string.format("Trading in %d - either of you can stop or cancel", math.ceil(settleLeft))
 		elseif view.mine.confirmed and not view.theirs.confirmed then
 			status.Text = "Waiting for " .. view.partner.name
 		elseif view.theirs.confirmed then
@@ -509,12 +527,12 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 	end
 
 	confirm.button.MouseButton1Click:Connect(function()
-		if not open() or confirm.getStyle() == "disabled" then
+		if not buttonsLive() or confirm.getStyle() == "disabled" then
 			Sounds.play("ui.denied")
 			return
 		end
 		Sounds.play("ui.click")
-		if view.mine.confirmed then
+		if view.phase == "countdown" or view.mine.confirmed then
 			callbacks.unconfirm()
 		else
 			callbacks.confirm(view.rev)
@@ -522,7 +540,7 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 	end)
 
 	cancel.button.MouseButton1Click:Connect(function()
-		if not open() then
+		if not buttonsLive() then
 			Sounds.play("ui.denied")
 			return
 		end
@@ -530,11 +548,13 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 		callbacks.cancel()
 	end)
 
-	-- The countdown on CONFIRM, and the bag changing under an open trade.
+	-- The countdowns on CONFIRM and STOP, and the bag changing under an open
+	-- trade.
 	local lastWhole = -1
 	RunService.Heartbeat:Connect(function()
 		if view and window.Visible then
-			local whole = math.ceil(math.max(0, confirmAt - os.clock()))
+			local now = os.clock()
+			local whole = math.ceil(math.max(0, confirmAt - now)) + 100 * math.ceil(math.max(0, settleAt - now))
 			if whole ~= lastWhole then
 				lastWhole = whole
 				refresh()
@@ -560,6 +580,7 @@ function TradeWindow.create(screen: ScreenGui, callbacks)
 		-- The server has spoken: its counts replace anything asked for locally.
 		clearAsked()
 		confirmAt = os.clock() + (tonumber(newView.confirmIn) or 0)
+		settleAt = os.clock() + (tonumber(newView.countdown) or 0)
 		window.Visible = true
 		if not wasOpen then
 			Sounds.play("ui.open")

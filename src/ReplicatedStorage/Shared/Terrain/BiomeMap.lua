@@ -2,68 +2,57 @@
 	BiomeMap
 
 	Turns a world position into (surfaceHeight, biome, topBlock, underBlock,
-	variant, waterTop).
+	variant, waterTop), and says what the place there is called.
 
-	This is the hot path of the whole generator, so it is built around three
-	ideas:
+	This is the hot path of the whole generator, built around five ideas:
 
 	1. ONE SHARED SET OF LANDFORMS.
-	   Every biome reuses the same continental, mountain, hill and river fields
-	   and only contributes AMPLITUDES to a blend. Cost is therefore the same
-	   whether there are 3 biomes or 30, and a mountain range or a river crosses
-	   a biome border and tapers instead of stopping at it. The fields
-	   themselves live in Landform; this decides how much of each one shows.
+	   Every biome reuses the same continental, mountain, hill and river
+	   fields and only contributes AMPLITUDES to a blend, so a mountain range
+	   or a river crosses a border and tapers instead of stopping at it. The
+	   fields live in Landform; this decides how much of each one shows.
 
 	2. A GLOBAL LATTICE.
-	   The domain warp and every landform field change slowly, so they are
-	   evaluated only on a lattice every TerrainConfig.LatticeStep blocks and
-	   bilinearly interpolated. The lattice is keyed on absolute block
-	   coordinates, so a column sampled on its own and the same column sampled
-	   during chunk generation go through identical arithmetic and cannot
-	   disagree. Only the per-block detail roughness is sampled directly,
-	   because it exists precisely to differ between neighbours.
+	   The domain warp and every slow field are evaluated on a lattice every
+	   TerrainConfig.LatticeStep blocks and bilinearly interpolated. The
+	   lattice is keyed on absolute block coordinates, so a column sampled on
+	   its own and the same column sampled during chunk generation go through
+	   identical arithmetic and cannot disagree.
 
-	   The sub-biome field joined the lattice too, and that alone removed 512
-	   Perlin evaluations from every chunk - more than the whole rest of the
-	   lattice put together. What is categorical about a variant is the
-	   threshold, not the 260-block field under it.
+	3. A PLANNED LAYOUT.
+	   The world is cut into region cells, looked up in warped space so they
+	   come out as organic territories. BiomeLayout plans every cell once from
+	   the seed - its biome, its LANDFORM within that biome, and whether
+	   Corruption or Crimson has taken it - and a column blends the cells
+	   around it. Each (biome, landform) pair is a PROFILE with its own
+	   terrain numbers; the blend is over profiles, so a snowfield grades into
+	   the peaks beside it exactly as one biome grades into another.
 
-	3. REGION-BASED BIOME LOOKUP.
-	   The world is cut into territories on a jittered grid, looked up in warped
-	   space, and each one draws a biome by weighted lottery. Territory SIZE is
-	   one number for the whole world; a biome's RARITY is a separate one; its
-	   climate claim decides only WHERE it may be drawn. Those were a single
-	   number when selection was a Voronoi in climate space, which is why a rare
-	   biome could only ever come out as a sliver. See BiomeConfig.
+	4. BORDERS THAT FOLLOW THE LAND.
+	   Heights blend across a border. The surface changes where the weights
+	   cross, and that line is bent by the ground it runs over (snow reaches
+	   along ridges, sand pools in hollows), broken into coherent patches, and
+	   tightened along river banks and cliffs. See BiomeConfig.Transition.
 
-	   The grids are memoised per cell rather than per column - a session visits
-	   a few hundred cells - so the per-column cost is nine table reads and nine
-	   distances, and climate left the lattice entirely.
-
-	   Climate is not independent of the ground any more. It is sampled at
-	   region sites through climateAt, which makes high country colder and low
-	   country wetter, so the cold biomes land on the high ground the mountains
-	   are already on. See BiomeConfig.TemperatureLapseRate.
-
-	4. COHERENT SURFACE REGIONS.
-	   Blocks and structures use the same territory. Heights blend across
-	   borders; materials follow continuous contours without per-block lotteries.
+	5. INFECTIONS ARE AN OVERLAY.
+	   An infected column keeps its host biome's terrain profile. It reports
+	   the infection as its biome, wears the infected form of the host's
+	   blocks, and Landform reshapes it by how deep in it is.
 
 	Public API:
 	  BiomeMap.init(seed)
 	  BiomeMap.sampleColumn(bx, bz) -> height, biomeName, topBlock, underBlock,
 	                                   variantName?, waterTop
+	  BiomeMap.describe(bx, bz)     -> biomeName, placeName, landformName?
 	  BiomeMap.sampleClimate(bx, bz) -> temperature, humidity
 	  BiomeMap.clearCaches()
 	  BiomeMap.getStats() -> table
 
 	`waterTop` is the block y of the water surface, or 0 for a dry column. The
-	land height is the BED, so water occupies [height, waterTop). See
-	TerrainManager for how that is drawn.
+	land height is the BED, so water occupies [height, waterTop).
 
-	This describes the SURFACE only. What sits underneath is StrataConfig's job,
-	and which of that is ore is OreRegistry's, both resolved from the height
-	this returns.
+	This describes the SURFACE only. What sits underneath is StrataConfig's
+	job, and which of that is ore is OreRegistry's.
 
 	All coordinates are BLOCK coordinates (world studs / TerrainConfig.StudSize).
 ]]
@@ -73,6 +62,7 @@ local TerrainConfig = require(TerrainFolder:WaitForChild("TerrainConfig"))
 local BiomeConfig = require(TerrainFolder:WaitForChild("BiomeConfig"))
 local LandformConfig = require(TerrainFolder:WaitForChild("LandformConfig"))
 local Landform = require(TerrainFolder:WaitForChild("Landform"))
+local BiomeLayout = require(TerrainFolder:WaitForChild("BiomeLayout"))
 local NoiseField = require(TerrainFolder:WaitForChild("NoiseField"))
 
 local BiomeMap = {}
@@ -92,180 +82,225 @@ local WARP_SCALE = BiomeConfig.ClimateWarpScaleBlocks
 local WARP_STRENGTH = BiomeConfig.ClimateWarpStrengthBlocks
 local BORDER_WARP_SCALE = BiomeConfig.BorderWarpScaleBlocks
 local BORDER_WARP_STRENGTH = BiomeConfig.BorderWarpStrengthBlocks
+local MEANDER_SCALE = BiomeConfig.MeanderWarpScaleBlocks
+local MEANDER_STRENGTH = BiomeConfig.MeanderWarpStrengthBlocks
 local CONTRAST = BiomeConfig.ClimateContrast
 local TEMP_LAPSE = BiomeConfig.TemperatureLapseRate
 local HUMID_LOWLAND = BiomeConfig.HumidityLowlandBias
 local TEMP_BIAS = BiomeConfig.TemperatureBias
 local HUMID_BIAS = BiomeConfig.HumidityBias
-local BUFFER_STRENGTH = BiomeConfig.BufferStrength
 
 local REGION_CELL = BiomeConfig.RegionCellBlocks
 local INV_REGION_CELL = 1 / REGION_CELL
-local PROVINCE_CELL = BiomeConfig.ProvinceCellBlocks
-local INV_PROVINCE_CELL = 1 / PROVINCE_CELL
-local PROVINCE_BIAS = BiomeConfig.ProvinceBias
 local REGION_JITTER = BiomeConfig.RegionJitter
 local REGION_BLEND = BiomeConfig.RegionBlendBlocks
 local INV_REGION_BLEND = 1 / REGION_BLEND
-local CLIMATE_AFFINITY_SQ = BiomeConfig.ClimateAffinity * BiomeConfig.ClimateAffinity
+
+local T_LEAN = BiomeConfig.Transition.LeanStrength
+local T_PATCH = BiomeConfig.Transition.PatchStrength
+local T_MATERIAL = BiomeConfig.Transition.MaterialPatchStrength
+local T_SHARPEN = BiomeConfig.Transition.SharpenOnBanks
+local T_BAND = BiomeConfig.Transition.TransitionBand
 
 local VARIANT_SCALE = BiomeConfig.VariantScaleBlocks
 local VARIANT_EDGE_JITTER = BiomeConfig.VariantEdgeJitter or 0
 
-local DANGER_ONSET = BiomeConfig.DangerOnsetBlocks
-local DANGER_RAMP_BASE = BiomeConfig.DangerRampBase
-local DANGER_RAMP = BiomeConfig.DangerRampBlocks
-
 local CONTINENT_PIVOT = LandformConfig.ContinentPivot
+local SEA_LEVEL = LandformConfig.SeaLevel
 
 local ROCK_BLOCK = LandformConfig.RockBlock
 local SNOW_BLOCK = LandformConfig.SnowBlock
+local ICE_BLOCK = LandformConfig.IceBlock
 local ROCK_RIDGE = LandformConfig.RockRidgeThreshold
+local ROCK_FACE = LandformConfig.RockFaceThreshold
 local ROCK_HEIGHT = LandformConfig.RockHeight
 local CONTOUR_VARIATION = LandformConfig.SurfaceContourVariationBlocks
 local ROCK_MIN_AMPLITUDE = LandformConfig.RockMinMountainAmplitude
 local SHORE_BLOCK = LandformConfig.ShoreBlock
 local SHORE_HEIGHT = LandformConfig.ShoreHeightBlocks
 
+-- An infection reshapes the ground from this share of the blend, reaching
+-- full strength INFECT_SPAN further in. Its blocks appear from about half.
+local INFECT_START = 0.5
+local INV_INFECT_SPAN = 1 / 0.4
+
+-- A lake is named on the player's map only when its long semi-axis is at
+-- least this many blocks; a pond is part of the country it sits in.
+local NAMED_LAKE_REACH = 44
+
+-- Places that are named for what generated there rather than for a landform.
+local LABEL_SEA = "Sea"
+local LABEL_LAKE = "Lake"
+local LABEL_FROZEN_LAKE = "Frozen Lake"
+local LABEL_BEACH = "Beach"
+
 -- Lattice keys are packed into a single number so the cache needs no strings.
--- Lattice index range is WorldRadiusBlocks / LatticeStep, comfortably inside
--- these bounds for any sane world size.
 local KEY_OFFSET = 8192
 local KEY_STRIDE = 65536
 
 -- ---------------------------------------------------------------------------
--- Flattened biome tables
+-- Flattened tables
 -- ---------------------------------------------------------------------------
--- Arrays instead of hash lookups: the per-column loop touches every one of
--- these once, and array reads are meaningfully cheaper in Luau.
+-- Arrays instead of hash lookups: the per-column loop touches these once per
+-- contributing profile, and array reads are meaningfully cheaper in Luau.
 
+-- Everything a column can REPORT as its biome, terrain and infection alike.
 local biomeCount = 0
 local biomeNames = {}
 local biomeIndexByName = {}
-local biomeTemp = {}
-local biomeHumid = {}
-local biomeRegionWeight = {}
 local biomeTop = {}
 local biomeUnder = {}
--- The biome's own stone (BiomeConfig `stoneBlock`), or the world's rock block
--- for a biome that names none. What bare ridges, peaks and cold shores show.
+-- The biome's own stone, or the world's rock block for a biome with none.
 local biomeRock = {}
+-- True for a biome whose ground is snow: cold shores, frozen beds.
+local biomeCold = {}
+-- How the biome's edge follows the land (BiomeConfig altitudeLean).
+local biomeLean = {}
+-- transitionBlock[a][b]: what a's top block becomes just before b, or nil.
+local transitionBlock = {}
 
--- The terrain profile, one array per field. Every one of these is blended
--- across a border, which is what makes transitions geographical rather than
--- abrupt - see BiomeConfig's TERRAIN PROFILE notes.
-local biomeBase = {}
-local biomeContinent = {}
-local biomeHill = {}
-local biomeRangeBias = {}
-local biomeMountain = {}
-local biomeSharpness = {}
-local biomeRoughness = {}
-local biomeCliff = {}
-local biomeRiver = {}
-local biomeLake = {}
-local biomeLandmark = {}
-local biomeAridity = {}
-local biomeSnowLine = {}
-
--- Distance-from-spawn gating, precomputed per biome at init. onset is where the
--- biome first gets a ticket in a region lottery; span is how long it takes to
--- reach a full one. biomeAlwaysAvailable marks danger-0 biomes, which skip the
--- calculation entirely.
-local biomeOnset = {}
-local biomeSpan = {}
-local biomeAlwaysAvailable = {}
-
---[[
-	Sub-biome tables, one entry per biome index.
-
-	  biomeVariantNames[i]      array of variant names, or nil if the biome
-	                            declares none
-	  biomeVariantThresholds[i] cumulative normalised weights, so picking a
-	                            variant is a walk over a handful of numbers
-
-	nil rather than an empty array for a biome without variants: the per-column
-	path tests this to decide whether to sample the variant field at all.
-]]
 local biomeVariantNames = {}
 local biomeVariantThresholds = {}
 local anyBiomeHasVariants = false
 
--- incompatibleRule[aIndex][bIndex] = { via = index, band = number }
-local incompatibleRule = {}
+--[[
+	Profiles: one per (terrain biome, landform). The blend is over these.
 
-local fallbackIndex = 1
-local spawnIndex = 1
+	Held in one table rather than a local per array - a script may only hold
+	200 locals - and localised inside the functions that loop over them.
+]]
+local profileCount = 0
+local Prof = {
+	biome = {}, -- terrain biome index
+	label = {}, -- the landform's name for players
+	top = {}, -- its surface block
+	snowLine = {},
+	spawn = {}, -- true for the spawn biome's profiles
+
+	base = {}, continent = {}, hill = {}, rangeBias = {}, mountain = {},
+	sharpness = {}, roughness = {}, cliff = {}, dune = {}, frost = {},
+	river = {}, lake = {}, landmark = {}, aridity = {},
+}
+local profileBiome = Prof.biome
+local profileIndex = {} -- [biomeName][landformName] = index
+local defaultProfile = 1
+-- firstProfile[biomeIndex]: a profile to fall back on for that biome.
+local firstProfile = {}
+
+-- Infections, by index. `biome` is the infection's index among biomeNames.
+local infectionCount = 0
+local Inf = { biome = {}, blocks = {}, top = {}, under = {}, stone = {}, lean = {}, prefix = {} }
+local infectionIndexByName = {}
+
 local spawnRadius = TerrainConfig.SpawnSafeRadiusBlocks
 local spawnGuarantee = TerrainConfig.SpawnGuaranteeBlocks
 
-local function buildBiomeTables()
-	local arrays = {
-		biomeNames, biomeTemp, biomeHumid, biomeRegionWeight, biomeTop, biomeUnder, biomeRock,
-		biomeBase, biomeContinent, biomeHill, biomeRangeBias, biomeMountain, biomeSharpness,
-		biomeRoughness, biomeCliff, biomeRiver, biomeLake, biomeLandmark,
-		biomeAridity, biomeSnowLine,
-		biomeOnset, biomeSpan, biomeAlwaysAvailable,
-		biomeVariantNames, biomeVariantThresholds,
-	}
-	for _, array in ipairs(arrays) do
+local PLAINS_RADIUS = TerrainConfig.SpawnPlainsRadiusBlocks
+local PLAINS_FADE = TerrainConfig.SpawnPlainsFadeBlocks
+local PLAINS_VARY = TerrainConfig.SpawnPlainsEdgeVaryBlocks
+-- Past this nothing is forced, so the test is skipped without a square root.
+local PLAINS_OUTER_SQUARED = (PLAINS_RADIUS + PLAINS_FADE + PLAINS_VARY + 8) ^ 2
+
+local function buildTables()
+	for _, array in ipairs({
+		biomeNames, biomeTop, biomeUnder, biomeRock, biomeCold, biomeLean, transitionBlock,
+		biomeVariantNames, biomeVariantThresholds, firstProfile,
+	}) do
 		table.clear(array)
 	end
+	for _, array in pairs(Prof) do
+		table.clear(array)
+	end
+	for _, array in pairs(Inf) do
+		table.clear(array)
+	end
+	table.clear(biomeIndexByName)
+	table.clear(profileIndex)
+	table.clear(infectionIndexByName)
 
 	biomeCount = 0
-	table.clear(biomeIndexByName)
-	table.clear(incompatibleRule)
+	profileCount = 0
+	infectionCount = 0
 	anyBiomeHasVariants = false
 
 	local defaults = BiomeConfig.TerrainDefaults
+	local spawnName = if BiomeConfig.Definitions[TerrainConfig.SpawnBiome]
+			and not BiomeConfig.Definitions[TerrainConfig.SpawnBiome].infection
+		then TerrainConfig.SpawnBiome
+		else BiomeConfig.Fallback
 
 	for _, name in ipairs(BiomeConfig.Order) do
 		local def = BiomeConfig.Definitions[name]
 		if def then
 			biomeCount += 1
-			local i = biomeCount
+			local b = biomeCount
 
-			biomeNames[i] = name
-			biomeIndexByName[name] = i
-			biomeTemp[i] = def.temperature
-			biomeHumid[i] = def.humidity
-			biomeRegionWeight[i] = def.regionWeight
-			biomeTop[i] = def.topBlock
-			biomeUnder[i] = def.underBlock
-			biomeRock[i] = BiomeConfig.stoneFor(name, ROCK_BLOCK)
+			biomeNames[b] = name
+			biomeIndexByName[name] = b
+			biomeTop[b] = def.topBlock
+			biomeUnder[b] = def.underBlock
+			biomeRock[b] = BiomeConfig.stoneFor(name, ROCK_BLOCK)
+			biomeCold[b] = def.topBlock == SNOW_BLOCK
+			biomeLean[b] = def.altitudeLean or 0
 
-			-- Every profile field falls back to TerrainDefaults, so a biome only
-			-- has to name what makes it different.
-			local function profile(field)
-				local value = def[field]
-				return if value ~= nil then value else defaults[field]
+			if def.infection then
+				infectionCount += 1
+				local k = infectionCount
+				infectionIndexByName[name] = k
+				Inf.biome[k] = b
+				Inf.blocks[k] = def.blocks
+				Inf.top[k] = def.topBlock
+				Inf.under[k] = def.underBlock
+				Inf.stone[k] = def.stoneBlock or def.underBlock
+				Inf.lean[k] = def.creepLean or 0
+				Inf.prefix[k] = def.prefix
+			else
+				profileIndex[name] = {}
+				for _, landform in ipairs(def.landforms) do
+					profileCount += 1
+					local i = profileCount
+
+					-- A landform names what makes it different; the biome fills
+					-- in the rest, and TerrainDefaults what the biome leaves out.
+					local function field(key)
+						local value = landform[key]
+						if value == nil then
+							value = def[key]
+						end
+						return if value ~= nil then value else defaults[key]
+					end
+
+					profileIndex[name][landform.name] = i
+					firstProfile[b] = firstProfile[b] or i
+
+					Prof.biome[i] = b
+					Prof.label[i] = landform.label
+					Prof.top[i] = landform.topBlock or def.topBlock
+					Prof.snowLine[i] = field("snowLine")
+					Prof.spawn[i] = name == spawnName
+
+					Prof.base[i] = field("baseHeight")
+					Prof.continent[i] = field("continentAmplitude")
+					Prof.hill[i] = field("hillAmplitude")
+					Prof.rangeBias[i] = field("rangeBias")
+					Prof.mountain[i] = field("mountainAmplitude")
+					Prof.sharpness[i] = field("ridgeSharpness")
+					Prof.roughness[i] = field("roughness")
+					Prof.cliff[i] = field("cliffStrength")
+					Prof.dune[i] = field("duneAmplitude")
+					Prof.frost[i] = field("frost")
+					Prof.river[i] = field("riverAffinity")
+					Prof.lake[i] = field("lakeAffinity")
+					Prof.landmark[i] = field("landmarkAffinity")
+					Prof.aridity[i] = field("aridity")
+				end
 			end
-
-			biomeBase[i] = profile("baseHeight")
-			biomeContinent[i] = profile("continentAmplitude")
-			biomeHill[i] = profile("hillAmplitude")
-			biomeRangeBias[i] = profile("rangeBias")
-			biomeMountain[i] = profile("mountainAmplitude")
-			biomeSharpness[i] = profile("ridgeSharpness")
-			biomeRoughness[i] = profile("roughness")
-			biomeCliff[i] = profile("cliffStrength")
-			biomeRiver[i] = profile("riverAffinity")
-			biomeLake[i] = profile("lakeAffinity")
-			biomeLandmark[i] = profile("landmarkAffinity")
-			biomeAridity[i] = profile("aridity")
-			biomeSnowLine[i] = profile("snowLine")
-
-			-- Distance gating, resolved once here rather than per region cell.
-			local danger = def.danger or 0
-			biomeAlwaysAvailable[i] = danger <= 0
-			biomeOnset[i] = danger * DANGER_ONSET
-			biomeSpan[i] = DANGER_RAMP_BASE + danger * DANGER_RAMP
 
 			--[[
 				Variant weights, turned into cumulative thresholds in 0..1 so a
 				lookup is a short walk instead of a sum. Normalised here, which
-				is what lets the weights in the config be any scale the author
-				finds readable.
+				lets the weights in the config be any scale the author finds
+				readable.
 			]]
 			if def.variants and #def.variants > 0 then
 				local names = table.create(#def.variants)
@@ -280,50 +315,41 @@ local function buildBiomeTables()
 				for index, variant in ipairs(def.variants) do
 					running += variant.weight
 					names[index] = variant.name
-					-- The last threshold is pinned to 1 rather than computed,
-					-- so floating-point drift can never leave a sliver of the
-					-- field matching no variant at all.
+					-- The last threshold is pinned to 1, so floating-point drift
+					-- can never leave a sliver of the field matching nothing.
 					thresholds[index] = if index == #def.variants then 1 else running / total
 				end
 
-				biomeVariantNames[i] = names
-				biomeVariantThresholds[i] = thresholds
+				biomeVariantNames[b] = names
+				biomeVariantThresholds[b] = thresholds
 				anyBiomeHasVariants = true
 			end
 		end
 	end
 
-	fallbackIndex = biomeIndexByName[BiomeConfig.Fallback] or 1
+	defaultProfile = firstProfile[biomeIndexByName[spawnName]] or 1
 
-	for _, rule in ipairs(BiomeConfig.Incompatible) do
-		local a = biomeIndexByName[rule.a]
-		local b = biomeIndexByName[rule.b]
-		local via = biomeIndexByName[rule.via or BiomeConfig.Fallback]
-
-		if a and b and via then
-			local entry = { via = via, band = rule.band or 0.2 }
-			incompatibleRule[a] = incompatibleRule[a] or {}
-			incompatibleRule[b] = incompatibleRule[b] or {}
-			incompatibleRule[a][b] = entry
-			incompatibleRule[b][a] = entry
+	for b = 1, biomeCount do
+		transitionBlock[b] = {}
+	end
+	for pair, block in pairs(BiomeConfig.TransitionBlocks) do
+		local a, b = string.match(pair, "^(.-)|(.+)$")
+		local ia, ib = biomeIndexByName[a], biomeIndexByName[b]
+		if ia and ib then
+			transitionBlock[ia][ib] = block
 		end
 	end
-
-	local spawnName = if BiomeConfig.Definitions[TerrainConfig.SpawnBiome]
-		then TerrainConfig.SpawnBiome
-		else BiomeConfig.Fallback
-
-	spawnIndex = biomeIndexByName[spawnName] or fallbackIndex
 end
 
 -- ---------------------------------------------------------------------------
 -- Noise fields
 -- ---------------------------------------------------------------------------
--- Only climate and the variant field live here. Everything that shapes the
--- ground is Landform's.
+-- Only the warp, climate and the variant field live here. Everything that
+-- shapes the ground is Landform's.
 
 local warpFieldX, warpFieldZ
 local borderWarpX, borderWarpZ
+local meanderX, meanderZ
 local temperatureField, humidityField
 local variantField
 local activeSeed = 0
@@ -341,6 +367,8 @@ local function buildNoiseFields(seed)
 
 	borderWarpX = field(8, 53.11, BORDER_WARP_SCALE, 1, 0.5)
 	borderWarpZ = field(9, 71.29, BORDER_WARP_SCALE, 1, 0.5)
+	meanderX = field(21, 97.61, MEANDER_SCALE, 1, 0.5)
+	meanderZ = field(22, 113.87, MEANDER_SCALE, 1, 0.5)
 
 	temperatureField = field(
 		3, 41.09, CLIMATE_SCALE, BiomeConfig.ClimateOctaves, BiomeConfig.ClimatePersistence
@@ -349,12 +377,8 @@ local function buildNoiseFields(seed)
 		4, 67.71, CLIMATE_SCALE, BiomeConfig.ClimateOctaves, BiomeConfig.ClimatePersistence
 	)
 
-	--[[
-		The sub-biome field. Its own plane and offset, so which forest you are
-		standing in is uncorrelated with the temperature, the humidity and the
-		shape of the ground - otherwise every oak wood would sit in the same
-		kind of valley.
-	]]
+	-- The sub-biome field. Its own plane and offset, so which forest you are
+	-- standing in is uncorrelated with the shape of the ground.
 	variantField = field(
 		7, 149.33, VARIANT_SCALE, BiomeConfig.VariantOctaves, BiomeConfig.VariantPersistence
 	)
@@ -362,17 +386,9 @@ end
 
 --[[
 	Calibration for the variant field, so that a variant's `weight` means the
-	share of ground it actually covers.
-
-	Cutting the field at the cumulative weights only divides it in those
-	proportions if the field is UNIFORM. fbm is not: it is a bell clustered hard
-	around the middle. Measured over three worlds, weights of 1.0 / 0.85 / 1.5
-	produced 2% / 66% / 32% - the first variant had all but vanished.
-
-	So the field is mapped through its own distribution first, which turns it
-	uniform; the cut points then land where the weights say. The mean and spread
-	are measured from the field itself rather than assumed, so changing the
-	octaves recalibrates automatically instead of quietly skewing every biome.
+	share of ground it actually covers. fbm is a bell clustered around the
+	middle, so the field is mapped through its own distribution first, which
+	turns it uniform; the cut points then land where the weights say.
 ]]
 local variantMean = 0.5
 local variantSigma = 0.15
@@ -382,9 +398,6 @@ local function calibrateVariantField()
 		return
 	end
 
-	-- A fixed grid over the whole world: deterministic for a given seed, and
-	-- wide enough to span many features of the field rather than sampling one
-	-- hill repeatedly.
 	local STEPS = 81
 	local step = WORLD_SPAN / (STEPS - 1)
 
@@ -412,18 +425,8 @@ end
 
 --[[
 	Which sub-region of its biome a column belongs to, or nil when the biome
-	declares no variants.
-
-	The FIELD is read off the lattice - `raw` is handed in by the caller. What
-	is categorical is the threshold, not the field under it, and the field is a
-	260-block fbm that the 4-block lattice resolves many times over. Sampling
-	it per column instead cost two Perlin evaluations for every one of the 256
-	columns in a chunk - 512 calls, more than the whole rest of the lattice put
-	together - to reproduce a number that four interpolated neighbours already
-	agree on.
-
-	The per-column part that genuinely has to be per column is the edge jitter
-	below, which exists to be different for adjacent blocks.
+	declares no variants. The FIELD is read off the lattice; only the edge
+	jitter is per column.
 ]]
 local function variantAt(biomeIndex, raw, bx, bz)
 	local names = biomeVariantNames[biomeIndex]
@@ -431,13 +434,11 @@ local function variantAt(biomeIndex, raw, bx, bz)
 		return nil
 	end
 
-	-- Bell -> uniform, so the cut points below land where the weights say. The
-	-- logistic is a standard approximation to the normal CDF, accurate to about
-	-- one percent - far finer than anyone can perceive in the size of a wood.
+	-- Bell -> uniform. The logistic is a standard approximation to the normal
+	-- CDF, accurate to about one percent.
 	local value = 1 / (1 + math.exp(-1.702 * (raw - variantMean) / variantSigma))
 
-	-- Roughen the border so the treeline is ragged at tree scale. A threshold
-	-- on a smooth field is otherwise a suspiciously clean curve on the ground.
+	-- Roughen the border so the treeline is ragged at tree scale.
 	if VARIANT_EDGE_JITTER > 0 then
 		local jitter = math.sin(bx * 12.9898 + bz * 78.233) * 43758.5453
 		jitter -= math.floor(jitter)
@@ -622,9 +623,11 @@ local function latticeAt(ix, iz)
 	]]
 	local warpedX = wx
 		+ warpFieldX:sample(wx, wz, WARP_SCALE) * WARP_STRENGTH
+		+ meanderX:sample(wx, wz, MEANDER_SCALE) * MEANDER_STRENGTH
 		+ borderWarpX:sample(wx, wz, BORDER_WARP_SCALE) * BORDER_WARP_STRENGTH
 	local warpedZ = wz
 		+ warpFieldZ:sample(wx, wz, WARP_SCALE) * WARP_STRENGTH
+		+ meanderZ:sample(wx, wz, MEANDER_SCALE) * MEANDER_STRENGTH
 		+ borderWarpZ:sample(wx, wz, BORDER_WARP_SCALE) * BORDER_WARP_STRENGTH
 
 	-- The landform fields are sampled at the UNWARPED position: the warp is
@@ -713,15 +716,11 @@ end
 
 --[[
 	How strongly the spawn area asserts itself at a position, from 1 at the
-	origin to 0 past SpawnSafeRadiusBlocks.
+	origin to 0 past SpawnSafeRadiusBlocks. This is the DRY guarantee: neutral
+	elevation, no dug water, no landmarks, so nobody spawns in a lake.
 
-	  THE GUARANTEE. Inside SpawnGuaranteeBlocks this returns exactly 1, and
-	  measures distance as a SQUARE rather than a circle - so it lines up with
-	  the chunk grid and the promise is literally "the first N chunks".
-
-	  THE BLEND. Between the guarantee and SpawnSafeRadiusBlocks it smoothsteps
-	  down to 0, so the safe area dissolves into the world instead of ending at
-	  a visible line.
+	Inside SpawnGuaranteeBlocks it is exactly 1 and measured as a SQUARE, so
+	it lines up with the chunk grid; from there it smoothsteps down to 0.
 ]]
 local function spawnInfluence(bx, bz)
 	if spawnRadius <= 0 then
@@ -747,41 +746,38 @@ local function spawnInfluence(bx, bz)
 		return 1
 	end
 
-	return k * k * (3 - 2 * k) -- smoothstep, so the edge of the safe zone is invisible
+	return k * k * (3 - 2 * k)
+end
+
+--[[
+	The STARTING PLAINS (TerrainConfig): how hard the blend is forced to the
+	spawn biome here, exactly 1 everywhere within SpawnPlainsRadiusBlocks.
+
+	The edge follows the land rather than a circle: it stands further out over
+	rising ground and nearer in hollows (`hills` is the rolling-relief field
+	at the column, 0..1), so where another biome does come this close its
+	limit runs along the lie of the hills.
+]]
+local function plainsGuarantee(bx, bz, hills)
+	local squared = bx * bx + bz * bz
+	if squared >= PLAINS_OUTER_SQUARED then
+		return 0
+	end
+
+	local edge = PLAINS_RADIUS + 8 + PLAINS_FADE + hills * PLAINS_VARY
+	local k = (edge - math.sqrt(squared)) / PLAINS_FADE
+	if k <= 0 then
+		return 0
+	elseif k >= 1 then
+		return 1
+	end
+
+	return k * k * (3 - 2 * k)
 end
 
 -- ---------------------------------------------------------------------------
 -- Regions
 -- ---------------------------------------------------------------------------
-
---[[
-	THE SELECTION MODEL
-
-	The world is cut into REGION CELLS on a jittered grid, looked up in WARPED
-	space so the cells come out as organic territories rather than squares. Each
-	cell draws one biome by weighted lottery; a column blends the cells nearest
-	it. Three separate numbers do three separate jobs:
-
-	  RegionCellBlocks  how big a territory is    - one number, all biomes
-	  regionWeight      how often a biome is drawn - per biome, rarity only
-	  temperature       where it may be drawn      - per biome, placement only
-	  humidity
-
-	WHY IT REPLACED CLIMATE-SPACE VORONOI
-
-	A biome used to win the ground nearest its climate claim, so its territory
-	WAS its share of climate space: one number set both how often you met it and
-	how large it was. "Rare" could therefore only mean "small", which is exactly
-	backwards - the biome you seldom find is the one that most has to be worth
-	the walk. Measured on the old model, Corruption held 3.9% of the world in
-	regions typically 1,000 studs across with 12% of its area in fragments under
-	600 studs, and turned up in 12 of 60 ten-minute walks.
-
-	Splitting the two costs one grid lookup per column and no extra noise: the
-	warp was already sampled, and climate moved OFF the lattice to region sites,
-	which is a couple of hundred samples for a whole session instead of two per
-	lattice point.
-]]
 
 -- The project's usual position hash: cheap, deterministic, no allocation.
 local function hashCell(x, z, salt)
@@ -789,262 +785,93 @@ local function hashCell(x, z, salt)
 	return v - math.floor(v)
 end
 
---[[
-	Each biome's AVERAGE climate fit over the world, measured at init.
+-- The plan for this seed (BiomeLayout). Replaced whole at init, never edited.
+local layout = { profile = {}, infection = {}, regions = {}, missing = {} }
 
-	Without it `regionWeight` does not mean what it says. A claim near the
-	middle of climate space scores nearly 1 almost everywhere, while one out on
-	a JOINT tail - Desert is hot AND dry, Corruption cold AND wet - scores a
-	fraction of that, because two independent bell-shaped fields rarely reach
-	their extremes together. Measured, that alone held Desert to 2.1% of the
-	world on weights that should have given it 14%.
-
-	Dividing each biome's fit by its own mean makes every claim worth the same
-	on average, so climate decides WHERE a biome may be drawn and the weight
-	decides HOW MUCH of the world it gets. Same trick, and the same reason, as
-	calibrateVariantField above.
-]]
-local climateFitMean = {}
-
-local function calibrateClimateFit()
-	local STEPS = 41
-	local step = WORLD_SPAN / (STEPS - 1)
-
-	for i = 1, biomeCount do
-		climateFitMean[i] = 0
-	end
-
-	local count = 0
-	for i = 0, STEPS - 1 do
-		local bx = -WORLD_RADIUS + i * step
-		for j = 0, STEPS - 1 do
-			local bz = -WORLD_RADIUS + j * step
-			local temperature, humidity = climateAt(bx, bz)
-			count += 1
-
-			for k = 1, biomeCount do
-				local dt = temperature - biomeTemp[k]
-				local dh = humidity - biomeHumid[k]
-				climateFitMean[k] += math.exp(-(dt * dt + dh * dh) / CLIMATE_AFFINITY_SQ)
-			end
-		end
-	end
-
-	for i = 1, biomeCount do
-		local mean = climateFitMean[i] / count
-		climateFitMean[i] = if mean < 1e-4 then 1e-4 else mean
-	end
+-- Where a cell's site is. A pure function of the cell and the seed; the
+-- planner and the per-column lookup both use it, so they agree exactly.
+local function siteOf(cx, cz)
+	local jx = 0.5 + (hashCell(cx, cz, activeSeed * 0.011 + 3.1) - 0.5) * 2 * REGION_JITTER
+	local jz = 0.5 + (hashCell(cx, cz, activeSeed * 0.011 + 7.9) - 0.5) * 2 * REGION_JITTER
+	return (cx + jx) * REGION_CELL, (cz + jz) * REGION_CELL
 end
 
---[[
-	How much of a ticket biome `i` gets in a lottery held `radius` blocks from
-	the origin. 0 means it is simply not drawn here.
-
-	This is `danger`, and it is now evaluated ONCE PER TERRITORY at that
-	territory's own site rather than per column. That is the whole difference
-	from the old gate: a biome is either drawn for a region or it is not, and if
-	it is, the region is full size. The old version multiplied a per-column
-	distance, so a half-available biome did not appear half as often - it
-	appeared as half-sized fragments wedged between its neighbours.
-
-	`radius` is measured in WARPED space, so it is out by up to the warp
-	amplitude. That is left alone deliberately: the ramp is hundreds of blocks
-	wide already, and the error turns "dangerous country starts here" from a
-	perfect circle around the origin into a ragged one.
-]]
-local function dangerTicket(i, radius)
-	if biomeAlwaysAvailable[i] then
-		return 1
-	end
-
-	local t = (radius - biomeOnset[i]) / biomeSpan[i]
-	if t <= 0 then
-		return 0
-	elseif t >= 1 then
-		return 1
-	end
-	return t * t * (3 - 2 * t)
-end
-
--- Scratch for the lottery. Never survives a yield.
-local lotteryWeight = table.create(16, 0)
-
---[[
-	The lottery both grids run.
-
-	`boostIndex` is the province's biome and `boostAmount` how hard a region
-	cell is pulled toward it; the province grid itself passes neither. Climate
-	is sampled HERE, at the site, which is the only place it is sampled at all.
-]]
-local function drawBiome(siteX, siteZ, salt, boostIndex, boostAmount)
-	local temperature, humidity = climateAt(siteX, siteZ)
-
-	local radius = math.sqrt(siteX * siteX + siteZ * siteZ)
-	local total = 0
-
-	for i = 1, biomeCount do
-		local ticket = dangerTicket(i, radius)
-		local weight = 0
-
-		if biomeTop[i] == SNOW_BLOCK then
-			ticket *= clamp01((BiomeConfig.SnowMaxTemperature - temperature)
-				/ BiomeConfig.ClimateEligibilityFeather)
-		elseif biomeNames[i] == "Desert" then
-			ticket *= clamp01((temperature - BiomeConfig.DesertMinTemperature)
-				/ BiomeConfig.ClimateEligibilityFeather)
-		end
-
-		if ticket > 0 then
-			local dt = temperature - biomeTemp[i]
-			local dh = humidity - biomeHumid[i]
-			local fit = math.exp(-(dt * dt + dh * dh) / CLIMATE_AFFINITY_SQ)
-				/ climateFitMean[i]
-
-			weight = biomeRegionWeight[i] * fit * ticket
-			if i == boostIndex then
-				weight *= 1 + boostAmount
-			end
-		end
-
-		lotteryWeight[i] = weight
-		total += weight
-	end
-
-	-- Only reachable if every biome is danger-gated out, which the spawn biome
-	-- never is. Falling back to it beats returning nothing.
-	if total <= 0 then
-		return spawnIndex
-	end
-
-	local roll = hashCell(siteX * 0.013, siteZ * 0.017, salt) * total
-	local running = 0
-	for i = 1, biomeCount do
-		running += lotteryWeight[i]
-		if roll <= running then
-			return i
-		end
-	end
-
-	return biomeCount
-end
-
---[[
-	Memoised grid cells. Both are pure functions of a cell index and the seed,
-	and a session visits a few hundred of them, so they are worked out once
-	rather than per column - the same treatment Landform gives landmark cells.
-
-	Regions hold three values each, so they are three parallel maps rather than
-	a table per cell: no allocation, and clearing is three table.clear calls.
-]]
-local provinceBiome = {}
+-- Memoised cells: four parallel maps rather than a table per cell.
 local regionSiteX = {}
 local regionSiteZ = {}
-local regionBiome = {}
-
-local function provinceAt(cx, cz)
-	local key = (cx + KEY_OFFSET) * KEY_STRIDE + (cz + KEY_OFFSET)
-
-	local cached = provinceBiome[key]
-	if cached ~= nil then
-		return cached
-	end
-
-	local jx = 0.5 + (hashCell(cx, cz, activeSeed * 0.011 + 31.7) - 0.5) * 2 * REGION_JITTER
-	local jz = 0.5 + (hashCell(cx, cz, activeSeed * 0.011 + 57.3) - 0.5) * 2 * REGION_JITTER
-
-	local biome = drawBiome(
-		(cx + jx) * PROVINCE_CELL,
-		(cz + jz) * PROVINCE_CELL,
-		activeSeed * 0.019 + 91.3
-	)
-
-	provinceBiome[key] = biome
-	return biome
-end
+local regionProfile = {}
+local regionInfection = {}
 
 local function regionAt(cx, cz)
 	local key = (cx + KEY_OFFSET) * KEY_STRIDE + (cz + KEY_OFFSET)
 
-	local cached = regionBiome[key]
+	local cached = regionProfile[key]
 	if cached ~= nil then
-		return regionSiteX[key], regionSiteZ[key], cached
+		return regionSiteX[key], regionSiteZ[key], cached, regionInfection[key]
 	end
 
-	local jx = 0.5 + (hashCell(cx, cz, activeSeed * 0.011 + 3.1) - 0.5) * 2 * REGION_JITTER
-	local jz = 0.5 + (hashCell(cx, cz, activeSeed * 0.011 + 7.9) - 0.5) * 2 * REGION_JITTER
-
-	local siteX = (cx + jx) * REGION_CELL
-	local siteZ = (cz + jz) * REGION_CELL
-
-	-- The province is found from the SITE, not from the cell index, so a cell
-	-- whose site has drifted over a province border belongs to the province it
-	-- actually sits in.
-	local province = provinceAt(
-		math.floor(siteX * INV_PROVINCE_CELL),
-		math.floor(siteZ * INV_PROVINCE_CELL)
-	)
-
-	local biome = drawBiome(
-		siteX, siteZ, activeSeed * 0.023 + 13.7, province, PROVINCE_BIAS
-	)
+	local siteX, siteZ = siteOf(cx, cz)
+	local profile = layout.profile[key] or defaultProfile
+	local infection = layout.infection[key] or 0
 
 	regionSiteX[key] = siteX
 	regionSiteZ[key] = siteZ
-	regionBiome[key] = biome
+	regionProfile[key] = profile
+	regionInfection[key] = infection
 
-	return siteX, siteZ, biome
+	return siteX, siteZ, profile, infection
 end
 
 -- ---------------------------------------------------------------------------
--- Biome resolution
+-- Blending
 -- ---------------------------------------------------------------------------
 
 --[[
 	Scratch buffers, reused across calls. Generation is single-threaded per
-	chunk and these never survive a yield, so sharing them is safe and saves an
-	allocation per column.
+	chunk and these never survive a yield.
 
-	THERE ARE TWO SETS. computeBlend is re-entrant now: resolving a lake cell
-	asks what the ground is like at the lake site, and that question is a biome
-	blend, asked from inside compose while the COLUMN blend is still being read.
-	Handing the buffers in rather than closing over one set is what keeps the
-	two from overwriting each other - and it means the site answer and the
-	column answer go through identical arithmetic, which they must, because a
-	lake surface derived from a different blend than the ground under it is a
-	lake that floods or vanishes.
+	THERE ARE TWO SETS. Resolving a lake cell asks what the ground is like at
+	positions around the lake, and that question is a blend, asked from inside
+	compose while the COLUMN blend is still being read. Handing the buffers in
+	keeps the two from overwriting each other, and means the site answer and
+	the column answer go through identical arithmetic.
 ]]
-local cellBiome = table.create(9, 0)
-local cellDistance = table.create(9, 0)
-local blendWeight = table.create(16, 0)
-
-local siteCellBiome = table.create(9, 0)
-local siteCellDistance = table.create(9, 0)
-local siteWeight = table.create(16, 0)
+local Column = {
+	weight = table.create(16, 0), profile = table.create(9, 0), distance = table.create(9, 0),
+	infection = table.create(9, 0), infectionWeight = table.create(4, 0),
+}
+local Site = {
+	weight = table.create(16, 0), profile = table.create(9, 0), distance = table.create(9, 0),
+	infection = table.create(9, 0), infectionWeight = table.create(4, 0),
+}
+local biomeWeight = table.create(8, 0)
 
 --[[
-	Turns a warped position into normalised blend weights in blendWeight, indexed
-	by biome index, and returns the dominant biome index.
+	Turns a warped position into normalised profile weights in `set.weight`
+	and infection weights in `set.infectionWeight`.
 
 	Every one of the nine cells around the column contributes whatever the
-	falloff gives it, which is nothing for most of them - so there is no nearest-
-	N list to sort, and two cells that drew the SAME biome simply add together,
-	which is what merges neighbouring cells into one territory.
+	falloff gives it, which is nothing for most of them, and two cells with
+	the SAME profile simply add together, which is what merges neighbouring
+	cells into one territory. Nine is enough: BiomeConfig.validate refuses a
+	jitter and blend width that would let a tenth cell matter.
 
-	Nine is enough, and provably so: BiomeConfig.validate refuses a jitter and
-	blend width combination that would let a tenth cell matter. Widen the blend
-	without checking that and the map seams along the cell grid.
-
-	Also enforces BiomeConfig.Incompatible: when a forbidden pair turns up, the
-	rule's `via` biome is faded in across their border hard enough to own the
-	surface there, so the two never actually meet.
-
-	`influence` is the spawn guarantee, and the caller supplies it because it
-	has to be measured at the column's REAL position - the warped one can be
-	hundreds of blocks away, which would put the starting area somewhere else.
+	`guarantee` is the starting Plains, measured by the caller at the column's
+	REAL position (the warped one can be hundreds of blocks away). At 1 the
+	result is the spawn biome and nothing else: other biomes' weights and
+	every infection are taken out and the spawn biome's own landforms keep
+	their proportions.
 ]]
-local function computeBlend(warpedX, warpedZ, influence, blendWeight, cellBiome, cellDistance)
-	for i = 1, biomeCount do
-		blendWeight[i] = 0
+local function computeBlend(warpedX, warpedZ, guarantee, set)
+	local weights = set.weight
+	local cellProfile, cellDistance, cellInfection = set.profile, set.distance, set.infection
+	local infectionWeight = set.infectionWeight
+
+	for i = 1, profileCount do
+		weights[i] = 0
+	end
+	for k = 1, infectionCount do
+		infectionWeight[k] = 0
 	end
 
 	local cx = math.floor(warpedX * INV_REGION_CELL)
@@ -1055,13 +882,14 @@ local function computeBlend(warpedX, warpedZ, influence, blendWeight, cellBiome,
 
 	for ox = -1, 1 do
 		for oz = -1, 1 do
-			local siteX, siteZ, biome = regionAt(cx + ox, cz + oz)
+			local siteX, siteZ, profile, infection = regionAt(cx + ox, cz + oz)
 			local dx = warpedX - siteX
 			local dz = warpedZ - siteZ
 			local distance = dx * dx + dz * dz
 
 			slot += 1
-			cellBiome[slot] = biome
+			cellProfile[slot] = profile
+			cellInfection[slot] = infection
 			cellDistance[slot] = distance
 
 			if distance < nearest then
@@ -1071,107 +899,129 @@ local function computeBlend(warpedX, warpedZ, influence, blendWeight, cellBiome,
 	end
 
 	local total = 0
-	local contributors = 0
 	nearest = math.sqrt(nearest)
 	local cutoffSquared = (nearest + REGION_BLEND) ^ 2
 
 	for i = 1, 9 do
-		-- Most region sites cannot contribute. Reject in squared distance,
-		-- saving their square roots on every generated column and site probe.
-		if cellDistance[i] >= cutoffSquared then
-			continue
-		end
-		cellDistance[i] = math.sqrt(cellDistance[i])
-		local falloff = 1 - (cellDistance[i] - nearest) * INV_REGION_BLEND
-		if falloff > 0 then
-			local weight = falloff * falloff
-			blendWeight[cellBiome[i]] += weight
-			total += weight
+		-- Most sites cannot contribute. Reject in squared distance, saving
+		-- their square roots on every column.
+		local squared = cellDistance[i]
+		if squared < cutoffSquared then
+			local falloff = 1 - (math.sqrt(squared) - nearest) * INV_REGION_BLEND
+			if falloff > 0 then
+				local weight = falloff * falloff
+				local profile = cellProfile[i]
+				weights[profile] += weight
+				total += weight
 
-			-- Compact the contributing cells to the front, so the pair check
-			-- below walks two or three entries rather than nine.
-			contributors += 1
-			cellBiome[contributors] = cellBiome[i]
-			cellDistance[contributors] = cellDistance[i]
-		end
-	end
-
-	--[[
-		Compatibility buffers.
-
-		Every contributing pair is checked, not just the closest two: where three
-		territories meet, a forbidden pair can be second and third in the list,
-		and checking only the top two lets them touch at that corner.
-	]]
-	for a = 1, contributors - 1 do
-		local rulesForA = incompatibleRule[cellBiome[a]]
-		if rulesForA then
-			local d1 = cellDistance[a]
-
-			for b = a + 1, contributors do
-				local rule = rulesForA[cellBiome[b]]
-				if rule then
-					local d2 = cellDistance[b]
-					local low, high = d1, d2
-					if low > high then
-						low, high = high, low
-					end
-
-					local sum = low + high
-					-- 0 exactly on the border between the two, rising as one
-					-- territory pulls ahead.
-					local closeness = if sum > 1e-6 then (high - low) / sum else 0
-
-					if closeness < rule.band then
-						local strength = 1 - closeness / rule.band
-						strength = strength * strength * (3 - 2 * strength)
-
-						local extra = strength * BUFFER_STRENGTH
-						blendWeight[rule.via] += extra
-						total += extra
-					end
+				local infection = cellInfection[i]
+				if infection ~= 0 then
+					infectionWeight[infection] += weight
 				end
 			end
 		end
 	end
 
 	if total <= 0 then
-		blendWeight[cellBiome[1]] = 1
+		-- Slot 5 is the column's own cell.
+		weights[cellProfile[5]] = 1
 		total = 1
 	end
 
-	--[[
-		The spawn guarantee, applied to the finished weights.
-
-		Lerping toward a pure spawn-biome distribution is both simpler and
-		stronger than nudging climate was: inside SpawnGuaranteeBlocks the
-		influence is exactly 1, so the starting area IS the spawn biome, and it
-		dissolves smoothly over SpawnSafeRadiusBlocks because the influence is
-		already a smoothstep.
-	]]
 	local inverseTotal = 1 / total
-	local dominant = cellBiome[1]
-	local dominantWeight = -1
+	for i = 1, profileCount do
+		weights[i] *= inverseTotal
+	end
+	for k = 1, infectionCount do
+		infectionWeight[k] *= inverseTotal
+	end
 
-	for i = 1, biomeCount do
-		local weight = blendWeight[i] * inverseTotal
-
-		if influence > 0 then
-			local target = if i == spawnIndex then 1 else 0
-			weight += (target - weight) * influence
+	if guarantee > 0 then
+		local isSpawn = Prof.spawn
+		local kept = 0
+		for i = 1, profileCount do
+			if isSpawn[i] then
+				kept += weights[i]
+			end
 		end
 
-		blendWeight[i] = weight
-		if weight > dominantWeight then
-			dominantWeight = weight
-			dominant = i
+		for i = 1, profileCount do
+			local target = 0
+			if isSpawn[i] then
+				if kept > 1e-6 then
+					target = weights[i] / kept
+				elseif i == defaultProfile then
+					target = 1
+				end
+			end
+			weights[i] += (target - weights[i]) * guarantee
+		end
+
+		for k = 1, infectionCount do
+			infectionWeight[k] *= 1 - guarantee
+		end
+	end
+end
+
+--[[
+	Blends the PARAMETERS of the weighted profiles into a Landform profile
+	table. One shared geography, many flavours, and every transition gradual
+	because every one of these numbers crosses a border as a ramp.
+
+	`dryness` is 1 minus the spawn influence. It scales the affinities for
+	water that is CUT or DUG and for landmarks, so the channel is never carved
+	in the first place, and it is the floor under the ground that keeps the
+	sea out of the spawn area (see Landform.compose).
+
+	Returns the blended mountain amplitude and frost, which the surface rules
+	need and Landform does not keep.
+]]
+local function blendProfile(weights, into, dryness)
+	local pBase, pContinent, pHill, pRangeBias = Prof.base, Prof.continent, Prof.hill, Prof.rangeBias
+	local pMountain, pSharpness, pRoughness, pCliff = Prof.mountain, Prof.sharpness, Prof.roughness, Prof.cliff
+	local pDune, pFrost, pRiver, pLake = Prof.dune, Prof.frost, Prof.river, Prof.lake
+	local pLandmark, pAridity = Prof.landmark, Prof.aridity
+
+	local base, continent, hill, rangeBias, mountain = 0, 0, 0, 0, 0
+	local sharpness, roughness, cliff, dune, frost = 0, 0, 0, 0, 0
+	local river, lake, landmark, aridity = 0, 0, 0, 0
+
+	for i = 1, profileCount do
+		local weight = weights[i]
+		if weight > 0 then
+			base += pBase[i] * weight
+			continent += pContinent[i] * weight
+			hill += pHill[i] * weight
+			rangeBias += pRangeBias[i] * weight
+			mountain += pMountain[i] * weight
+			sharpness += pSharpness[i] * weight
+			roughness += pRoughness[i] * weight
+			cliff += pCliff[i] * weight
+			dune += pDune[i] * weight
+			frost += pFrost[i] * weight
+			river += pRiver[i] * weight
+			lake += pLake[i] * weight
+			landmark += pLandmark[i] * weight
+			aridity += pAridity[i] * weight
 		end
 	end
 
-	-- The share as well as the winner: a column whose dominant biome holds
-	-- essentially all of the weight is not near a border, and the surface
-	-- lottery has nothing to decide there.
-	return dominant, dominantWeight
+	into.baseHeight = base
+	into.continentAmplitude = continent
+	into.hillAmplitude = hill
+	into.rangeBias = rangeBias
+	into.mountainAmplitude = mountain
+	into.ridgeSharpness = sharpness
+	into.roughness = roughness
+	into.cliffStrength = cliff
+	into.duneAmplitude = dune
+	into.riverAffinity = river * dryness
+	into.lakeAffinity = lake * dryness
+	into.landmarkAffinity = landmark * dryness
+	into.aridity = aridity
+	into.waterAllowed = dryness
+
+	return mountain, frost
 end
 
 -- 1 well inside the world, easing to 0 at the boundary. Since MinHeight is
@@ -1195,99 +1045,99 @@ local function edgeFactor(bx, bz)
 	return k * k * (3 - 2 * k)
 end
 
--- Surface regions follow the same warped territory as structures. Height
--- profiles still blend, but individual blocks are never chosen by lottery.
--- Reuse the coherent detail field for small contour variation, without another
--- noise evaluation or isolated salt-and-pepper snow/stone pixels.
-local function surfaceBlock(dominant, height, mountain, mountainAmplitude, detail, shoreLevel)
-	local snowLine = biomeSnowLine[dominant] + detail * CONTOUR_VARIATION
-	local snowy = biomeTop[dominant] == SNOW_BLOCK or height >= snowLine
-	-- Bare rock is the biome's own stone (biomeRock), so a ridge in the Hallow
-	-- is hallowed stone and one in the snow country is plain stone.
-	if mountainAmplitude >= ROCK_MIN_AMPLITUDE and mountain > ROCK_RIDGE + 0.07 + detail * 0.025 then
-		return biomeRock[dominant]
+--[[
+	The surface block of a dry column, before any border or infection changes
+	it. `biome` and `landform` are the terrain biome and the profile that won
+	the column.
+
+	Cliff faces show the biome's stone and the ledges between them keep their
+	cover, which is what gives the snow peaks rocky faces under white tops and
+	the desert ridges their banded sandstone. Reuses the coherent detail and
+	variant fields for contour variation, so there is no per-block lottery.
+]]
+local function surfaceBlock(biome, landform, height, mountain, mountainAmplitude, detail, shoreLevel, face, frost, patch)
+	local mountainous = mountainAmplitude >= ROCK_MIN_AMPLITUDE
+	if mountainous and face > ROCK_FACE + detail * 0.08 then
+		return biomeRock[biome]
 	end
-	if snowy then
+
+	local cold = biomeCold[biome]
+	if cold or height >= Prof.snowLine[landform] + detail * CONTOUR_VARIATION then
+		-- Bare ice on the floor of an ice basin, in broad patches.
+		if frost > 0.72 and patch > -0.08 then
+			return ICE_BLOCK
+		end
 		return SNOW_BLOCK
 	end
-	if height >= ROCK_HEIGHT + detail * CONTOUR_VARIATION then
-		return biomeRock[dominant]
+
+	-- Warm country: bare rock on the crest of a ridge and on anything high.
+	if mountainous and mountain > ROCK_RIDGE + 0.07 + detail * 0.025 then
+		return biomeRock[biome]
 	end
+	if height >= ROCK_HEIGHT + detail * CONTOUR_VARIATION then
+		return biomeRock[biome]
+	end
+
 	if shoreLevel > 0 and height >= shoreLevel and height <= shoreLevel + SHORE_HEIGHT then
-		-- Cold shores stay rocky. Inland temperate lakes retain grassy banks;
-		-- sand belongs to warm coasts and the desert, not every water contour.
-		if biomeTemp[dominant] < 0.35 then
-			return biomeRock[dominant]
-		end
-		if biomeTop[dominant] == SHORE_BLOCK or shoreLevel <= LandformConfig.SeaLevel then
+		-- Inland temperate lakes keep grassy banks; sand belongs to the sea's
+		-- coasts and to the desert.
+		if biomeTop[biome] == SHORE_BLOCK or shoreLevel <= SEA_LEVEL then
 			return SHORE_BLOCK
 		end
 	end
-	return biomeTop[dominant]
+
+	return Prof.top[landform]
 end
+
 -- ---------------------------------------------------------------------------
 -- The site probe
 -- ---------------------------------------------------------------------------
 
 --[[
-	What the ground is like at an arbitrary POSITION, for Landform's cell grids.
+	What the ground is like at an arbitrary POSITION, for Landform's cell
+	grids: fills `into` (one of Landform's profile tables) with the blended
+	profile there, exactly as sampleColumn would for a column at that spot.
 
-	Landform's lakes and landmarks are objects rather than fields, and an object
-	has to settle its properties once for its whole body. A lake in particular
-	has to choose one surface height and hold it - a level that varies across
-	its own width is water running downhill - and choosing it needs to know the
-	biome numbers at the lake's site.
+	Called from inside Landform.compose while a column is halfway through
+	being built, so it must not touch Landform.Profile, must use the Site
+	buffers, and does not go through the lattice (which is sized and evicted
+	for the columns a player is standing near): it warps its own position.
 
-	That is a question only this module can answer, and Landform is required BY
-	this module, so the dependency is inverted: Landform.setSiteProbe installs
-	this at init and calls it a handful of times per cell, memoised. A session
-	resolves a few hundred cells.
-
-	Three things this must not do, all of them because it is called from inside
-	Landform.compose while a column is halfway through being built:
-
-	  * touch Landform.Profile - compose is reading it;
-	  * use the shared blend buffers - hence the site set;
-	  * go through the lattice, which is sized and evicted for the columns a
-	    player is actually standing near. Probe points are hundreds of blocks
-	    away and used once, so they warp their own position directly.
+	`hills` is the rolling-relief field there if the caller has it, for the
+	shape of the starting Plains' edge.
 ]]
-local function probeSite(x, z)
+local function probeSite(x, z, into, hills)
 	local warpedX = x
 		+ warpFieldX:sample(x, z, WARP_SCALE) * WARP_STRENGTH
+		+ meanderX:sample(x, z, MEANDER_SCALE) * MEANDER_STRENGTH
 		+ borderWarpX:sample(x, z, BORDER_WARP_SCALE) * BORDER_WARP_STRENGTH
 	local warpedZ = z
 		+ warpFieldZ:sample(x, z, WARP_SCALE) * WARP_STRENGTH
+		+ meanderZ:sample(x, z, MEANDER_SCALE) * MEANDER_STRENGTH
 		+ borderWarpZ:sample(x, z, BORDER_WARP_SCALE) * BORDER_WARP_STRENGTH
 
 	local influence = spawnInfluence(x, z)
-	computeBlend(warpedX, warpedZ, influence, siteWeight, siteCellBiome, siteCellDistance)
+	computeBlend(warpedX, warpedZ, plainsGuarantee(x, z, hills or 0.5), Site)
+	blendProfile(Site.weight, into, 1 - influence)
 
-	local base, continentAmplitude, hillAmplitude = 0, 0, 0
-	local aridity, lakeAffinity = 0, 0
-
-	for i = 1, biomeCount do
-		local weight = siteWeight[i]
-		if weight > 0 then
-			base += biomeBase[i] * weight
-			continentAmplitude += biomeContinent[i] * weight
-			hillAmplitude += biomeHill[i] * weight
-			aridity += biomeAridity[i] * weight
-			lakeAffinity += biomeLake[i] * weight
-		end
-	end
-
-	-- The spawn guarantee suppresses dug and standing water, and it has to do
-	-- so here as well or a lake settles inside the starting area and then finds
-	-- the ground under it lifted out from underneath.
-	lakeAffinity *= 1 - influence
-
-	return base, continentAmplitude, hillAmplitude, aridity, lakeAffinity
+	into.infection = 0
+	into.infectionDepth = 0
+	into.continentEase = influence
+	into.edge = edgeFactor(x, z)
 end
 
 -- ---------------------------------------------------------------------------
 -- Public API
 -- ---------------------------------------------------------------------------
+
+-- What the last sampleColumn call found, for describe(). Plain upvalues, so
+-- recording it costs the hot path three assignments and no allocation.
+local lastLabel = ""
+local lastLandform = ""
+local lastInfection = 0
+
+-- "Corrupted Dunes" and the like, built once each.
+local prefixed = {}
 
 --[[
 	Must be called before sampling. Safe to call again to reseed; caches are
@@ -1297,9 +1147,8 @@ function BiomeMap.init(seed)
 	TerrainConfig.validate()
 	BiomeConfig.validate()
 
-	-- Perlin repeats every 256 lattice units; a climate scale below this makes
-	-- the same biome layout tile across the map. Checked here because it needs
-	-- both configs. LandformConfig.validate does the same for the geography.
+	-- Perlin repeats every 256 lattice units; a scale below this makes the
+	-- same layout tile across the map.
 	local minScale = WORLD_SPAN / 200
 	if CLIMATE_SCALE < minScale or WARP_SCALE < minScale then
 		warn(string.format(
@@ -1312,23 +1161,45 @@ function BiomeMap.init(seed)
 	spawnRadius = TerrainConfig.SpawnSafeRadiusBlocks
 	spawnGuarantee = TerrainConfig.SpawnGuaranteeBlocks
 
-	buildBiomeTables()
+	buildTables()
 	buildNoiseFields(seed or 0)
 	Landform.init(seed or 0)
-
-	-- Both need the fields to exist. calibrateVariantField is skipped entirely
-	-- when no biome declares variants; calibrateClimateFit is what makes
-	-- regionWeight mean the same thing for a claim in the middle of climate
-	-- space and one out on a joint tail, so it always runs.
 	calibrateVariantField()
-	calibrateClimateFit()
 
-	-- Last, and after the calibration: the probe runs a full biome blend, so
-	-- everything it reads has to be standing. Installing it also drops
-	-- Landform's cell caches, which is what stops a reseed inheriting the old
-	-- world's lakes.
+	local treatments = {}
+	for name, k in pairs(infectionIndexByName) do
+		treatments[k] = BiomeConfig.Definitions[name].treatment
+	end
+	Landform.setTreatments(treatments)
+
+	-- The plan. Everything it reads is a pure function of the seed, so the
+	-- same seed gives the same world whatever order its chunks load in.
+	layout = BiomeLayout.plan(seed or 0, {
+		cellBlocks = REGION_CELL,
+		worldRadius = WORLD_RADIUS,
+		-- How far from the origin a column's warped lookup can land, plus the
+		-- ring of cells its blend reads.
+		reachBlocks = WORLD_RADIUS + WARP_STRENGTH + MEANDER_STRENGTH + BORDER_WARP_STRENGTH + REGION_CELL,
+		coreBlocks = TerrainConfig.SpawnPlainsCoreBlocks,
+		siteOf = siteOf,
+		climateAt = climateAt,
+		geographyAt = Landform.geographyAt,
+		profileIndex = profileIndex,
+		infectionIndex = infectionIndexByName,
+	})
+
+	for _, name in ipairs(layout.missing) do
+		warn(string.format(
+			"[BiomeMap] seed %d has no room for a %s region; this world generates without one.",
+			seed or 0, name
+		))
+	end
+
+	-- Last: the probe runs a full blend, so everything it reads has to be
+	-- standing. Installing it also drops Landform's cell caches.
 	Landform.setSiteProbe(probeSite)
 
+	table.clear(prefixed)
 	BiomeMap.clearCaches()
 end
 
@@ -1340,33 +1211,22 @@ function BiomeMap.clearCaches()
 	latticeCount = 0
 	oldLatticeCount = 0
 
-	-- The region and province grids are keyed on the seed, so a reseed has to
-	-- drop them or the new world inherits the old one's territories. They are
-	-- bounded by the cells a session actually visits - a few hundred at this
-	-- cell size - so they are never evicted, only cleared.
-	table.clear(provinceBiome)
+	-- Keyed on the seed, so a reseed has to drop them. Bounded by the cells
+	-- of the plan - a few hundred - so they are never evicted, only cleared.
 	table.clear(regionSiteX)
 	table.clear(regionSiteZ)
-	table.clear(regionBiome)
+	table.clear(regionProfile)
+	table.clear(regionInfection)
 
-	-- Landform holds the lake and landmark grids on the same terms: pure
-	-- functions of the seed, memoised, and safe to drop at any time.
 	Landform.clearCaches()
 end
 
 --[[
-	Climate at a block position, after warping and shaping. Useful for debugging
-	and for anything that wants to gate on climate.
-
-	Sampled directly rather than read off the lattice: climate no longer decides
-	a column's biome - it decides which biome a REGION may draw, and that
-	happens at region sites - so it is not on the lattice to be read.
+	Climate at a block position, after warping and shaping: what the planner
+	saw when it placed the regions. Useful for debugging.
 ]]
 function BiomeMap.sampleClimate(bx, bz)
 	local fields = sampleLattice(bx, bz)
-
-	-- Through climateAt, so what this reports is what the region lottery
-	-- actually saw - including the lapse that makes high ground colder.
 	return climateAt(fields[1], fields[2])
 end
 
@@ -1377,154 +1237,289 @@ end
 	topBlockName, underBlockName, variantName (nil when the biome declares
 	none), waterTop (block y of the water surface, 0 when dry).
 
-	Returns multiple values rather than a table on purpose - this runs 256 times
-	per chunk and the table would be pure garbage.
+	Multiple values rather than a table on purpose - this runs 256 times per
+	chunk and the table would be pure garbage.
 ]]
 function BiomeMap.sampleColumn(bx, bz)
-	--[[
-		Read out of the shared lattice buffer IMMEDIATELY.
-
-		`sampled` is one table reused by every caller, and resolving a lake
-		cell inside compose below asks the probe about positions hundreds of
-		blocks away, which samples the lattice again and overwrites it. Nine
-		locals cost nothing and make that impossible to get wrong.
-
-		[1] and [2] are the interpolated WARPED position, which is where the
-		region grid is looked up - that is what makes its cells organic rather
-		than square. [9] is the sub-biome field.
-	]]
+	-- Read out of the shared lattice buffer IMMEDIATELY: resolving a lake cell
+	-- inside compose probes other positions and may overwrite it.
 	local fields = sampleLattice(bx, bz)
 	local warpedX, warpedZ = fields[1], fields[2]
 	local continentValue, rangeValue, ridgeValue = fields[3], fields[4], fields[5]
 	local hillValue, riverValue, basinValue = fields[6], fields[7], fields[8]
 	local variantValue = fields[9]
 
-	-- Measured at the REAL position, not the warped one, and handed to the
-	-- blend: the warp can be hundreds of blocks, which would put the starting
-	-- area somewhere other than where the player starts.
+	-- Both measured at the REAL position, not the warped one.
 	local influence = spawnInfluence(bx, bz)
+	computeBlend(warpedX, warpedZ, plainsGuarantee(bx, bz, hillValue), Column)
 
-	local dominant = computeBlend(
-		warpedX, warpedZ, influence, blendWeight, cellBiome, cellDistance
-	)
+	local weights = Column.weight
+	local profile = Landform.Profile
+	local mountainAmp, frost = blendProfile(weights, profile, 1 - influence)
 
-	-- Blend the biome PARAMETERS, not the landform. One shared geography, many
-	-- biome flavours, and every transition gradual because every one of these
-	-- numbers crosses the border as a ramp.
-	local base, continent, hill, rangeBias, mountainAmp = 0, 0, 0, 0, 0
-	local sharpness, roughness, cliff = 0, 0, 0
-	local river, lake, landmark, aridity = 0, 0, 0, 0
-
-	for i = 1, biomeCount do
-		local weight = blendWeight[i]
-		if weight > 0 then
-			base += biomeBase[i] * weight
-			continent += biomeContinent[i] * weight
-			hill += biomeHill[i] * weight
-			rangeBias += biomeRangeBias[i] * weight
-			mountainAmp += biomeMountain[i] * weight
-			sharpness += biomeSharpness[i] * weight
-			roughness += biomeRoughness[i] * weight
-			cliff += biomeCliff[i] * weight
-			river += biomeRiver[i] * weight
-			lake += biomeLake[i] * weight
-			landmark += biomeLandmark[i] * weight
-			aridity += biomeAridity[i] * weight
-
+	-- The strongest infection here, if any.
+	local infection, infectionShare = 0, 0
+	local infectionWeight = Column.infectionWeight
+	for k = 1, infectionCount do
+		local share = infectionWeight[k]
+		if share > infectionShare then
+			infection = k
+			infectionShare = share
 		end
 	end
 
-	--[[
-		Water is faded out of the spawn area along with everything else the
-		guarantee suppresses.
+	profile.infection = infection
+	if infection ~= 0 and infectionShare > INFECT_START then
+		local depth = (infectionShare - INFECT_START) * INV_INFECT_SPAN
+		profile.infectionDepth = if depth > 1 then 1 else depth
+	else
+		profile.infectionDepth = 0
+	end
 
-		It is applied to the AFFINITY rather than to the finished column, so the
-		channel is never carved in the first place - suppressing the water alone
-		would leave the starting area criss-crossed by dry gullies. It also
-		keeps the spawn platform from ever landing in a lake.
-
-		Affinity covers the water that is CUT or DUG. The sea is a separate
-		question, because it stands wherever the ground is under the table
-		whether or not anything dug it, and that is what profile.waterAllowed
-		turns off - as a floor under the GROUND rather than a veto on the
-		water, since a veto is a hard threshold and drew the ocean's edge as a
-		visible circle at the radius where it lapsed. See Landform.compose.
-	]]
-	local dryness = 1 - influence
-
-	local profile = Landform.Profile
-	profile.waterAllowed = dryness
-	profile.baseHeight = base
-	profile.continentAmplitude = continent
-	profile.hillAmplitude = hill
-	profile.rangeBias = rangeBias
-	profile.mountainAmplitude = mountainAmp
-	profile.ridgeSharpness = sharpness
-	profile.roughness = roughness
-	profile.cliffStrength = cliff
-	profile.riverAffinity = river * dryness
-	profile.lakeAffinity = lake * dryness
-	-- Landmarks are faded out of the starting area too: a crater or a great peak
-	-- centred on spawn would decide the first thing every player ever sees.
-	profile.landmarkAffinity = landmark * dryness
-	profile.aridity = aridity
-
-	--[[
-		The starting area is pulled toward NEUTRAL ELEVATION as well as toward
-		the spawn biome.
-
-		The continent term now subtracts height as well as adding it, so on a
-		seed whose continental lowland happens to lie under the origin the
-		ground there is below the water table and the game opens with the
-		player in a sea. Easing the field toward LandformConfig.ContinentPivot
-		puts spawn on ground at the blended baseHeight - comfortably dry - and
-		because `influence` is already a smoothstep out to SpawnSafeRadiusBlocks
-		it costs one lerp and leaves no seam.
-
-		Applied to the FIELD rather than to the finished height on purpose: the
-		river reference, the drainage bias and the mountain lift are all read
-		off the same number, so they stay consistent with the ground instead of
-		being corrected separately.
-	]]
+	-- The starting area is pulled toward NEUTRAL ELEVATION, so a seed whose
+	-- continental lowland lies under the origin does not open in a sea.
+	-- Applied to the FIELD, so the river reference and the mountain lift stay
+	-- consistent with the ground.
 	local continentHere = continentValue
 	if influence > 0 then
 		continentHere += (CONTINENT_PIVOT - continentHere) * influence
 	end
 
 	local detail = Landform.detail(bx, bz)
-	local height, waterTop, mountainTerm, shoreLevel = Landform.compose(
-		bx, bz,
-		continentHere, rangeValue, ridgeValue, hillValue, riverValue, basinValue,
-		detail,
-		edgeFactor(bx, bz)
-	)
+	local height, waterTop, mountainTerm, shoreLevel, face, bankMix, lakeLevel, lakeReach, stone =
+		Landform.compose(
+			bx, bz,
+			continentHere, rangeValue, ridgeValue, hillValue, riverValue, basinValue,
+			detail,
+			edgeFactor(bx, bz)
+		)
 
-	local under = biomeUnder[dominant]
-	local top
-	if waterTop > 0 then
-		local cold = biomeTemp[dominant] < 0.35 or height >= biomeSnowLine[dominant]
-		top = if cold then biomeRock[dominant]
-			else if waterTop - height <= SHORE_HEIGHT then SHORE_BLOCK else under
-	else
-		top = surfaceBlock(dominant, height, mountainTerm, mountainAmp, detail, shoreLevel)
+	-- Which terrain biomes share this column, and the two strongest.
+	for b = 1, biomeCount do
+		biomeWeight[b] = 0
 	end
+	for i = 1, profileCount do
+		local weight = weights[i]
+		if weight > 0 then
+			biomeWeight[profileBiome[i]] += weight
+		end
+	end
+
+	local winner, winnerWeight, runner, runnerWeight = 0, -1, 0, 0
+	for b = 1, biomeCount do
+		local weight = biomeWeight[b]
+		if weight > winnerWeight then
+			runner, runnerWeight = winner, winnerWeight
+			winner, winnerWeight = b, weight
+		elseif weight > runnerWeight then
+			runner, runnerWeight = b, weight
+		end
+	end
+
+	--[[
+		How the land here leans a border: `altitude` is positive on rises and
+		ridges and negative in hollows, `patch` is a coherent field a few
+		dozen blocks across, and `sharpen` shrinks both on a river bank or a
+		cliff, where the change should follow the bank or the cliff.
+	]]
+	local altitude = (hillValue - 0.5) * 2 + mountainTerm
+	local patch = detail * 0.6 + (variantValue - 0.5) * 0.8
+	local sharpen = 1 - T_SHARPEN * (if bankMix > face then bankMix else face)
+
+	--[[
+		WHAT A COLUMN REPORTS AND WHAT IT LOOKS LIKE ARE DECIDED SEPARATELY.
+
+		`identity` is the biome with the larger share of the blend, with no
+		leaning: a clean line, so a region is one piece and the biome a player
+		is told they are in does not flip as they cross a ridge. `winner` is
+		the biome whose SURFACE the column wears, and that line is the leaned,
+		patchy one. Near a border they differ: a snow-capped rise just outside
+		the snow country is still Plains, wearing snow.
+	]]
+	local identity = winner
+
+	local transition = nil
+	if runnerWeight > 0.02 then
+		-- No leaning a border from deep inside one biome: nothing moves until
+		-- the other biome holds a real share of the blend.
+		local near = (runnerWeight - 0.08) * 4
+		if near > 1 then
+			near = 1
+		elseif near < 0 then
+			near = 0
+		end
+
+		local margin = winnerWeight - runnerWeight
+			+ ((biomeLean[winner] - biomeLean[runner]) * altitude * T_LEAN + patch * T_PATCH)
+				* sharpen * near
+		if margin < 0 then
+			winner, runner = runner, winner
+			margin = -margin
+		end
+		-- The transition block comes and goes in patches of its own, so the
+		-- last of the grass dries out in drifts rather than along a contour.
+		if margin + (detail * 0.7 - (variantValue - 0.5)) * T_MATERIAL * near < T_BAND then
+			transition = transitionBlock[winner][runner]
+		end
+	end
+
+	-- The strongest landform here of the biome whose surface this is, and of
+	-- the biome the column reports (the same one away from a border).
+	local landform, landformWeight = firstProfile[winner], -1
+	for i = 1, profileCount do
+		if profileBiome[i] == winner and weights[i] > landformWeight then
+			landform = i
+			landformWeight = weights[i]
+		end
+	end
+
+	local named = landform
+	if identity ~= winner then
+		named, landformWeight = firstProfile[identity], -1
+		for i = 1, profileCount do
+			if profileBiome[i] == identity and weights[i] > landformWeight then
+				named = i
+				landformWeight = weights[i]
+			end
+		end
+	end
+
+	local under = biomeUnder[winner]
+	local top
+	local frozen = false
+	local beach = false
+
+	if waterTop > 0 then
+		if frost > 0.5 and waterTop > SEA_LEVEL then
+			-- Frozen over: the water becomes a sheet of ice at its own level.
+			height = waterTop
+			waterTop = 0
+			top = ICE_BLOCK
+			under = ICE_BLOCK
+			frozen = true
+		else
+			local cold = biomeCold[winner] or height >= Prof.snowLine[landform]
+			top = if cold then biomeRock[winner]
+				else if waterTop - height <= SHORE_HEIGHT then SHORE_BLOCK else under
+		end
+	else
+		top = surfaceBlock(
+			winner, landform, height, mountainTerm, mountainAmp, detail, shoreLevel, face, frost, patch
+		)
+		beach = top == SHORE_BLOCK and shoreLevel <= SEA_LEVEL and height <= SEA_LEVEL + SHORE_HEIGHT
+		if transition and top == biomeTop[winner] then
+			top = transition
+		end
+	end
+
+	--[[
+		The infection. A column REPORTS it where its share of the blend is over
+		half - the same clean line as a biome's identity. Its SURFACE is leaned
+		the way a border is: by creepLean (Corruption into the hollows first,
+		Crimson onto the crests) and in patches, so its blocks show in pockets
+		a little outside that line and leave gaps a little inside it. The lean
+		is scaled by the share, so it cannot reach past the infection's own
+		blend band.
+	]]
+	local reported = identity
+	local infected = 0
+	if infectionShare > 0.5 then
+		reported = Inf.biome[infection]
+		infected = infection
+	end
+	if infection ~= 0 then
+		local near = infectionShare * 4
+		if near > 1 then
+			near = 1
+		end
+
+		local creep = infectionShare
+			+ (Inf.lean[infection] * altitude * T_LEAN - patch * T_PATCH) * sharpen * near
+		if creep > 0.5 then
+			local blocks = Inf.blocks[infection]
+			top = if stone >= 0.5 then Inf.stone[infection] else (blocks[top] or Inf.top[infection])
+			under = blocks[under] or Inf.under[infection]
+		end
+	end
+
+	-- What the place is called (see describe).
+	if waterTop > 0 and waterTop <= SEA_LEVEL then
+		lastLabel = LABEL_SEA
+		infected = 0
+	elseif lakeLevel > 0 and lakeReach >= NAMED_LAKE_REACH and (waterTop > 0 or frozen or height <= lakeLevel + 2) then
+		lastLabel = if frozen then LABEL_FROZEN_LAKE else LABEL_LAKE
+	elseif beach then
+		lastLabel = LABEL_BEACH
+	else
+		lastLabel = Prof.label[named]
+	end
+	lastLandform = Prof.label[named]
+	lastInfection = infected
+
 	return height,
-		biomeNames[dominant],
+		biomeNames[reported],
 		top,
 		under,
-		variantAt(dominant, variantValue, bx, bz),
+		variantAt(reported, variantValue, bx, bz),
 		waterTop
+end
+
+--[[
+	The biome at a column, the name of the place it is part of, and the
+	landform under it.
+
+	The place is derived from what actually generated there: the landform
+	("Ice Basin", "Dunes"), or "Lake", "Beach" and "Sea" where the column is
+	one, with the infection's prefix on infected ground ("Corrupted Beach").
+	The biome is the same name sampleColumn reports, which is what gameplay
+	systems key on; the place is for the player.
+
+	The third value is the terrain landform's label on clean ground ("Lakeland"
+	even where the place is "Lake" or "Beach") and nil on infected ground. It is
+	what lets a creature belong to one landform of a biome (EnemySpawner).
+
+	A single column's answer changes block by block along a shore. Anything
+	shown to a player should take a vote over a few columns and hold it for a
+	moment, as PlayerBiome does.
+]]
+function BiomeMap.describe(bx, bz)
+	local _height, biome = BiomeMap.sampleColumn(bx, bz)
+
+	local label = lastLabel
+	local infection = lastInfection
+	if infection ~= 0 then
+		local names = prefixed[infection]
+		if not names then
+			names = {}
+			prefixed[infection] = names
+		end
+		local name = names[label]
+		if not name then
+			name = Inf.prefix[infection] .. " " .. label
+			names[label] = name
+		end
+		label = name
+	end
+
+	return biome, label, if infection == 0 then lastLandform else nil
+end
+
+-- Every landform label a world can show, by biome name, for UI tables and
+-- review tools: { Snow = { "Snowfield", "Ice Basin", "Frost Peaks" }, ... }.
+function BiomeMap.placeLabels()
+	local out = {}
+	for i = 1, profileCount do
+		local name = biomeNames[profileBiome[i]]
+		out[name] = out[name] or {}
+		table.insert(out[name], Prof.label[i])
+	end
+	return out
 end
 
 function BiomeMap.getStats()
 	local regions = 0
-	for _ in pairs(regionBiome) do
+	for _ in pairs(regionProfile) do
 		regions += 1
-	end
-
-	local provinces = 0
-	for _ in pairs(provinceBiome) do
-		provinces += 1
 	end
 
 	local landform = Landform.getStats()
@@ -1532,15 +1527,17 @@ function BiomeMap.getStats()
 	return {
 		seed = activeSeed,
 		biomeCount = biomeCount,
+		profileCount = profileCount,
 		latticePoints = latticeCount + oldLatticeCount,
 		latticeYoung = latticeCount,
 		latticeOld = oldLatticeCount,
 		regionCells = regions,
-		provinceCells = provinces,
 
-		-- Lake cells resolved so far, and how many of them hold water. A
-		-- session that has walked a long way and found no lakes is a bug
-		-- report, and this is where it shows.
+		-- The plan: one row per grown region, { biome, cells, x, z, landforms }.
+		regions = layout.regions,
+		missingBiomes = layout.missing,
+
+		-- Lake cells resolved so far that hold water.
 		lakeCells = landform.lakeCells,
 		lakeKinds = landform.lakeKinds,
 	}

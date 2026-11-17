@@ -286,8 +286,15 @@ CaveDecorConfig.Biomes = {
 		{ type = "CaveMushroom", density = 0.05, patchBlocks = 12, patchCoverage = 0.2, minDepth = 8 },
 		{ type = "Stalagmite", density = 0.09, patchBlocks = 9, patchCoverage = 0.35 },
 		{ type = "Stalactite", density = 0.12, patchBlocks = 9, patchCoverage = 0.4 },
+		-- The damp set the Swamp's caves had, at a lower density. The Swamp no
+		-- longer generates, and its caves were the only source of Spores.
+		{ type = "SporePod", density = 0.02, patchBlocks = 12, patchCoverage = 0.14, minDepth = 10 },
+		{ type = "GlowingMushroom", density = 0.035, patchBlocks = 10, patchCoverage = 0.14 },
+		{ type = "HangingRoots", density = 0.07, patchBlocks = 10, patchCoverage = 0.22, maxDepth = 60 },
 	},
 
+	-- Legacy: no world generates Swamp any more (BiomeConfig.Legacy). Kept so a
+	-- cave record made under that name still resolves.
 	Swamp = {
 		{ type = "SporePod", density = 0.035, patchBlocks = 12, patchCoverage = 0.2, minDepth = 10 },
 		{ type = "GlowingMushroom", density = 0.07, patchBlocks = 10, patchCoverage = 0.25 },

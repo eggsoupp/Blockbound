@@ -833,8 +833,11 @@ function spawnStation(def, blockX, by, blockZ, ownerUserId, items, facing)
 		prompt.HoldDuration = 0
 		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = def.useRange
+		-- Drawn by InteractClient (ground ring + label), never Roblox's own.
+		prompt.Style = Enum.ProximityPromptStyle.Custom
 		prompt:SetAttribute(idAttribute, def.id)
 		prompt.Parent = promptParent
+		CollectionService:AddTag(prompt, "Interact")
 	end
 
 	instance.Parent = worldFolder

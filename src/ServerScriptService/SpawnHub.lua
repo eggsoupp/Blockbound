@@ -38,6 +38,7 @@
 local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DecorModels = require(Shared:WaitForChild("Building"):WaitForChild("DecorModels"))
@@ -77,6 +78,22 @@ local FALLBACK_SIZE = {
 	NoticeBoard = Vector3.new(6, 8, 1),
 	VillageGate = Vector3.new(1, 12, 1),
 }
+
+--[[
+	A landmark's prompt. InteractClient draws it (ring, floating icon and
+	title from InteractStyle's `kind`, the "Interact" label); the prompt itself
+	is never shown. ObjectText is the name under the header.
+]]
+local function interactPrompt(host, name, action, object, range, kind)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name, prompt.ActionText, prompt.ObjectText = name, action, object
+	prompt.MaxActivationDistance, prompt.RequiresLineOfSight = range, false
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt:SetAttribute("InteractKind", kind)
+	prompt.Parent = host
+	CollectionService:AddTag(prompt, "Interact")
+	return prompt
+end
 
 local function invisible(parent, name, cf, size)
 	local p = Instance.new("Part")
@@ -359,11 +376,7 @@ function Hub.build(surfaceY)
 	local shrine = asset("StarfallShrine", 0, 0, S)
 	local wishSpot = shrine:GetAttribute("Anchor_WishSpot") or Vector3.new(0, 0, -4.5)
 	local wishHost = invisible(shrine, "WishPrompt", shrine:GetPivot() * CFrame.new(wishSpot + Vector3.new(0, 3, 0)), Vector3.new(2, 2, 2))
-	local wish = Instance.new("ProximityPrompt")
-	wish.Name, wish.ActionText, wish.ObjectText = "StarfallWish", "Make a Wish", "Starfall Shrine"
-	wish.MaxActivationDistance, wish.RequiresLineOfSight = 10, false
-	wish.Parent = wishHost
-	label(shrine:FindFirstChild("Star") or wishHost, "Starfall Shrine", "Wish for aspects", 4.8)
+	interactPrompt(wishHost, "StarfallWish", "Make a Wish", "Starfall Shrine", 10, "wish")
 	-- Drifting sparkles from the VFX pack: gold round the star, violet over
 	-- the dais.
 	sparkles(shrine, shrine:GetPivot() * CFrame.new(0, 9.4, 0), Vector3.new(7, 6, 7), Color3.fromRGB(255, 214, 120), 6)
@@ -381,12 +394,9 @@ function Hub.build(surfaceY)
 		root = invisible(merchant, "HumanoidRootPart", merchant:GetPivot() * CFrame.new(0, 3, 0))
 		merchant.PrimaryPart = root
 	end
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name, prompt.ActionText, prompt.ObjectText = "StarfallShop", "Browse Aspects", "Starfall Merchant"
-	prompt.MaxActivationDistance, prompt.RequiresLineOfSight = 12, false
-	prompt.Parent = root
-	-- Above the stall's canopy and sign, not inside it.
-	label(root, "Starfall Merchant", "Permanent aspects", 12.5)
+	local shop = interactPrompt(root, "StarfallShop", "Browse Aspects", "Starfall Merchant", 12, "shop")
+	-- The header clears the stall's canopy and sign rather than sitting in them.
+	shop:SetAttribute("InteractHeaderLift", 4.5)
 	decor("Barrel", -10, -32, S)
 	decor("SupplyCrate", -10, -28, S)
 	decor("Barrel", 10, -28, S)
@@ -435,11 +445,8 @@ function Hub.build(surfaceY)
 	-- (NoticeBoardClient, Shared.UI.Notices).
 	local board = asset("NoticeBoard", -9, 14, (Vector3.new(0, 0, 18) - Vector3.new(-9, 0, 14)).Unit, buildings)
 	local boardHost = invisible(board, "ReadPrompt", board:GetPivot() * CFrame.new(0, 4.5, -1.2), Vector3.new(4, 4, 1))
-	local read = Instance.new("ProximityPrompt")
-	read.Name, read.ActionText, read.ObjectText = "VillageNotices", "Read", "Notice Board"
-	read.MaxActivationDistance, read.RequiresLineOfSight = 10, false
-	read.Parent = boardHost
-	label(boardHost, "Notice Board", "Updates and news", 6)
+	-- A small ring: the board stands at the plaza's edge, by the shrine's.
+	interactPrompt(boardHost, "VillageNotices", "Read", "Notice Board", 10, "notice"):SetAttribute("InteractRadius", 3.2)
 
 	-- Buildings ---------------------------------------------------------------
 	for _, g in { { 0, 46, S }, { 46, 0, E }, { -46, 0, W } } do

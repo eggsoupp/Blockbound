@@ -60,6 +60,7 @@
 	  TerrainManager:BreakBlock(part | x, y, z, initiator) -> ok, itemName, reason
 	  TerrainManager:PlaceBlock(player, blockX, by, blockZ, name) -> ok, reason
 	  TerrainManager:IsSolidAt(blockX, by, blockZ) -> boolean
+	  TerrainManager:GetSupportY / :GetStandY(worldX, worldZ, y, climb, drop) -> studs?
 	  TerrainManager:CheckBuildZone(blockX, by, blockZ) -> ok, reason
 	  TerrainManager:NoteChange(blockX, blockZ) / :OnChunkReset(listener)
 	  TerrainManager:GetCaveInfo(worldPosition) -> info?
@@ -160,6 +161,12 @@ function TerrainManager:Init()
 	isInitialized = true
 
 	baseSeed = TerrainConfig.WorldSeed
+	-- In Studio only: a number attribute `WorldSeed` on Workspace pins the
+	-- seed, so a world from a review note can be opened again. Ignored in
+	-- live servers, like PlaceConfig's PlaceKind.
+	if type(baseSeed) ~= "number" and game:GetService("RunService"):IsStudio() then
+		baseSeed = workspace:GetAttribute("WorldSeed")
+	end
 	if type(baseSeed) ~= "number" then
 		baseSeed = math.floor(os.clock() * 1000000) % 2147483647
 	end
@@ -426,6 +433,53 @@ function TerrainManager:GetSupportY(worldX, worldZ, referenceY, climbBlocks, dro
 	for by = from, to, -1 do
 		if isBlockPresent(cx, cz, bx, bz, by) then
 			-- The TOP of that block: what something standing on it rests on.
+			return (by + 1) * STUD_SIZE
+		end
+	end
+
+	return nil
+end
+
+--[[
+	Where something whose FEET are at feetY comes to rest in a column, in
+	world studs; nil when nothing is within dropBlocks below.
+
+	GetSupportY scans down from referenceY + climb, and that start can be
+	inside a cave's ceiling: a hopper in a low tunnel then "stood" on top of
+	the rock over its head. This one starts at the feet and never looks past
+	solid rock to find a floor:
+
+	  feet in open air   the first solid block below, up to dropBlocks
+	  feet inside rock   (sinking into the floor on landing) the first open
+	                     cell above, up to climbBlocks: the top of that floor
+
+	nil also when the feet are deeper in rock than climbBlocks; the caller
+	decides what that means.
+]]
+function TerrainManager:GetStandY(worldX, worldZ, feetY, climbBlocks, dropBlocks)
+	local blockX = math.floor(worldX / STUD_SIZE)
+	local blockZ = math.floor(worldZ / STUD_SIZE)
+
+	if not isBlockInWorld(blockX, blockZ) then
+		return nil
+	end
+
+	local cx, cz, bx, bz = blockToChunkLocal(blockX, blockZ)
+	-- A hair up, so feet resting exactly on a block's top read as in the air
+	-- above it rather than inside it.
+	local feetBlock = math.floor(feetY / STUD_SIZE + 0.001)
+
+	if isBlockPresent(cx, cz, bx, bz, feetBlock) then
+		for by = feetBlock + 1, math.min(feetBlock + math.max(1, climbBlocks or 2), MAX_BLOCK_Y + 1) do
+			if not isBlockPresent(cx, cz, bx, bz, by) then
+				return by * STUD_SIZE
+			end
+		end
+		return nil
+	end
+
+	for by = feetBlock - 1, math.max(feetBlock - math.max(1, dropBlocks or 8), FLOOR_Y), -1 do
+		if isBlockPresent(cx, cz, bx, bz, by) then
 			return (by + 1) * STUD_SIZE
 		end
 	end

@@ -13,8 +13,8 @@
 	                                     (kind "item" | "aspect" | "permanent";
 	                                     0 takes it out)
 	    "confirm", rev                   I agree to the trade as it stands at rev
-	    "unconfirm"                      I take that back
-	    "cancel"                         leave the trade
+	    "unconfirm"                      I take that back (in the countdown: stop it)
+	    "cancel"                         leave the trade (also in the countdown)
 
 	  server -> client
 	    "request", fromUserId, name, seconds     someone is asking
@@ -37,7 +37,12 @@
 	  * Offers are clamped to what the player really holds, on every change and
 	    once a second, so dropping an offered item mid-trade un-offers it (and
 	    clears the confirmations).
-	  * When both have confirmed the trade is "settling": every message is
+	  * When both have confirmed, the trade counts down
+	    (TradeConfig.FinalCountdown, phase "countdown"). The offers are locked;
+	    either player can stop the countdown ("unconfirm": back to "open",
+	    their confirmation gone) or cancel the trade. Anything offered leaving
+	    its owner's bag, or a player leaving, ends it too.
+	  * When the countdown runs out the trade is "settling": every message is
 	    ignored until TradeSettlement has finished, so nothing can be
 	    confirmed, changed or cancelled twice.
 
@@ -190,6 +195,8 @@ local function push(trade)
 			rev = trade.rev,
 			phase = trade.phase,
 			confirmIn = confirmIn,
+			-- Seconds left before the exchange, while counting down.
+			countdown = if trade.phase == "countdown" then math.max(0, trade.settleAt - os.clock()) else nil,
 			partner = { userId = partner.UserId, name = partner.DisplayName },
 			mine = {
 				items = listOf(mine.item), aspects = listOf(mine.aspect), permanent = listOf(mine.permanent),
@@ -327,6 +334,37 @@ local function settle(trade)
 		end
 	end
 	close(trade)
+end
+
+--[[
+	Both have confirmed: the last chance to back out. The offers are locked
+	(only "open" takes offers); settle() runs when the countdown runs out,
+	unless something ended it first. `countdownId` tells a stale timer from
+	the current one.
+]]
+local function startCountdown(trade)
+	trade.phase = "countdown"
+	trade.settleAt = os.clock() + TradeConfig.FinalCountdown
+	trade.countdownId = (trade.countdownId or 0) + 1
+	trade.touchedAt = os.clock()
+	local id = trade.countdownId
+	push(trade)
+	task.delay(TradeConfig.FinalCountdown, function()
+		if trade.phase == "countdown" and trade.countdownId == id then
+			settle(trade)
+		end
+	end)
+end
+
+-- Back to the table. `by` (if any) withdraws their confirmation.
+local function stopCountdown(trade, by)
+	trade.countdownId = (trade.countdownId or 0) + 1
+	trade.phase = "open"
+	trade.settleAt = nil
+	trade.touchedAt = os.clock()
+	if by then
+		trade.confirmed[by] = nil
+	end
 end
 
 -- ---------------------------------------------------------------------------
@@ -493,7 +531,7 @@ function handlers.confirm(player, rev)
 	trade.touchedAt = os.clock()
 
 	if trade.confirmed[partner] then
-		settle(trade)
+		startCountdown(trade)
 	else
 		push(trade)
 	end
@@ -501,7 +539,14 @@ end
 
 function handlers.unconfirm(player)
 	local trade = tradeOf[player]
-	if trade and trade.phase == "open" and trade.confirmed[player] then
+	if not trade then
+		return
+	end
+	if trade.phase == "countdown" then
+		stopCountdown(trade, player)
+		tell(partnerOf(trade, player), string.format("%s stopped the countdown.", player.DisplayName), "bad")
+		push(trade)
+	elseif trade.phase == "open" and trade.confirmed[player] then
 		trade.confirmed[player] = nil
 		trade.touchedAt = os.clock()
 		push(trade)
@@ -510,8 +555,11 @@ end
 
 function handlers.cancel(player)
 	local trade = tradeOf[player]
-	if not trade or trade.phase ~= "open" then
+	if not trade or (trade.phase ~= "open" and trade.phase ~= "countdown") then
 		return -- a settling trade can no longer be walked away from
+	end
+	if trade.phase == "countdown" then
+		stopCountdown(trade)
 	end
 	local partner = partnerOf(trade, player)
 	tell(player, "Trade cancelled.")
@@ -683,10 +731,21 @@ task.spawn(function()
 
 		local seen = {}
 		for _, trade in pairs(tradeOf) do
-			if not seen[trade] and trade.phase == "open" then
+			if not seen[trade] and (trade.phase == "open" or trade.phase == "countdown") then
 				seen[trade] = true
 				local a, b = trade.players[1], trade.players[2]
-				if now - trade.touchedAt >= TradeConfig.IdleSeconds then
+				if trade.phase == "countdown" then
+					-- Something offered left its owner's bag: what both agreed
+					-- to no longer exists, so back to the table.
+					local changedA = clampOffer(a, trade.offers[a])
+					local changedB = clampOffer(b, trade.offers[b])
+					if changedA or changedB then
+						stopCountdown(trade)
+						tell(a, "Something in the trade changed, so the countdown stopped.", "bad")
+						tell(b, "Something in the trade changed, so the countdown stopped.", "bad")
+						offersChanged(trade)
+					end
+				elseif now - trade.touchedAt >= TradeConfig.IdleSeconds then
 					tell(a, "The trade timed out.", "bad")
 					tell(b, "The trade timed out.", "bad")
 					close(trade)
@@ -710,7 +769,10 @@ Players.PlayerRemoving:Connect(function(player)
 	lastMessageAt[player] = nil
 
 	local trade = tradeOf[player]
-	if trade and trade.phase == "open" then
+	if trade and (trade.phase == "open" or trade.phase == "countdown") then
+		if trade.phase == "countdown" then
+			stopCountdown(trade)
+		end
 		-- Nothing has left anybody's bag, so there is nothing to give back.
 		tell(partnerOf(trade, player), string.format("%s left, so the trade was cancelled.", player.DisplayName), "bad")
 		close(trade)

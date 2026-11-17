@@ -256,6 +256,12 @@
             "Disabled": false
           }
         },
+        "InteractClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/InteractClient.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
         "GroundDropClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/GroundDropClient.client.lua",
           "$properties": {
@@ -396,6 +402,12 @@
           },
           "BiomeConfig": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeConfig.lua"
+          },
+          "BiomeLayout": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeLayout.lua"
+          },
+          "SurfaceBlockConfig": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/SurfaceBlockConfig.lua"
           },
           "BiomeSkies": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeSkies.lua"
@@ -593,6 +605,12 @@
           },
           "WorldFeedback": {
             "$path": "src/ReplicatedStorage/Shared/UI/WorldFeedback.lua"
+          },
+          "InteractStyle": {
+            "$path": "src/ReplicatedStorage/Shared/UI/InteractStyle.lua"
+          },
+          "InteractAura": {
+            "$path": "src/ReplicatedStorage/Shared/UI/InteractAura.lua"
           },
           "MenuState": {
             "$path": "src/ReplicatedStorage/Shared/UI/MenuState.lua"

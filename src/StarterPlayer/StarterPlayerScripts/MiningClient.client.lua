@@ -53,6 +53,8 @@ local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("Terra
 local OreConfig = require(Shared.Terrain:WaitForChild("OreConfig"))
 local CaveDecorConfig = require(Shared.Terrain:WaitForChild("CaveDecorConfig"))
 local BlockConfig = require(Shared:WaitForChild("Blocks"):WaitForChild("BlockConfig"))
+-- Registers the placeholder surface blocks (break time, drop) on this side too.
+require(Shared.Terrain:WaitForChild("SurfaceBlockConfig"))
 local BreakOverlay = require(Shared.Blocks:WaitForChild("BreakOverlay"))
 local ToolConfig = require(Shared:WaitForChild("Tools"):WaitForChild("ToolConfig"))
 local ToolAnimation = require(Shared.Tools:WaitForChild("ToolAnimation"))

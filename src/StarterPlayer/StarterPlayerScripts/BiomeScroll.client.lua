@@ -3,7 +3,8 @@
 
 	An old parchment scroll that unrolls under the hotbar when the player walks
 	into a new biome (or onto an island plot): the name, a line of flavour, and
-	the Defense the place recommends. Advice only - the numbers are
+	the Defense the place recommends - left off where none is (Plains). Advice
+	only - the numbers are
 	Shared.Combat.BiomeProgression's and change nothing in combat. The player's
 	own Defense is on the shield beside the armour slot (InventoryLayout).
 
@@ -17,8 +18,11 @@
 	before it rolls back up.
 
 	World: follows the Biome attribute PlayerBiome publishes (a biome must
-	already hold two samples there). A biome announced in the last
-	REPEAT_SECONDS is not announced again, so walking a border does not flap.
+	already hold two samples there), and only the biome: walking onto a beach,
+	a lake or another landform of the same biome shows nothing. Crimson to
+	Plains shows Plains; Snow to Corruption shows Corruption. A biome announced
+	in the last REPEAT_SECONDS is not announced again, so walking a border does
+	not flap.
 	Island: the plot under the player (IslandPlots), named after its owner.
 	The biome or plot the player joins in is not announced, only one they
 	walk into after it.
@@ -86,7 +90,6 @@ local ROW_GAP = 6
 -- Each title's ink, already faded towards the sepia.
 local ACCENT = {
 	Plains = Color3.fromRGB(70, 104, 40),
-	Swamp = Color3.fromRGB(70, 84, 46),
 	Desert = Color3.fromRGB(140, 90, 30),
 	Snow = Color3.fromRGB(52, 86, 120),
 	Hallow = Color3.fromRGB(120, 60, 118),
@@ -296,16 +299,22 @@ local function fill(info)
 	title.Text = info.title
 	epithet.Text = info.epithet
 	title.TextColor3 = info.accent or INK
-	recommendLabel.Text = if info.recommended > 0
+
+	-- The shield row only when there is something to say: a recommendation, or
+	-- the island's own line. A biome that needs no Defense (Plains) has none,
+	-- and the other lines centre without it.
+	local rowText = if info.recommended > 0
 		then string.format("RECOMMENDED DEFENSE %d", info.recommended)
-		else info.safeText or "NO DEFENSE NEEDED"
+		else info.safeText
+	defenseRow.Visible = rowText ~= nil
+	recommendLabel.Text = rowText or ""
 
 	-- Only as wide as the widest line.
 	local widest = math.max(
 		textWidth(caption.Text, CAPTION_FONT, CAPTION_SIZE),
 		textWidth(title.Text, TITLE_FONT, TITLE_SIZE),
 		textWidth(epithet.Text, EPITHET_FONT, EPITHET_SIZE),
-		shield.Size.X.Offset + ROW_GAP + textWidth(recommendLabel.Text, ROW_FONT, ROW_SIZE)
+		if rowText then shield.Size.X.Offset + ROW_GAP + textWidth(rowText, ROW_FONT, ROW_SIZE) else 0
 	)
 	local texels = math.ceil((widest + MARGIN * 2) / SCALE)
 	setPaperTexels(math.clamp(texels, MIN_TEXELS, PAPER_SIZE.X))

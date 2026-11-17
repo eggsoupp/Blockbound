@@ -46,6 +46,25 @@ helpers and the chunk-key packing. The packing is part of the save format
 through ChunkEdits, so never change it. CaveMap and StructureRegistry use it
 too.
 
+The surface is planned in `ReplicatedStorage/Shared/Terrain`, as pure
+functions of the seed (independent of chunk load order):
+
+| Module | Owns |
+| --- | --- |
+| `BiomeConfig` | biomes and their landforms (Snow: Snowfield, Ice Basin, Frost Peaks...), shares and region counts (`Regions`), which biomes stay apart (`Separation`), border looks (`Transition`, `TransitionBlocks`), removed biomes (`Legacy`: Swamp) |
+| `BiomeLayout` | the per-seed plan: each region cell's biome and landform, and where Corruption / Crimson lie over it |
+| `BiomeMap` | per column: blend of the planned cells, surface block, the biome gameplay reads (`sampleColumn`), the place name players see (`describe`) |
+| `Landform` / `LandformConfig` | the shared fields, dunes, beach shelf, lakes fitted to the natural ground, what an infection does to the ground |
+| `SurfaceBlockConfig` | surface blocks still waiting for a model: stable ids, placeholders, drops |
+
+The starting Plains (`TerrainConfig.SpawnPlainsRadiusBlocks`) is enforced
+twice: BiomeLayout keeps other biomes' cells out of `SpawnPlainsCoreBlocks`,
+and BiomeMap forces the blend to Plains inside the radius. Corruption and
+Crimson are an overlay: a column keeps its host's terrain profile and
+reports the infection as its biome. Enemies, skies and caves key on the
+biome. The biome scroll announces only a change of biome; PlayerBiome also
+publishes the local name as a voted, held `Place` attribute, unused by any UI.
+
 The underground is planned in `ReplicatedStorage/Shared/Terrain`, as pure
 functions of the seed:
 
@@ -132,6 +151,10 @@ either holds.
   size, face set) and models (name, pivot). Dig fixed cells with
   TestPickaxe via `RequestMineBlock`, then hash again after the 30 s edit
   zone closes. Compare per-chunk hashes, never totals from different spots.
+- Surface: `/where` gives seed, block coordinates, biome and place;
+  `/tp <x> <z>` (blocks), `/tp place <name>` (`/tp place ice basin`). In
+  Studio only, a number attribute `WorldSeed` on Workspace pins the seed;
+  remove it afterwards.
 - Caves: `/bbcaves` runs CaveAudit (determinism, chunk borders, cover,
   spawn, decorations, connectivity, counts per category). `/tp cave
   <small|network|large|colossal> inside` puts you in the nearest one.

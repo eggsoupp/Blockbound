@@ -656,8 +656,7 @@ CaveConfig.Biomes = {
 		},
 	},
 
-	-- Wet ground above, so fewer caves and fewer mouths; the thicker cover
-	-- under water is global.
+	-- Legacy: no world generates Swamp any more (BiomeConfig.Legacy).
 	Swamp = {
 		smallFrequency = 0.7,
 		networkFrequency = 0.7,
@@ -919,7 +918,7 @@ function CaveConfig.validate()
 	validateProfile("Default", CaveConfig.Default)
 	for name, profile in pairs(CaveConfig.Biomes) do
 		validateProfile(name, profile)
-		if not BiomeConfig.Definitions[name] then
+		if not BiomeConfig.Definitions[name] and not BiomeConfig.Legacy[name] then
 			warn(string.format("[CaveConfig] profile '%s' names a biome BiomeConfig does not define", name))
 		end
 	end

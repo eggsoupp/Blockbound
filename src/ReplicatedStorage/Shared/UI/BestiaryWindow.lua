@@ -38,7 +38,8 @@ local PALETTE = MenuWindow.Palette
 local BIOME_TINT = {
 	Plains = Color3.fromRGB(96, 170, 84),
 	Desert = Color3.fromRGB(214, 172, 96),
-	Swamp = Color3.fromRGB(110, 140, 64),
+	-- A landform of the Plains with creatures of its own (once the Swamp).
+	Lakeland = Color3.fromRGB(110, 140, 64),
 	Snow = Color3.fromRGB(150, 196, 230),
 	Corruption = Color3.fromRGB(140, 84, 200),
 	Crimson = Color3.fromRGB(206, 64, 72),

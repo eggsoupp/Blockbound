@@ -46,6 +46,9 @@
 	  /bbcaves here       what cave you are in, or where the nearest one is
 	  /tp <biome>         teleport to the nearest dry ground of that biome;
 	                      /tp list for the names
+	  /tp place <name>    ... of that place: /tp place ice basin, /tp place lake
+	  /tp <x> <z>         teleport to block coordinates
+	  /where              this world's seed, your block coordinates, biome and place
 	  /tp cave [small|network|large|colossal] [inside]
 	                      teleport to the nearest cave mouth (or above the
 	                      nearest cave's origin when it has no mouth). With
@@ -415,13 +418,47 @@ end
 	a biome that is mostly lake still has an answer. Yields every few hundred
 	samples - the far rings are tens of thousands of columns.
 ]]
-local function findNearestBiome(biomeName, fromX, fromZ)
+-- "Ice Basin" and "icebasin" are the same place to /tp.
+local function placeKey(name)
+	return (string.gsub(string.lower(name), "[^%a]", ""))
+end
+
+-- With `byPlace`, `biomeName` is a placeKey and the column's PLACE is matched
+-- (BiomeMap.describe) instead of its biome.
+local function findNearestBiome(biomeName, fromX, fromZ, byPlace)
 	local wet = nil
+	-- A matching column on the place's edge, kept in case no inside one turns
+	-- up within a few more rings (byPlace only).
+	local edge, edgeRing = nil, nil
 	local samples = 0
 	local step = BIOME_SEARCH_STEP
 
 	local function visit(x, z)
-		local _, name, _, _, _, waterTop = BiomeMap.sampleColumn(x, z)
+		local name, waterTop
+		if byPlace then
+			local _biome, place = BiomeMap.describe(x, z)
+			name = placeKey(place or "")
+			waterTop = 0
+			if name == biomeName then
+				waterTop = select(6, BiomeMap.sampleColumn(x, z))
+				-- The nearest column of a place is on its edge, where the
+				-- player's Place attribute (a vote over the ground around
+				-- them) may well name the neighbour. Prefer one with the same
+				-- place 12 blocks out on all four sides.
+				if waterTop == 0 then
+					for _, offset in ipairs({ { 12, 0 }, { -12, 0 }, { 0, 12 }, { 0, -12 } }) do
+						local _b, near = BiomeMap.describe(x + offset[1], z + offset[2])
+						if placeKey(near or "") ~= biomeName then
+							edge = edge or { x, z }
+							return false
+						end
+					end
+				end
+			end
+		else
+			local _
+			_, name, _, _, _, waterTop = BiomeMap.sampleColumn(x, z)
+		end
 		samples += 1
 		if samples % 400 == 0 then
 			task.wait()
@@ -462,6 +499,15 @@ local function findNearestBiome(biomeName, fromX, fromZ)
 		if wet then
 			return wet[1], wet[2], r
 		end
+		if edge then
+			edgeRing = edgeRing or ring
+			if ring - edgeRing >= 8 then
+				return edge[1], edge[2], r
+			end
+		end
+	end
+	if edge then
+		return edge[1], edge[2], BIOME_SEARCH_RADIUS
 	end
 	return nil
 end
@@ -878,6 +924,36 @@ local function onChatted(player, message)
 					if plan.entrance then "at its mouth" else "above its origin (no mouth; dig down)"
 				), "good")
 			end
+		elseif tonumber(argument) and tonumber(words[3]) then
+			-- Block coordinates, as the review notes and /where give them.
+			local x, z = math.floor(tonumber(argument)), math.floor(tonumber(words[3]))
+			teleportToBlock(root, x, z)
+			local ok, biome, place = pcall(BiomeMap.describe, x, z)
+			reply(player, "tp", string.format(
+				"Teleported to X %d, Z %d (%s).", x, z,
+				if ok then string.format("%s, %s", tostring(biome), tostring(place)) else "unknown ground"
+			), "good")
+		elseif argument == "place" then
+			local wanted = placeKey(table.concat(words, " ", 3))
+			if PlaceConfig.isIsland() or wanted == "" then
+				reply(player, "tp", "Usage: /tp place <name>, e.g. /tp place ice basin, /tp place corrupted dunes, /tp place lake.", "bad")
+			else
+				reply(player, "tp", "Searching for that place...")
+				task.spawn(function()
+					local fromX = math.floor(root.Position.X / studs)
+					local fromZ = math.floor(root.Position.Z / studs)
+					local x, z, distance = findNearestBiome(wanted, fromX, fromZ, true)
+					if not x then
+						reply(player, "tp", string.format("No such place within %d blocks.", BIOME_SEARCH_RADIUS), "bad")
+					elseif root.Parent then
+						teleportToBlock(root, x, z)
+						local _biome, place = BiomeMap.describe(x, z)
+						reply(player, "tp", string.format(
+							"Teleported to %s at X %d, Z %d (about %d blocks away).", tostring(place), x, z, distance
+						), "good")
+					end
+				end)
+			end
 		elseif biomeName then
 			if PlaceConfig.isIsland() then
 				reply(player, "tp", "There are no biomes to search in the Island place.", "bad")
@@ -902,9 +978,26 @@ local function onChatted(player, message)
 			end)
 		else
 			reply(player, "tp", string.format(
-				"Usage: /tp <biome> or /tp cave [small|network|large|colossal] [inside]. Biomes: %s",
+				"Usage: /tp <biome>, /tp place <name>, /tp <x> <z> (blocks) or /tp cave [small|network|large|colossal] [inside]. Biomes: %s",
 				table.concat(BiomeConfig.Order, ", ")
 			), if argument == "list" then nil else "bad")
+		end
+	elseif command == "/where" then
+		-- Seed, block coordinates, biome and place: what a review note needs.
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root or PlaceConfig.isIsland() then
+			reply(player, "where", "No character, or not in the open world.", "bad")
+		else
+			local studs = TerrainConfig.StudSize
+			local x, z = math.floor(root.Position.X / studs), math.floor(root.Position.Z / studs)
+			local ok, biome, place = pcall(BiomeMap.describe, x, z)
+			local stats = BiomeMap.getStats()
+			reply(player, "where", string.format(
+				"Seed %d, X %d, Z %d (blocks), height %d. %s, %s.",
+				stats.seed, x, z, math.floor(root.Position.Y / studs),
+				if ok then tostring(biome) else "?", if ok then tostring(place) else "?"
+			))
 		end
 	elseif command == "/bbcaves" then
 		local argument = words[2]

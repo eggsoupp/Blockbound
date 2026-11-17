@@ -171,8 +171,9 @@ StructureConfig.ChopSeconds = 1.0
 	no models, so a typo announces itself rather than quietly emptying a forest.
 ]]
 StructureConfig.TreeKeywords = {
-	-- Bare broadleaves stand in the swamp; a bare pine is still a Snow pine.
-	{ match = { "maple_tree_leafless", "oak_tree_leafless" }, biome = "Swamp" },
+	-- Bare broadleaves stand in the cold country with the pines (they stood in
+	-- the Swamp until it was removed), ahead of "oak" and "maple" below.
+	{ match = { "maple_tree_leafless", "oak_tree_leafless" }, biome = "Snow" },
 	-- Autumn colour belongs to the plains, ahead of "pine" and "oak" below.
 	{ match = { "autumn" }, biome = "Plains" },
 	{ match = { "desert", "cactus", "palm" }, biome = "Desert" },
@@ -220,13 +221,16 @@ StructureConfig.TreeKeywords = {
 	Every part placed from this table carries the GroundCover tag, which the
 	client's level-of-detail setting hides (StarterPlayerScripts.GroundCoverLOD).
 ]]
-local SOIL = { "Grass", "Dirt", "HallowedDirt" }
+local SOIL = { "Grass", "Dirt", "HallowedDirt", "DryGrass", "FrostGrass" }
 local MEADOW = { Open = 12, OakForest = 0.6, BirchForest = 0.6 }
 local WOODS = { Open = 3, OakForest = 1, BirchForest = 1 }
 
 -- Keyword tables for the families that split by biome.
 local DEADWOOD_KEYWORDS = {
-	{ match = { "mossy" }, biome = "Swamp" },
+	-- Mossy wood lay in the Swamp; it lies in the oak woods now. Named for a
+	-- variant on purpose: the Island is Open Plains, and its deadwood must
+	-- stay exactly as it generated.
+	{ match = { "mossy" }, biome = "Plains", variant = "OakForest", variantOnly = true },
 	-- A black stump, the only deadwood the Hallow gets.
 	{ match = { "hallow" }, biome = "Hallow" },
 }
@@ -234,7 +238,8 @@ local MUSHROOM_KEYWORDS = {
 	{ match = { "pruple", "purple" }, biome = "Corruption" },
 	{ match = { "red" }, biome = "Crimson" },
 }
-local BOULDER_KEYWORDS = { { match = { "mossy" }, biome = "Swamp" } }
+-- As DEADWOOD_KEYWORDS: the oak woods, never the Island.
+local BOULDER_KEYWORDS = { { match = { "mossy" }, biome = "Plains", variant = "OakForest", variantOnly = true } }
 
 -- Shared by every ground-cover definition: deterministic size jitter and a
 -- random facing, so a meadow never repeats itself in rows.
@@ -261,7 +266,7 @@ StructureConfig.GroundCover = {
 		spacing = 1,
 		patch = { size = 14, coverage = 0.4, radius = 4, mix = 0.12 },
 		surfaces = SOIL,
-		biomes = { Plains = 1.0, Swamp = 0.3 },
+		biomes = { Plains = 1.0 },
 		variants = MEADOW,
 
 		-- Cut with an axe for Daybloom. See HarvestServer.
@@ -308,7 +313,7 @@ StructureConfig.GroundCover = {
 		spacing = 1,
 		patch = { size = 12, coverage = 0.35, radius = 3, mix = 0.35 },
 		surfaces = SOIL,
-		biomes = { Plains = 1.0, Swamp = 1.5 },
+		biomes = { Plains = 1.0 },
 		variants = WOODS,
 
 		-- Cut with an axe for Herb. See HarvestServer.
@@ -332,7 +337,7 @@ StructureConfig.GroundCover = {
 		spacing = 1,
 		patch = { size = 12, coverage = 0.3, radius = 2 },
 		surfaces = { "Grass", "Dirt", "CrimsonDirt", "CorruptedDirt" },
-		biomes = { Plains = 1.0, Swamp = 2.0, Crimson = 3.0, Corruption = 3.0 },
+		biomes = { Plains = 1.0, Crimson = 3.0, Corruption = 3.0 },
 		variants = { OakForest = 1, BirchForest = 1 },
 
 		-- Cut with an axe for Mushroom. See HarvestServer.
@@ -357,7 +362,10 @@ StructureConfig.GroundCover = {
 		surfaces = { "Sand" },
 		biomes = { Desert = 4.0 },
 	}),
-	-- Bamboo groves and reed beds.
+	-- Bamboo groves and reed beds, on the low wet ground of the Plains: the
+	-- lakeland, valley floors and the backs of beaches. (The Swamp's, before
+	-- it was folded into the Plains.) The height cap is what keeps them off
+	-- the meadows and hills; lakes there stand at about 40 to 50.
 	cover({
 		id = "Wetland",
 		-- Wider than a block, so the blocks around it must be level too.
@@ -367,7 +375,13 @@ StructureConfig.GroundCover = {
 		spacing = 1,
 		patch = { size = 12, coverage = 0.5, radius = 4, mix = 0.15 },
 		surfaces = SOIL,
-		biomes = { Swamp = 2.0 },
+		biomes = { Plains = 1.6 },
+		variants = { Open = 14, OakForest = 0.7, BirchForest = 0.7 },
+		-- The floor keeps them off the Island as well, which must stay exactly as
+		-- it generated: its ground is at most 40 (IslandConfig.SurfaceHeight 36,
+		-- CentreRise 2, Bumps 1 = up to 2 more; see IslandShape.topHeight).
+		minSurfaceHeight = 41,
+		maxSurfaceHeight = 49,
 	}),
 	-- Scree: small spills of loose stone.
 	cover({
@@ -377,7 +391,7 @@ StructureConfig.GroundCover = {
 		density = 0.6,
 		spacing = 1,
 		patch = { size = 14, coverage = 0.25, radius = 2, mix = 0.5 },
-		biomes = { Plains = 1.0, Swamp = 1.0, Desert = 3.0, Snow = 2.0, Crimson = 2.0, Corruption = 2.0 },
+		biomes = { Plains = 1.0, Desert = 3.0, Snow = 2.0, Crimson = 2.0, Corruption = 2.0 },
 		variants = WOODS,
 	}),
 	cover({
@@ -392,7 +406,7 @@ StructureConfig.GroundCover = {
 		density = 0.003,
 		spacing = 6,
 		radius = 1,
-		biomes = { Plains = 1.0, Swamp = 1.0, Desert = 3.0, Snow = 2.0, Crimson = 2.0, Corruption = 2.0 },
+		biomes = { Plains = 1.0, Desert = 3.0, Snow = 2.0, Crimson = 2.0, Corruption = 2.0 },
 		variants = WOODS,
 	}),
 	cover({
@@ -405,8 +419,8 @@ StructureConfig.GroundCover = {
 		density = 0.005,
 		spacing = 5,
 		radius = 1,
-		surfaces = { "Grass", "Dirt", "Snow", "HallowedDirt" },
-		biomes = { Plains = 1.0, Swamp = 1.5, Snow = 1.5, Hallow = 1.5 },
+		surfaces = { "Grass", "Dirt", "Snow", "HallowedDirt", "DryGrass", "FrostGrass" },
+		biomes = { Plains = 1.0, Snow = 1.5, Hallow = 1.5 },
 		variants = WOODS,
 		scaleVariance = 0.25,
 
@@ -465,14 +479,14 @@ StructureConfig.Definitions = {
 		surfaces = {
 			"Grass", "Dirt", "Sand", "Snow",
 			"HallowedDirt", "CrimsonDirt", "CorruptedDirt",
+			-- The border blocks are still soil. Gravel, ice and the infected
+			-- forms of sand and snow are left bare on purpose: a corrupted
+			-- desert is still a desert, not a wood.
+			"DryGrass", "FrostGrass",
 		},
 
 		biomes = {
 			Plains = 1.00,
-			-- Wet ground, so thinner than grassland but far from bare. Trees
-			-- are refused in standing water regardless (see StructureRegistry),
-			-- which is what leaves them on the islands between the channels.
-			Swamp = 0.55,
 			Desert = 0.22,
 			Snow = 0.35,
 			-- The three evil-and-holy biomes run thin on structures (BiomeConfig),
@@ -558,7 +572,6 @@ StructureConfig.Definitions = {
 			Plains = 1.0,
 			Snow = 1.2,
 			Desert = 0.5,
-			Swamp = 0.3,
 			Crimson = 0.6,
 			Corruption = 0.6,
 		},

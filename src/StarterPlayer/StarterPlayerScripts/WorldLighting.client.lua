@@ -14,7 +14,9 @@
 	Underground = server Depth (blocks below the generated ground, from
 	PlayerBiome) AND cover (rays up from the head stopped by terrain). Depth
 	alone would darken the bottom of an open pit; cover alone would darken
-	the shade of a tree or a roof.
+	the shade of a tree or a roof. Underground, the sun and moon are off
+	(BiomeLighting.Cave), so a cave looks the same at any hour, and a faint
+	light on the player's own character (CaveGlow) fades in.
 
 	Steps aside while a cinematic holds the light: Signus's phase-two dusk
 	(SignusDuskGrade) and the wish night (WishGrade) write the same
@@ -40,6 +42,8 @@ local CAVE = BiomeLighting.Cave
 local BIOMES = BiomeLighting.Biomes
 local DETECT = BiomeLighting.CaveDetect
 local RATES = BiomeLighting.Rates
+
+local GLOW = BiomeLighting.CaveGlow
 
 local HOLDS = { "SignusDuskGrade", "WishGrade" }
 local COVER_INTERVAL = 0.25
@@ -190,6 +194,40 @@ local function write(look)
 	end
 end
 
+-- The cave glow: a faint light on this player's own character, made here
+-- (client-side, so nobody else sees it) and faded in with the cave look.
+local glow = nil
+local glowShown = -1
+
+local function updateGlow(weight)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	if not (glow and glow.Parent and glow.Parent.Parent == root) then
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "CaveGlow"
+		attachment.Position = GLOW.Offset
+		glow = Instance.new("PointLight")
+		glow.Range = GLOW.Range
+		glow.Color = GLOW.Color
+		glow.Shadows = false
+		glow.Brightness = 0
+		glow.Enabled = false
+		glow.Parent = attachment
+		attachment.Parent = root
+		glowShown = -1
+	end
+	-- Written only when it visibly changes.
+	local brightness = math.floor(GLOW.Brightness * weight * 100 + 0.5) / 100
+	if brightness ~= glowShown then
+		glowShown = brightness
+		glow.Brightness = brightness
+		glow.Enabled = brightness > 0
+	end
+end
+
 RunService.Heartbeat:Connect(function(dt)
 	-- Underground: sampled a few times a second, eased every frame.
 	coverClock -= dt
@@ -199,6 +237,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local caveRate = if caveTarget > caveWeight then RATES.CaveIn else RATES.CaveOut
 	caveWeight = approach(caveWeight, caveTarget, caveRate, dt)
+	updateGlow(caveWeight)
 
 	local biome = player:GetAttribute("Biome")
 	for name, weight in biomeWeights do

@@ -110,9 +110,37 @@ TerrainConfig.WorldSeed = nil
 -- ===========================================================================
 -- SPAWN
 -- ===========================================================================
--- Climate is pulled toward SpawnBiome inside this radius, blended rather than
--- stamped, so players never open into Corruption and there is no hard edge.
+--[[
+	THE STARTING PLAINS
+
+	Within SpawnPlainsRadiusBlocks of the world spawn, measured on the ground,
+	SpawnBiome is the only biome: no other biome's blocks, no share of its
+	terrain numbers, no infection, and none of the landmarks that belong to
+	one kind of country. Hills, lakes and rivers of the Plains itself are
+	welcome.
+
+	Two things keep it:
+
+	  the plan   BiomeLayout gives no other biome a cell whose site is within
+	             SpawnPlainsCoreBlocks, so nearly always the Plains simply
+	             runs on well past the radius and ends at an ordinary border.
+	  the edge   the domain warp can still pull a far cell's ground inward, so
+	             BiomeMap also forces the blend to pure Plains out to an edge
+	             that is never nearer than the radius. The edge is not a
+	             circle: it runs between SpawnPlainsRadiusBlocks +
+	             SpawnPlainsFadeBlocks and that plus SpawnPlainsEdgeVaryBlocks,
+	             further out over rising ground and nearer in hollows, and
+	             the other biome fades in over the Fade beyond the radius.
+]]
 TerrainConfig.SpawnBiome = "Plains"
+TerrainConfig.SpawnPlainsRadiusBlocks = 500
+TerrainConfig.SpawnPlainsCoreBlocks = 1150
+TerrainConfig.SpawnPlainsFadeBlocks = 170
+TerrainConfig.SpawnPlainsEdgeVaryBlocks = 230
+
+-- Inside this radius the ground is also eased to neutral elevation and kept
+-- dry (no dug water, no landmarks), blended out rather than stamped, so the
+-- spawn point is never in a sea, a lake or a crater.
 TerrainConfig.SpawnSafeRadiusBlocks = 300
 
 -- The GUARANTEED starting area, as a square (Chebyshev) distance in blocks so

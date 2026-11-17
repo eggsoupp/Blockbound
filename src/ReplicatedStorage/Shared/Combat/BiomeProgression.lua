@@ -25,11 +25,6 @@ BiomeProgression.Biomes = {
 		epithet = "Where every journey begins",
 		recommendedDefense = 0,
 	},
-	Swamp = {
-		displayName = "Swamp",
-		epithet = "Mire, rot and patient things",
-		recommendedDefense = 5,
-	},
 	Desert = {
 		displayName = "Desert",
 		epithet = "The sun is not the only thing that bites",

@@ -264,7 +264,7 @@ local function buildModelPools(def)
 			table.insert(pools.__all, model)
 			total += 1
 
-			local matchedBiome, matchedVariant = nil, nil
+			local matchedBiome, matchedVariant, variantOnly = nil, nil, false
 			if def.modelKeywords then
 				local lower = string.lower(model.Name)
 				for _, entry in ipairs(def.modelKeywords) do
@@ -278,6 +278,7 @@ local function buildModelPools(def)
 					if hit then
 						matchedBiome = entry.biome
 						matchedVariant = entry.variant
+						variantOnly = entry.variantOnly == true
 						break
 					end
 				end
@@ -300,8 +301,13 @@ local function buildModelPools(def)
 					table.insert(variantPool, model)
 				end
 
+				-- `variantOnly` keeps a model to its sub-biome alone: out of the
+				-- biome pool the other variants fall back to, and out of the
+				-- default pool.
 				local biomePool = pools[matchedBiome]
-				if biomePool then
+				if variantOnly and variantPool then
+					biomePool = nil
+				elseif biomePool then
 					table.insert(biomePool, model)
 				elseif not variantPool then
 					table.insert(pools.__default, model)

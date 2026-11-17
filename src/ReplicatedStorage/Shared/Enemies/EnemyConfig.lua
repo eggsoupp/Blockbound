@@ -207,6 +207,35 @@ EnemyConfig.Spawning = {
 		and ignore it.
 	]]
 	safeBlocks = 50,
+
+	--[[
+		UNDERGROUND. A cave and the ground above it are two separate places.
+
+		A spot (or a player) is underground when at least `caveDepth` blocks
+		of generated ground lie above it. A player on the surface only gets
+		surface packs, and a player underground only gets packs in the cave
+		around them: before this, the height band let surface packs land on
+		the hill over your cave and cave packs land under your feet.
+
+		Underground spots are nearer (caves are short and winding: at 70-150
+		studs most throws landed in solid rock, so cave spawns were rare), get
+		more throws, a lower cap (a tunnel holds fewer), and must be out of
+		the player's line of sight wherever they look - only round a corner
+		or behind a wall. Within `caveHiddenWithin` of the camera's cone they
+		are refused even when hidden.
+
+		Only creatures that walk or hop live underground: no flyers (they pass
+		through rock and a bird in a cave reads wrong) and no passive animals.
+		A definition can set `caves = false` to stay on the surface, or
+		`caves = true` to be allowed anyway.
+	]]
+	caveDepth = 3,
+	caveMinRadius = 26,
+	caveMaxRadius = 90,
+	caveTries = 16,
+	caveHeightBand = 8,
+	caveCap = 5,
+	caveHiddenWithin = 50,
 }
 
 --[[
@@ -225,6 +254,8 @@ EnemyConfig.Definitions = {
 		displayName = "Ghost",
 		health = 40,
 		movement = "Fly",
+		-- Hunts through rock. Other wild flyers leave players in caves alone.
+		seesThroughWalls = true,
 
 		-- Corruption's own, and only Corruption's. A biome that reaches for a
 		-- thing that passes through walls is a biome you leave.
@@ -669,8 +700,10 @@ EnemyConfig.Definitions = {
 		in ServerScriptService.Creatures that adds its one signature move on
 		top - see EnemyService.traitFor. The move's own numbers are in that
 		module's Tuning table; the numbers here are the plain creature.
-		Between them they give Swamp, Desert, Snow and Hallow their first
-		creatures.
+		Between them they give the Lakeland, Desert, Snow and Hallow their first
+		creatures. (`spawnBiomes = { "Lakeland" }` names a landform of the
+		Plains rather than a biome; see EnemySpawner. Those creatures lived in
+		the Swamp until it was folded into the Plains.)
 	]]
 
 	--[[
@@ -688,7 +721,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Lasereye",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 
 		speed = 6,
 		aggroRange = 55,
@@ -889,7 +922,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "GreenSpider",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 
 		speed = 11,
 		aggroRange = 60,
@@ -1191,7 +1224,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "FootedPiranha",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		packSize = NumberRange.new(2, 4),
 
 		speed = 13,
@@ -1332,7 +1365,7 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		CRAB MONSTER - the Swamp's wall: claws up in a guard that takes most of
+		CRAB MONSTER - the Lakeland's wall: claws up in a guard that takes most of
 		a blow from in front, scuttling sideways as it closes, and a pinch that
 		holds you (ServerScriptService.Creatures.CrabMonster; its rig is
 		Shared.Enemies.CreatureRigs.CrabMonster). Tough, slow, few: hit it from
@@ -1345,7 +1378,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "CrabMonster",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.5,
 		packSize = NumberRange.new(1, 1),
 
@@ -1905,7 +1938,7 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		LIZARD WARRIOR - the Swamp's duellist: a two-blade combo in front, a
+		LIZARD WARRIOR - the Lakeland's duellist: a two-blade combo in front, a
 		tail lash for anyone at its back or flank, and a leaping strike
 		(ServerScriptService.Creatures.LizardWarrior; its rig is
 		Shared.Enemies.CreatureRigs.LizardWarrior).
@@ -1917,7 +1950,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "LizardWarrior",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.5,
 		packSize = NumberRange.new(1, 2),
 
@@ -2216,7 +2249,7 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		BRONTO - the Swamp's long-necked giant, and an animal: passive until hurt,
+		BRONTO - the Lakeland's long-necked giant, and an animal: passive until hurt,
 		then a stomping quake around it, a tail sweep behind it and a bite from
 		the end of its neck (ServerScriptService.Creatures.Bronto, on
 		Creatures.Beast; rig Shared.Enemies.CreatureRigs.Bronto). Very tough.
@@ -2230,7 +2263,7 @@ EnemyConfig.Definitions = {
 		-- An animal: it leaves you alone until you hit it.
 		passive = true,
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.3,
 		packSize = NumberRange.new(1, 1),
 
@@ -2387,6 +2420,8 @@ EnemyConfig.Definitions = {
 		spawnBiomes = { "Plains" },
 		spawnWeight = 0.2,
 		packSize = NumberRange.new(1, 1),
+		-- Lobs on a high arc: under a ceiling every shell would hit rock.
+		caves = false,
 
 		speed = 1,
 		aggroRange = 50,
@@ -2948,7 +2983,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Sporeking",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.12,
 		packSize = NumberRange.new(1, 1),
 
@@ -3048,7 +3083,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "AbyssalKraken",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.12,
 		packSize = NumberRange.new(1, 1),
 

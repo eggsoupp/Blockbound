@@ -25,8 +25,8 @@
 	dusk 17:00-20:00). Dusk is laid over both at sunrise and sunset. A biome
 	gives partial looks, `day` and `night`, laid over the result; keys it
 	leaves out keep the base. Cave is laid over everything, by how far
-	underground the player is; it leaves the grade's tint alone, so a biome's
-	colour still shows faintly in its caves.
+	underground the player is. It is a complete look, so a cave is the same
+	at any hour (see Cave).
 
 	The night rule: a night must be readable without a torch. The day/night
 	cycle exists so certain enemies come out at certain hours, not to blind
@@ -89,29 +89,70 @@ BiomeLighting.Dusk = {
 -- placed light makes a real difference, not so dark that the walls next to
 -- the player vanish.
 --
--- The Atmosphere must thin out here, not turn into dark fog: it scatters the
--- SKY's light whatever its Color is, so any density glows teal-grey inside a
--- sealed cave and lifts the whole thing (measured 2026-11-16: density 0.22
--- in a sealed room lit it like an overcast day). With the air gone, Ambient
--- alone sets how dark a cave is.
+-- A cave must look the same at noon and at midnight, so this look is
+-- COMPLETE (every key) and nothing in it comes from the sky:
+--
+--   Brightness 0   the sun and the moon are off underground. The engine's
+--                  sun shadows do not hold under deep block terrain: by day
+--                  sunlight landed on cave floors 14 blocks down in patches
+--                  (the "random shadows"), and at night the far weaker moon
+--                  left the same cave black. Measured 2026-11-17: identical
+--                  Lighting values, noon bright, midnight unreadable.
+--   OutdoorAmbient = Ambient
+--                  so the engine's sky-visibility guess (coarse, and wrong
+--                  in places under merged block Parts) changes nothing.
+--   EnvironmentDiffuseScale 0
+--                  the skybox's bounce light, which is dark at night.
+--
+-- The Atmosphere thins out too: it scatters the SKY's light whatever its
+-- Color is, so any density glows teal-grey inside a sealed cave.
+--
+-- With the sun gone every face is lit alike, so CaveGlow below (a faint
+-- light carried by the player) gives the walls their shape back.
 BiomeLighting.Cave = {
-	Ambient = rgb(82, 80, 94),
-	OutdoorAmbient = rgb(70, 72, 82),
+	Ambient = rgb(74, 72, 86),
+	OutdoorAmbient = rgb(74, 72, 86),
+	Brightness = 0,
 	ExposureCompensation = 0,
-	EnvironmentDiffuseScale = 0.08,
+	EnvironmentDiffuseScale = 0,
 	AirColor = rgb(14, 14, 19),
 	AirDecay = rgb(8, 8, 12),
 	AirDensity = 0.03,
 	AirOffset = 0,
 	AirHaze = 0,
 	AirGlare = 0,
+	Tint = rgb(248, 248, 255),
 	Saturation = -0.12,
 	Contrast = 0.1,
 	GradeBrightness = 0,
 }
 
--- Per-biome moods. Plains (and islands) use the base unchanged.
+-- The player's own faint light underground, scaled by how far underground
+-- they are (none on the surface). Only the local player's client makes it,
+-- so each player sees by their own. Kept weak: near walls read, the far end
+-- of a tunnel stays dark, and a placed light is still worth placing.
+-- Offset is from the HumanoidRootPart (above and behind, so it is never
+-- inside a hat).
+BiomeLighting.CaveGlow = {
+	Brightness = 0.3,
+	Range = 32,
+	Color = rgb(255, 236, 210),
+	Offset = Vector3.new(0, 5, 3),
+}
+
+-- Per-biome moods. Islands use the base unchanged.
 BiomeLighting.Biomes = {
+	-- By day, the plains keep the light they had before this per-player
+	-- lighting existed (LightingPreset's old Day values): brighter shade,
+	-- softer open sky. The user preferred it there; the new base stays for
+	-- every other biome and for the plains at night.
+	Plains = {
+		day = {
+			Ambient = rgb(110, 110, 115),
+			OutdoorAmbient = rgb(155, 155, 160),
+		},
+	},
+
 	-- Murky green, thick and low.
 	Swamp = {
 		day = {
@@ -256,9 +297,11 @@ BiomeLighting.Biomes = {
 -- How a player counts as underground (see WorldLighting).
 BiomeLighting.CaveDetect = {
 	-- Blocks below the generated ground: none of the cave look at this depth,
-	-- all of it at FullDepth.
+	-- all of it at FullDepth. Trees and roofs are not generated ground, so a
+	-- shallow FullDepth is safe; a deeper one left shallow caves half lit by
+	-- the sun, which is what showed the hour underground.
 	StartDepth = 1,
-	FullDepth = 5,
+	FullDepth = 3,
 	-- Rays cast up from the head; a tree canopy or a lone overhang stops few.
 	RayLength = 160,
 	TiltDegrees = 40,

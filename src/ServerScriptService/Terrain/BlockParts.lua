@@ -22,6 +22,9 @@ local StrataConfig = require(TerrainShared:WaitForChild("StrataConfig"))
 local OreRegistry = require(TerrainShared:WaitForChild("OreRegistry"))
 local LandformConfig = require(TerrainShared:WaitForChild("LandformConfig"))
 local BlockConfig = require(Shared:WaitForChild("Blocks"):WaitForChild("BlockConfig"))
+-- Required for its side effect as well: it registers the placeholder surface
+-- blocks with BlockConfig before any template is built.
+local SurfaceBlockConfig = require(TerrainShared:WaitForChild("SurfaceBlockConfig"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
 local BlockParts = {}
@@ -124,7 +127,8 @@ BlockParts.Faces = Faces
 	surface settings rather than inventing its own.
 ]]
 local function buildGeneratedTemplate(name, description)
-	local donor = BlocksFolder:FindFirstChild("Stone")
+	local donor = (description.donor and BlocksFolder:FindFirstChild(description.donor))
+		or BlocksFolder:FindFirstChild("Stone")
 		or BlocksFolder:FindFirstChildWhichIsA("BasePart")
 
 	local part
@@ -146,6 +150,8 @@ local function buildGeneratedTemplate(name, description)
 	part.Material = description.material or Enum.Material.Rock
 	part.Reflectance = description.reflectance or 0
 	part.Transparency = description.transparency or 0
+	-- So a stand-in is never mistaken for an authored block.
+	part:SetAttribute("GeneratedPlaceholder", true)
 	part.Anchored = true
 	part.Parent = BlocksFolder
 
@@ -160,6 +166,26 @@ local function ensureGeneratedTemplates()
 	for name, description in pairs(BlockConfig.Generated) do
 		if not BlocksFolder:FindFirstChild(name) then
 			buildGeneratedTemplate(name, description)
+		end
+	end
+
+	--[[
+		The surface blocks that are waiting for a finished model
+		(SurfaceBlockConfig). One warning each, once per server: which block,
+		which model it looked for, and what it is drawing instead. A model of
+		that name in TerrainAssets.Blocks is found by the test above, so
+		dropping one in is the whole fix.
+	]]
+	for _, entry in ipairs(SurfaceBlockConfig.Blocks) do
+		local template = BlocksFolder:FindFirstChild(entry.id)
+		if template and template:GetAttribute("GeneratedPlaceholder") then
+			warn(string.format(
+				"[Terrain] Block '%s' has no model. Expected %s.%s; using a generated placeholder "
+					.. "(a plain %s cube, RGB %d %d %d, cloned from '%s').",
+				entry.id, SurfaceBlockConfig.ModelFolder, entry.id, entry.material.Name,
+				math.floor(entry.color.R * 255 + 0.5), math.floor(entry.color.G * 255 + 0.5),
+				math.floor(entry.color.B * 255 + 0.5), entry.like
+			))
 		end
 	end
 end

@@ -376,7 +376,11 @@ function Hub.build(surfaceY)
 	local shrine = asset("StarfallShrine", 0, 0, S)
 	local wishSpot = shrine:GetAttribute("Anchor_WishSpot") or Vector3.new(0, 0, -4.5)
 	local wishHost = invisible(shrine, "WishPrompt", shrine:GetPivot() * CFrame.new(wishSpot + Vector3.new(0, 3, 0)), Vector3.new(2, 2, 2))
+	-- Ring sizes in the plaza: as big as they go without touching. Shrine 9
+	-- at the centre; the notice board's 5 is 16.6 away, the shop's 5 is 18.9
+	-- away (rims and halos reach about 4% past the radius).
 	interactPrompt(wishHost, "StarfallWish", "Make a Wish", "Starfall Shrine", 10, "wish")
+		:SetAttribute("InteractRadius", 9)
 	-- Drifting sparkles from the VFX pack: gold round the star, violet over
 	-- the dais.
 	sparkles(shrine, shrine:GetPivot() * CFrame.new(0, 9.4, 0), Vector3.new(7, 6, 7), Color3.fromRGB(255, 214, 120), 6)
@@ -397,6 +401,11 @@ function Hub.build(surfaceY)
 	local shop = interactPrompt(root, "StarfallShop", "Browse Aspects", "Starfall Merchant", 12, "shop")
 	-- The header clears the stall's canopy and sign rather than sitting in them.
 	shop:SetAttribute("InteractHeaderLift", 4.5)
+	-- The merchant stands behind his counter, so his ring goes on the path in
+	-- front of it, where a customer stands (the stall faces along -Z).
+	-- Its edge 0.4 studs clear of the stall's front (5.25 from its pivot).
+	shop:SetAttribute("InteractRingAt", (stall:GetPivot() * CFrame.new(0, 0, -10.85)).Position)
+	shop:SetAttribute("InteractRadius", 5)
 	decor("Barrel", -10, -32, S)
 	decor("SupplyCrate", -10, -28, S)
 	decor("Barrel", 10, -28, S)
@@ -445,8 +454,8 @@ function Hub.build(surfaceY)
 	-- (NoticeBoardClient, Shared.UI.Notices).
 	local board = asset("NoticeBoard", -9, 14, (Vector3.new(0, 0, 18) - Vector3.new(-9, 0, 14)).Unit, buildings)
 	local boardHost = invisible(board, "ReadPrompt", board:GetPivot() * CFrame.new(0, 4.5, -1.2), Vector3.new(4, 4, 1))
-	-- A small ring: the board stands at the plaza's edge, by the shrine's.
-	interactPrompt(boardHost, "VillageNotices", "Read", "Notice Board", 10, "notice"):SetAttribute("InteractRadius", 3.2)
+	-- The board stands at the plaza's edge, 16.6 from the shrine's ring centre.
+	interactPrompt(boardHost, "VillageNotices", "Read", "Notice Board", 10, "notice"):SetAttribute("InteractRadius", 5)
 
 	-- Buildings ---------------------------------------------------------------
 	for _, g in { { 0, 46, S }, { 46, 0, E }, { -46, 0, W } } do

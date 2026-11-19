@@ -457,14 +457,13 @@ function VoxelMoves.trait(spec)
 
 		CreatureKit.pose(entry, "walk")
 		local close = (spec.closeTo or 5) * VoxelMoves.scale(entry)
-		if distance <= close then
-			VoxelMoves.turnToward(entry, toward, 3 * dt)
-			return true
+		-- Its temperament's footwork (Creatures.Temperaments): casters keep
+		-- a band from `close` outward, the rest close to `close`.
+		local mind = entry.mind
+		if mind and mind.style == "kiter" then
+			return CreatureKit.keepBand(entry, targetPosition, dt, spec.walkSpeed, close + 3, close + (spec.band or 13))
 		end
-		if not CreatureKit.slide(entry, toward * spec.walkSpeed * dt, toward, nil, spec.slideStep or 2.2) then
-			return false
-		end
-		return true
+		return CreatureKit.engage(entry, targetPosition, dt, spec.walkSpeed, close)
 	end
 
 	return Trait

@@ -153,6 +153,40 @@ local function buildGeneratedTemplate(name, description)
 	-- So a stand-in is never mistaken for an authored block.
 	part:SetAttribute("GeneratedPlaceholder", true)
 	part.Anchored = true
+
+	--[[
+		A big cave decoration's stand-in (CaveDecorConfig `placeholder.crown`):
+		a box welded on top showing the space its art will fill, like a
+		mushroom's cap over the 3 x 3 round its stem. Carried the way voxel
+		art is (see baseFor): unanchored, Welded, no collision or ray of its
+		own, so it follows the pooled Part wherever it is put.
+	]]
+	local crown = description.crown
+	if crown then
+		local size = crown.size * STUD_SIZE
+		local box = Instance.new("Part")
+		box.Name = "Crown"
+		box.Size = size
+		box.Color = crown.color
+		box.Material = crown.material or Enum.Material.SmoothPlastic
+		box.Transparency = crown.transparency or 0
+		box.Anchored = false
+		box.Massless = true
+		box.CanCollide = false
+		box.CanQuery = false
+		box.CanTouch = false
+		box.CastShadow = false
+		-- Centred on the cell, its top flush with the cell's top.
+		local offset = CFrame.new(0, (STUD_SIZE - size.Y) / 2, 0)
+		box.CFrame = part.CFrame * offset
+		local weld = Instance.new("Weld")
+		weld.Part0 = part
+		weld.Part1 = box
+		weld.C0 = offset
+		weld.Parent = box
+		box.Parent = part
+	end
+
 	part.Parent = BlocksFolder
 
 	return part

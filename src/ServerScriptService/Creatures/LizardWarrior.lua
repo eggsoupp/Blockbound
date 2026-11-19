@@ -1,7 +1,7 @@
 --[[
 	Lizard Warrior - a swamp lizard with a sickle in each hand and a heavy
 	tail, and nowhere safe to stand. Head, arms, both blades, legs and tail are
-	jointed (Shared.Enemies.CreatureRigs.LizardWarrior).
+	jointed (Shared.Enemies.VoxelRigs.LizardWarrior).
 
 	TWO-BLADE COMBO (within `comboRange`, in front). The right sickle hooked
 	back over its shoulder for `comboWindup` and chopped down (`chopDamage`),
@@ -176,11 +176,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.comboRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.comboRange * 0.7) then
 		return false
 	end
 	return true

@@ -96,6 +96,12 @@ local ACCENT = {
 	Crimson = Color3.fromRGB(132, 26, 26),
 	Corruption = Color3.fromRGB(80, 44, 110),
 	Island = Color3.fromRGB(36, 94, 104),
+	LushHollow = Color3.fromRGB(56, 100, 44),
+	MushroomGrotto = Color3.fromRGB(40, 70, 132),
+	GlacialRift = Color3.fromRGB(46, 96, 132),
+	MagmaDepths = Color3.fromRGB(150, 62, 24),
+	PrismaticGeode = Color3.fromRGB(116, 60, 140),
+	StarfallHollow = Color3.fromRGB(52, 60, 128),
 }
 
 -- ---------------------------------------------------------------------------
@@ -525,6 +531,15 @@ LoadingGate.defer(function()
 		end
 		player:GetAttributeChangedSignal("Biome"):Connect(onBiome)
 		onBiome()
+
+		-- A cave biome is announced on the way in; leaving one says nothing
+		-- (the cave around it is still the same surface biome's).
+		player:GetAttributeChangedSignal("CaveBiome"):Connect(function()
+			local caveBiome = player:GetAttribute("CaveBiome")
+			if caveBiome then
+				announce(biomeInfo(caveBiome))
+			end
+		end)
 	end
 end)
 

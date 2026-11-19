@@ -6,7 +6,8 @@
 	how each biome flavours them. CaveMap reads this and TerrainManager carves
 	what it says. Nothing in here is code - a biome's caves change by editing
 	its profile. What grows in a cave is CaveDecorConfig; what ore shows on its
-	walls is OreConfig.CaveExposure.
+	walls is OreConfig.CaveExposure; the cave biomes (Glowshroom Grotto, Magma
+	Depths ...) that take over some caves are CaveBiomeConfig.
 
 	FOUR KINDS OF CAVE
 
@@ -410,7 +411,7 @@ CaveConfig.Categories = {
 		CellBlocks = 448,
 		Chance = 0.38,
 		MaxExtentBlocks = 150,
-		HubDepthSpread = 70,
+		HubDepthSpread = 126,
 
 		Epicentres = { min = 2, max = 4 },
 		-- Horizontal distance between neighbouring chambers.
@@ -444,7 +445,7 @@ CaveConfig.Categories = {
 		CellBlocks = 624,
 		Chance = 0.36,
 		MaxExtentBlocks = 230,
-		HubDepthSpread = 60,
+		HubDepthSpread = 115,
 
 		-- The hall is this many overlapping lobes in a wandering line.
 		Lobes = { min = 3, max = 6 },
@@ -484,6 +485,14 @@ CaveConfig.CategoryOrder = { "Small", "Large", "Network", "Colossal" }
 -- BIOME PROFILES
 -- ===========================================================================
 
+--[[
+	DEPTH. The deep bands reach most of the way to the bedrock margin: with
+	the surface near 50 the floor limit is about 200 blocks down, and the
+	rarest ores (OreConfig, minDepth 128 and 152) and the deep cave biomes
+	(CaveBiomeConfig, Magma Depths from 100, the Geode from 110) live down
+	there. A hub never sits closer to the bedrock than its category's room
+	(CaveMap HUB_ROOM), whatever these say.
+]]
 CaveConfig.Default = {
 	smallFrequency = 1.0,
 	networkFrequency = 1.0,
@@ -492,9 +501,9 @@ CaveConfig.Default = {
 	depth = {
 		small = { min = 5, max = 30 },
 		network = { min = 10, max = 28 },
-		networkEnd = { min = 34, max = 130 },
-		large = { min = 30, max = 100 },
-		colossal = { min = 58, max = 125 },
+		networkEnd = { min = 40, max = 150 },
+		large = { min = 34, max = 160 },
+		colossal = { min = 70, max = 185 },
 	},
 	tunnelRadius = { min = 1.6, max = 2.4 },
 	wideRadius = { min = 2.9, max = 4.2 },
@@ -540,7 +549,7 @@ CaveConfig.Biomes = {
 		smallFrequency = 0.9,
 		largeFrequency = 1.1,
 		colossalFrequency = 1.15,
-		depth = { small = { min = 8, max = 32 }, large = { min = 34, max = 104 } },
+		depth = { small = { min = 8, max = 32 }, large = { min = 38, max = 164 } },
 		tunnelRadius = { min = 1.8, max = 2.6 },
 		wideRadius = { min = 3.2, max = 4.6 },
 		passageRadius = { min = 3.0, max = 4.0 },
@@ -566,7 +575,7 @@ CaveConfig.Biomes = {
 	Snow = {
 		smallFrequency = 0.85,
 		largeFrequency = 0.9,
-		depth = { small = { min = 6, max = 30 }, large = { min = 32, max = 100 } },
+		depth = { small = { min = 6, max = 30 }, large = { min = 36, max = 160 } },
 		tunnelRadius = { min = 1.6, max = 2.2 },
 		passageRadius = { min = 2.5, max = 3.4 },
 		chamberRadius = { min = 7, max = 10 },
@@ -588,7 +597,7 @@ CaveConfig.Biomes = {
 	-- Smooth, tall, elegant domes in the biome's own stone.
 	Hallow = {
 		smallFrequency = 0.9,
-		depth = { small = { min = 6, max = 30 }, large = { min = 30, max = 96 } },
+		depth = { small = { min = 6, max = 30 }, large = { min = 34, max = 156 } },
 		tunnelRadius = { min = 1.7, max = 2.4 },
 		passageRadius = { min = 2.8, max = 3.8 },
 		chamberFlatten = 0.9,
@@ -612,7 +621,7 @@ CaveConfig.Biomes = {
 		networkFrequency = 1.2,
 		largeFrequency = 1.3,
 		colossalFrequency = 1.2,
-		depth = { small = { min = 6, max = 32 }, large = { min = 30, max = 110 } },
+		depth = { small = { min = 6, max = 32 }, large = { min = 34, max = 170 } },
 		tunnelRadius = { min = 1.6, max = 2.6 },
 		passageRadius = { min = 2.6, max = 3.8 },
 		roomRadius = { min = 4, max = 6 },
@@ -636,7 +645,7 @@ CaveConfig.Biomes = {
 		networkFrequency = 1.2,
 		largeFrequency = 1.3,
 		colossalFrequency = 1.2,
-		depth = { small = { min = 6, max = 32 }, large = { min = 30, max = 110 } },
+		depth = { small = { min = 6, max = 32 }, large = { min = 34, max = 170 } },
 		tunnelRadius = { min = 1.7, max = 2.7 },
 		wideRadius = { min = 3.2, max = 4.6 },
 		passageRadius = { min = 2.8, max = 4.0 },
@@ -662,7 +671,7 @@ CaveConfig.Biomes = {
 		networkFrequency = 0.7,
 		largeFrequency = 0.6,
 		colossalFrequency = 0.6,
-		depth = { small = { min = 8, max = 28 }, large = { min = 32, max = 90 } },
+		depth = { small = { min = 8, max = 28 }, large = { min = 36, max = 150 } },
 		passageRadius = { min = 2.6, max = 3.4 },
 		chamberRadius = { min = 7, max = 10 },
 		chamberFlatten = 0.6,

@@ -2,7 +2,7 @@
 	Beisa Oryx - a long-horned antelope of the Desert. An animal: it grazes
 	until you hurt it (EnemyConfig `passive`), and calls the rest of its small
 	herd when you do. In front it gores with its horns; get behind it and it
-	kicks. (Creatures.Beast; rig Shared.Enemies.CreatureRigs.BeisaOryx.)
+	kicks. (Creatures.Beast; rig Shared.Enemies.VoxelRigs.BeisaOryx.)
 ]]
 
 local Beast = require(script.Parent.Beast)

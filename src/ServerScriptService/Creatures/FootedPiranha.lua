@@ -4,7 +4,7 @@
 	scurries at you on eight pattering legs, snapping as it closes, and
 	LEAPS the last few blocks jaws-first. A missed leap leaves it flopping on
 	its side for a moment - the time to swat it. Legs, tail and jaw are
-	jointed (Shared.Enemies.CreatureRigs.FootedPiranha).
+	jointed (Shared.Enemies.VoxelRigs.FootedPiranha).
 
 	The leap is the hop movement's lunge (EnemyConfig's lunge numbers), wound
 	up here; landing near you is a bite, landing anywhere else is a flop.
@@ -88,12 +88,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, if distance <= Tuning.chompRange then "chomp" else "walk")
-	if distance <= 2 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		CreatureKit.service().touch(entry, CreatureKit.feet(entry) + Vector3.new(0, 1, 0))
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.runSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.runSpeed, 2) then
 		return false
 	end
 	CreatureKit.service().touch(entry, CreatureKit.feet(entry) + Vector3.new(0, 1, 0))

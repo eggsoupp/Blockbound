@@ -4,7 +4,7 @@
 	blocks away, circles, and comes again. One is a nuisance; a pack is a
 	rhythm of bites from every side that rewards turning to meet each one.
 
-	Its legs, head and tail are jointed (Shared.Enemies.CreatureRigs.EvilRat),
+	Its legs, head and tail are jointed (Shared.Enemies.VoxelRigs.EvilRat),
 	trotting at the pace it actually runs.
 
 	  approach  straight in at `dashSpeed`
@@ -83,7 +83,11 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 			CreatureKit.pose(entry, "walk")
 		end
 		local away = (-toward + across * 0.6).Unit
-		return run(entry, away, Tuning.fleeSpeed, dt)
+		if not run(entry, away, Tuning.fleeSpeed, dt) then
+			-- Cornered on that side: swerve the other way.
+			entry.swerve = -entry.swerve
+		end
+		return true
 	end
 
 	if entry.mode == "circle" then
@@ -94,7 +98,10 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		local drift = math.clamp((distance - Tuning.circleDistance) / 4, -1, 1)
 		local move = (across + toward * drift)
 		move = if move.Magnitude > 1e-3 then move.Unit else across
-		return run(entry, move, Tuning.circleSpeed, dt, toward)
+		if not run(entry, move, Tuning.circleSpeed, dt, toward) then
+			entry.swerve = -entry.swerve
+		end
+		return true
 	end
 
 	-- Approach, and bite on arrival.
@@ -108,7 +115,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		return true
 	end
 	CreatureKit.pose(entry, "walk")
-	return run(entry, toward, Tuning.dashSpeed, dt)
+	return CreatureKit.engage(entry, targetPosition, dt, Tuning.dashSpeed, Tuning.biteRange * 0.8)
 end
 
 return Trait

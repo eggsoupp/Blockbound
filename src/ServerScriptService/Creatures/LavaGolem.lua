@@ -1,7 +1,7 @@
 --[[
 	Lava Golem - a slow, enormous lump of the Crimson's rock with lava in its
 	cracks. It does not chase so much as take the ground away from you. Head,
-	arms and legs are jointed (Shared.Enemies.CreatureRigs.LavaGolem).
+	arms and legs are jointed (Shared.Enemies.VoxelRigs.LavaGolem).
 
 	MAGMA FOOTSTEPS. While it walks it leaves a pool of magma every
 	`trailInterval`, `poolRadius` across, for `poolSeconds`. Standing in one
@@ -196,19 +196,12 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.punchRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	-- Walking or hopping a step, it is on the move and leaves its trail.
-	if now >= entry.nextPoolAt then
+	-- On the move, it leaves its trail.
+	if distance > Tuning.punchRange * 0.7 and now >= entry.nextPoolAt then
 		entry.nextPoolAt = now + Tuning.trailInterval
 		dropPool(entry, CreatureKit.feet(entry))
 	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
-		return false
-	end
-	return true
+	return CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.punchRange * 0.7)
 end
 
 return Trait

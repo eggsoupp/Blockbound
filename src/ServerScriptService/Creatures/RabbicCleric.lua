@@ -5,7 +5,7 @@
 	It bounds rather than walks - real hops along arcs, `hopSeconds` each with
 	a short rest between - and keeps its distance, backing off when you close
 	in and circling when you hold back. Ears, legs, arms and head are jointed
-	(Shared.Enemies.CreatureRigs.RabbicCleric).
+	(Shared.Enemies.VoxelRigs.RabbicCleric).
 
 	HOLY ORB (`orbRange`). It thrusts its staff and looses a slow, glowing orb
 	that HOMES on you for `orbLife` seconds, turning at `orbTurn` radians a

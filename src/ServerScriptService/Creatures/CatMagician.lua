@@ -1,7 +1,7 @@
 --[[
 	Black Cat Magician - a top-hatted cat of the Hallow with a wand. It keeps
 	its distance and does tricks. Head, arms, wand, legs and tail are jointed
-	(Shared.Enemies.CreatureRigs.CatMagician).
+	(Shared.Enemies.VoxelRigs.CatMagician).
 
 	WAND BOLT (`boltMin` to `boltRange`). A flourish, then a bolt of
 	sparkling magic straight at you. Blocks stop it.
@@ -255,23 +255,9 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	-- Into the band from either side; inside it, idle facing you.
-	local heading
-	if distance > Tuning.keepMax then
-		heading = toward
-	elseif distance < Tuning.keepMin then
-		heading = -toward
-	else
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, heading * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
-		if heading == toward then
-			return false
-		end
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-	end
-	return true
+	-- Into the band from either side; inside it, sidestepping round you,
+	-- and round to wherever it can see you (CreatureBrain.keepBand).
+	return CreatureKit.keepBand(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.keepMin, Tuning.keepMax)
 end
 
 function Trait.finish(entry)

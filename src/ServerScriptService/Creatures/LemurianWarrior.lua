@@ -1,7 +1,7 @@
 --[[
 	Lemurian Warrior - a ring-tailed lemur of the Hallow with a long blade at
 	its hip, and an acrobat. Head, arms, blade, legs and tail are jointed
-	(Shared.Enemies.CreatureRigs.LemurianWarrior).
+	(Shared.Enemies.VoxelRigs.LemurianWarrior).
 
 	TAIL VAULT (`vaultMin` to `vaultRange`). It crouches, then springs right
 	over your head in a high arc and lands `vaultPast` studs beyond you, facing
@@ -149,11 +149,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.slashRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.slashRange * 0.7) then
 		return false
 	end
 	return true

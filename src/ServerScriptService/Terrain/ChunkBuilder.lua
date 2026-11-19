@@ -19,6 +19,7 @@ local ChunkEdits = require(TerrainShared:WaitForChild("ChunkEdits"))
 local CaveConfig = require(TerrainShared:WaitForChild("CaveConfig"))
 local CaveMap = require(TerrainShared:WaitForChild("CaveMap"))
 local CaveDecor = require(TerrainShared:WaitForChild("CaveDecor"))
+local CaveBiomeMap = require(TerrainShared:WaitForChild("CaveBiomeMap"))
 local OreConfig = require(TerrainShared:WaitForChild("OreConfig"))
 local OreRegistry = require(TerrainShared:WaitForChild("OreRegistry"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
@@ -86,6 +87,9 @@ local ORE_MIN_DEPTH, ORE_MAX_DEPTH = 0, math.huge
 local exposedOreAt = OreRegistry.exposedBlockAt
 local decorBlockName = CaveDecor.blockName
 local intervalsContain = CaveMap.intervalsContain
+local caveBiomeAt = CaveBiomeMap.biomeAt
+local caveSkinFor = CaveBiomeMap.skinFor
+local SKIN_FLOOR, SKIN_CEILING, SKIN_WALL = CaveBiomeMap.FLOOR, CaveBiomeMap.CEILING, CaveBiomeMap.WALL
 
 local chargeBudget = GenerationBudget.chargeBudget
 local newGenBudget = GenerationBudget.newGenBudget
@@ -191,17 +195,41 @@ end
 
 	A block's answer depends only on its own position, so the wall a chunk
 	shares with its neighbour comes out the same from either side.
+
+	CAVE BIOMES ride the same pass. A block that shows no ore and lies in a
+	cave biome (CaveBiomeMap) takes that biome's skin instead: its floor
+	block with cave air above, its ceiling block with air below, its wall
+	block otherwise. Ore first, so a Glowshroom Grotto's walls still pay.
+	Like the ore, the skin follows the caves as carved (record.raw), so the
+	floor under a see-through decoration wears it too.
 ]]
 local exposedOres = 0
 
+-- The record being skinned while exposeCaveOres runs on a chunk a cave
+-- biome reaches (record.zones); nil otherwise, which costs one test.
+local skinRecord = nil
+
+local function caveSkin(data, cell, by, depth)
+	local record = skinRecord
+	local biome = caveBiomeAt(record, cell, by, depth)
+	if not biome then
+		return nil
+	end
+	local own = record.raw[cell] or record.cells[cell]
+	local face = SKIN_WALL
+	if own then
+		if intervalsContain(own, by + 1) then
+			face = SKIN_FLOOR
+		elseif intervalsContain(own, by - 1) then
+			face = SKIN_CEILING
+		end
+	end
+	local index = cell - 1
+	return caveSkinFor(biome, face, data.minBlockX + index // CHUNK_SIZE, by, data.minBlockZ + index % CHUNK_SIZE)
+end
+
 local function exposeOre(data, cell, by)
 	if by <= BEDROCK_TOP_Y or by >= data.currentHeight[cell] then
-		return
-	end
-
-	local height = data.height[cell]
-	local depth = height - 1 - by
-	if depth < ORE_MIN_DEPTH or depth > ORE_MAX_DEPTH then
 		return
 	end
 
@@ -210,15 +238,25 @@ local function exposeOre(data, cell, by)
 		return -- already decided, by this pass or by a cave material
 	end
 
-	local base = StrataConfig.blockAt(depth, data.underName[cell], data.jitter[cell], data.stoneName[cell])
-	local index = cell - 1
-	local ore = exposedOreAt(data.minBlockX + index // CHUNK_SIZE, by, data.minBlockZ + index % CHUNK_SIZE, base, depth)
-	if not ore then
-		return
+	local height = data.height[cell]
+	local depth = height - 1 - by
+	local name = nil
+	if EXPOSE_ORES and depth >= ORE_MIN_DEPTH and depth <= ORE_MAX_DEPTH then
+		local base = StrataConfig.blockAt(depth, data.underName[cell], data.jitter[cell], data.stoneName[cell])
+		local index = cell - 1
+		local ore = exposedOreAt(data.minBlockX + index // CHUNK_SIZE, by, data.minBlockZ + index % CHUNK_SIZE, base, depth)
+		local gone = data.oreGone
+		if ore and not (gone and gone[cell * ORE_GONE_STRIDE + (by - FLOOR_Y)]) then
+			name = ore
+		end
 	end
 
-	local gone = data.oreGone
-	if gone and gone[cell * ORE_GONE_STRIDE + (by - FLOOR_Y)] then
+	local isOre = name ~= nil
+	if not isOre and skinRecord then
+		-- Depth as CaveBiomeMap measures it: blocks below the ground.
+		name = caveSkin(data, cell, by, depth + 1)
+	end
+	if not name then
 		return
 	end
 
@@ -230,8 +268,10 @@ local function exposeOre(data, cell, by)
 		override = {}
 		data.override[cell] = override
 	end
-	override[by] = ore
-	exposedOres += 1
+	override[by] = name
+	if isOre then
+		exposedOres += 1
+	end
 end
 
 -- The rows of `air` (a neighbouring column's cave air) beside which the
@@ -250,15 +290,18 @@ local function exposeHaloEdge(data, record, hx, hz, bx, bz)
 	local air = CaveMap.haloIntervals(record, hx, hz)
 	if air then
 		local cell = bx * CHUNK_SIZE + bz + 1
-		exposeWall(data, cell, air, record.cells[cell])
+		exposeWall(data, cell, air, record.raw[cell] or record.cells[cell])
 	end
 end
 
 local function exposeCaveOres(data, record)
-	local cells = record.cells
+	local cells, raw = record.cells, record.raw
 	exposedOres = 0
 
-	for cell, intervals in pairs(cells) do
+	-- As carved (raw), not as decorated: a decoration is a see-through cell,
+	-- so the floor it stands on and the walls beside it are on show.
+	for cell, decorated in pairs(cells) do
+		local intervals = raw[cell] or decorated
 		local index = cell - 1
 		local bx, bz = index // CHUNK_SIZE, index % CHUNK_SIZE
 
@@ -271,7 +314,7 @@ local function exposeCaveOres(data, record)
 			local nbx, nbz = bx + DIR_X[d], bz + DIR_Z[d]
 			if nbx >= 0 and nbx < CHUNK_SIZE and nbz >= 0 and nbz < CHUNK_SIZE then
 				local neighbour = nbx * CHUNK_SIZE + nbz + 1
-				exposeWall(data, neighbour, intervals, cells[neighbour])
+				exposeWall(data, neighbour, intervals, raw[neighbour] or cells[neighbour])
 			end
 		end
 	end
@@ -392,12 +435,15 @@ local function applyCaves(data, record)
 		restyleHaloEdge(data, record, i, CHUNK_SIZE, i, CHUNK_SIZE - 1)
 	end
 
-	-- Ore after the materials (a restyled block is not asked again) and the
-	-- decorations last, since a floor material lands on the cell under the
-	-- lowest air, which is where a floor decoration stands.
+	-- Ore (and a cave biome's skin) after the materials (a restyled block is
+	-- not asked again) and the decorations last, since a floor material
+	-- lands on the cell under the lowest air, which is where a floor
+	-- decoration stands.
 	local ores = 0
-	if EXPOSE_ORES then
+	if EXPOSE_ORES or record.zones then
+		skinRecord = if record.zones then record else nil
 		ores = exposeCaveOres(data, record)
+		skinRecord = nil
 	end
 	if record.decorCount > 0 then
 		applyDecor(data, record)
@@ -743,6 +789,9 @@ local function generateChunk(cx, cz, job)
 	-- them never shows.
 	phaseStart = chunkCpuSpent(ctx)
 	model.Parent = TerrainRoot
+	-- When players could first see it: EnemySpawner fills a new chunk's spawn
+	-- site at once, so its creatures arrive with the ground.
+	data.shownAt = os.clock()
 	refreshChunkBorders(cx, cz)
 	Profiler.sample("Terrain.gen.6borders", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 

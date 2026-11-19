@@ -1,21 +1,22 @@
 --[[
 	InteractStyle
 
-	How each kind of interactable looks (InteractClient draws it, InteractAura
-	builds the ring). Data only: tune here.
+	How interactables look (InteractClient draws them, InteractAura builds the
+	ring). Data only: tune here.
 
 	Every interactable is a ProximityPrompt with Style = Custom, so Roblox
 	still decides range, the E / gamepad key, hold time and which one is
 	"showing", and the server handlers keep hearing PromptTriggered. What the
-	player sees instead of the grey prompt is:
+	player sees instead of the grey prompt:
 
-	  aura    a glowing ring on the ground round the object, with motes rising
-	          off its edge; it brightens and sends out a wave while you are in
-	          range
-	  header  (landmarks only) a floating icon, a category word and the name,
-	          seen from across the plaza
-	  label   the verb ("Make a Wish", "Craft", "Douse") over the one you would
-	          use now, with its key; clicking or tapping it uses it
+	  ring    landmarks only (a kind with `ring`): the glowing ground ring
+	          with light rising off it, after the reference clip
+	  header  landmarks only (`header`): a floating icon, a word and the name
+	  label   everything: a plain "Interact" over the one in range, and only
+	          while it is in range; click or tap it (or the object) to use it
+
+	Campfires, lanterns, doors, stations, chests and scrolls get the label and
+	nothing else.
 
 	WHICH KIND A PROMPT IS
 
@@ -30,113 +31,130 @@
 
 	  InteractKind        one of the kinds below
 	  InteractRadius      ring radius in studs (default: from the model's size)
+	  InteractRingAt      world position for the ring's centre, when it should
+	                      not be round the object (the merchant's counter)
 	  InteractHeaderLift  studs between the model's top and the header
 ]]
 
+local Theme = require(script.Parent:WaitForChild("Theme"))
+
 local InteractStyle = {}
 
--- Pack textures (all already used elsewhere in the game's VFX library).
+-- All already used elsewhere in the game's VFX library.
 InteractStyle.Textures = {
-	-- A soft halo ring on black, for additive light (Magic Ting6 "Circle").
-	Glow = "rbxassetid://8099292743",
-	-- A crisp solid ring band (VFX PACK "Sharp Ring").
-	Band = "rbxassetid://2866648598",
-	-- Two thin bright rings with glints (Floor Aura "Images/10").
-	Lines = "rbxassetid://16878090342",
-	-- An ornate ring with four diamond points (Floor Aura), landmarks only.
-	Ornate = "rbxassetid://92606481798283",
-	-- A four-point sparkle (Radiant Treasure "Sparkles").
-	Mote = "rbxassetid://1053546634",
+	-- A disc that is opaque at a crisp edge and fades towards the middle.
+	Fill = "rbxassetid://10847253852",
+	-- A soft glowing ring (a VFX PACK texture decal, misnamed "Small 4
+	-- Pointed star" there).
+	Halo = "rbxassetid://6707322206",
+	-- A four-point glint (VFX PACK "Star sparkle").
+	Glint = "rbxassetid://298984512",
+	-- A four-point star with an outline (VFX PACK "Big 4 Pointed star").
+	Star = "rbxassetid://244221535",
+}
+
+-- Where the bright part of the round textures sits, as radius / half width
+-- (measured off the images).
+InteractStyle.FillEdge = 0.75
+InteractStyle.HaloPeak = 0.84
+
+InteractStyle.Fonts = {
+	-- "Interact": the game's own pixel font, thinly outlined.
+	Label = Theme.Fonts.Heading,
+	-- The reference's plain bold sans for the landmark's name.
+	Name = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.SemiBold),
+	-- Its condensed bold for "SHOP" / "QUEST".
+	Title = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Bold),
+	-- A heavy round face for the "$" and "!" icons.
+	Glyph = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy),
 }
 
 --[[
-	color      the ring's main colour
-	edge       the outer halo's colour (the cool rim round a warm ring)
-	radius     fixed ring radius; nil = fit the model
-	ornate     add the slow-turning ornate ring
-	motes      motes per second rising off the edge, at rest
-	range      studs from the player within which the aura is drawn
-	header     { icon = text or "sprite:<PixelSprites name>", title, color }
+	ring     the ground ring's colours: deep (outer half of the band), main
+	         (inner half), light (the bright inner line, streaks, glints),
+	         edge (the rim outside the dark hairline, and the halo), fill (the
+	         faint inside); hairline = that line's transparency (default 0.6)
+	range    studs within which the ring and header are drawn
+	header   { icon = text or "image:<id>", title, color }
 ]]
 InteractStyle.Kinds = {
-	shop = {
-		color = Color3.fromRGB(96, 236, 112),
-		edge = Color3.fromRGB(180, 255, 150),
-		ornate = true,
-		motes = 3,
-		range = 110,
-		header = { icon = "$", title = "SHOP", color = Color3.fromRGB(110, 240, 120) },
-	},
+	-- The reference's quest giver: gold band, cyan rim.
 	wish = {
-		color = Color3.fromRGB(255, 196, 92),
-		edge = Color3.fromRGB(150, 130, 255),
-		ornate = true,
-		motes = 4,
+		ring = {
+			deep = Color3.fromRGB(232, 96, 30),
+			main = Color3.fromRGB(255, 184, 44),
+			light = Color3.fromRGB(255, 240, 160),
+			edge = Color3.fromRGB(176, 236, 255),
+			fill = Color3.fromRGB(255, 206, 80),
+			-- The reference's gold ring has a distinct dark line inside its rim.
+			hairline = 0.35,
+		},
 		range = 110,
-		header = { icon = "sprite:icon_star", title = "WISH", color = Color3.fromRGB(255, 214, 120) },
+		header = { icon = "image:Star", title = "WISH", color = Color3.fromRGB(255, 214, 92) },
 	},
+	-- The reference's shop: green.
+	shop = {
+		ring = {
+			deep = Color3.fromRGB(88, 222, 64),
+			main = Color3.fromRGB(160, 250, 110),
+			light = Color3.fromRGB(220, 255, 196),
+			edge = Color3.fromRGB(196, 255, 176),
+			fill = Color3.fromRGB(120, 240, 96),
+		},
+		range = 110,
+		header = { icon = "$", title = "SHOP", color = Color3.fromRGB(84, 220, 70) },
+	},
+	-- The reference's plain "Interact" NPC: white, cooled a little.
 	notice = {
-		color = Color3.fromRGB(110, 196, 255),
-		edge = Color3.fromRGB(190, 230, 255),
-		ornate = true,
-		motes = 2,
+		ring = {
+			deep = Color3.fromRGB(196, 222, 255),
+			main = Color3.fromRGB(240, 248, 255),
+			light = Color3.fromRGB(255, 255, 255),
+			edge = Color3.fromRGB(150, 206, 255),
+			fill = Color3.fromRGB(230, 242, 255),
+		},
 		range = 110,
-		header = { icon = "!", title = "NEWS", color = Color3.fromRGB(130, 210, 255) },
+		header = { icon = "!", title = "NEWS", color = Color3.fromRGB(120, 196, 255) },
 	},
-	-- Small pieces: only the nearest dozen within range show a ring at once
-	-- (InteractClient MAX_SMALL_AURAS), so a built-up island stays readable.
-	station = {
-		color = Color3.fromRGB(255, 226, 170),
-		edge = Color3.fromRGB(255, 190, 120),
-		motes = 1.5,
-		range = 36,
-	},
-	chest = {
-		color = Color3.fromRGB(255, 196, 80),
-		edge = Color3.fromRGB(255, 240, 180),
-		motes = 1.5,
-		range = 36,
-	},
-	light = {
-		color = Color3.fromRGB(255, 150, 60),
-		edge = Color3.fromRGB(255, 210, 120),
-		motes = 1.5,
-		range = 36,
-	},
-	door = {
-		color = Color3.fromRGB(235, 220, 190),
-		edge = Color3.fromRGB(200, 180, 150),
-		motes = 0.5,
-		range = 24,
-	},
-	decor = {
-		color = Color3.fromRGB(235, 225, 255),
-		edge = Color3.fromRGB(190, 170, 255),
-		motes = 1,
-		range = 30,
-	},
-	scroll = {
-		color = Color3.fromRGB(140, 196, 255),
-		edge = Color3.fromRGB(210, 170, 255),
-		motes = 3,
-		range = 80,
-		radius = 2.6,
-	},
-	default = {
-		color = Color3.fromRGB(240, 240, 240),
-		edge = Color3.fromRGB(170, 210, 255),
-		motes = 1.5,
-		range = 60,
-	},
+	-- Text only.
+	station = {},
+	chest = {},
+	light = {},
+	door = {},
+	decor = {},
+	scroll = {},
+	default = {},
 }
 
 -- Ring size limits when it is fitted to a model, and the margin round it.
-InteractStyle.MinRadius = 2.2
+InteractStyle.MinRadius = 2.5
 InteractStyle.MaxRadius = 8
-InteractStyle.RadiusPad = 1
+-- Room between the object and its ring, as the reference leaves round its
+-- NPCs (the shrine's dais is 11 studs across: ring at 7.3).
+InteractStyle.RadiusPad = 1.8
 
--- How much brighter the ring is while you are in range of it.
-InteractStyle.FocusBoost = 1.7
+-- The ring's glow, at rest and how much more while you are in range.
+InteractStyle.RingBrightness = 1.15
+InteractStyle.FocusBoost = 1.35
+-- Degrees a second the sheen travels round the band.
+InteractStyle.SheenSpeed = 40
+
+--[[
+	The white squares floating up off the ring: the asset place's square
+	from "BZ1_SS1 VFX PART #108" (Diamond Spike, SoulShroud Pack #1), which
+	pops its white squares out and lets them drift up, spinning. Here they
+	rise steadily from the ring's edge.
+	SquareRate is per second for a ring of radius 4 (it scales with the
+	radius); SquareLift is the upward pull, SquareDrag holds them to a gentle
+	rise (terminal speed = lift / drag); SquareSize their biggest, in studs.
+]]
+InteractStyle.Square = "rbxassetid://123915406179799"
+InteractStyle.SquareRate = 16
+InteractStyle.SquareLift = 6
+InteractStyle.SquareDrag = 2.2
+InteractStyle.SquareSize = 0.6
+-- Glints per second at rest.
+InteractStyle.GlintRate = 2.5
 
 function InteractStyle.get(kind: string?)
 	return InteractStyle.Kinds[kind or "default"] or InteractStyle.Kinds.default

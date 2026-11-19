@@ -1,7 +1,7 @@
 --[[
 	Werewolf Lord - a wolf of the Snow in a long coat, with a long sword and a
 	temper. Head, arms, sword and legs are jointed
-	(Shared.Enemies.CreatureRigs.WerewolfLord).
+	(Shared.Enemies.VoxelRigs.WerewolfLord).
 
 	REND (within `slashRange`). The blade swept flat across in front of it:
 	everyone in the arc ahead is cut for `slashDamage` and BLEEDS -
@@ -199,15 +199,8 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.slashRange * 0.6 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
 	local speed = Tuning.walkSpeed * (if entry.enraged then Tuning.rageSpeed else 1)
-	if not CreatureKit.slide(entry, toward * speed * dt, toward, nil, Tuning.slideStep) then
-		return false
-	end
-	return true
+	return CreatureKit.engage(entry, targetPosition, dt, speed, Tuning.slashRange * 0.6)
 end
 
 return Trait

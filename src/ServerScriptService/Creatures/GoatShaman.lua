@@ -1,7 +1,7 @@
 --[[
 	Goat Shaman - a robed goat of the Snow with a fire-orbed staff. It keeps
 	back and works weather. Head, arms, staff and legs are jointed
-	(Shared.Enemies.CreatureRigs.GoatShaman).
+	(Shared.Enemies.VoxelRigs.GoatShaman).
 
 	FIRE ORB (`lobMin` to `lobRange`). The staff swung up flings a ball of
 	fire on a high arc; it bursts where it lands, hurting everyone within
@@ -210,22 +210,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	local heading
-	if distance > Tuning.keepMax then
-		heading = toward
-	elseif distance < Tuning.keepMin then
-		heading = -toward
-	else
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, heading * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
-		if heading == toward then
-			return false
-		end
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-	end
-	return true
+	return CreatureKit.keepBand(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.keepMin, Tuning.keepMax)
 end
 
 function Trait.finish(entry)

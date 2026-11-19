@@ -51,6 +51,7 @@ local TerrainFolder = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Ter
 local TerrainConfig = require(TerrainFolder:WaitForChild("TerrainConfig"))
 local CaveConfig = require(TerrainFolder:WaitForChild("CaveConfig"))
 local CaveMap = require(TerrainFolder:WaitForChild("CaveMap"))
+local CaveBiomeMap = require(TerrainFolder:WaitForChild("CaveBiomeMap"))
 local CaveDecorConfig = require(TerrainFolder:WaitForChild("CaveDecorConfig"))
 
 local CaveAudit = {}
@@ -356,6 +357,16 @@ function CaveAudit.run(options)
 		sampled[#sampled + 1] = plan.id
 	end
 	check(report, "sample.plans", #plans == #CATEGORIES, "nearest of each kind: " .. table.concat(sampled, ", "), "warning")
+
+	-- And the cave the nearest cave biome sits in, so its skin and giant
+	-- pieces go through every check below too.
+	local zone = CaveBiomeMap.findNearest(nil, 0, 0, 4000, task.wait)
+	local zonePlan = zone and CaveMap.findNearestPlan(zone.hubX, zone.hubZ, 2, zone.category)
+	if zonePlan and not table.find(plans, zonePlan) then
+		table.insert(plans, zonePlan)
+	end
+	check(report, "sample.caveBiome", zonePlan ~= nil,
+		if zonePlan then zone.biome .. " in " .. zonePlan.id else "no cave biome within 4000 blocks", "warning")
 
 	local deterministic, detDetail = true, ""
 	local orderOk, orderDetail = true, ""

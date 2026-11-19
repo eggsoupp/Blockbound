@@ -1,7 +1,7 @@
 --[[
 	Ogre Brute - a desert ogre with a double axe in each fist. Slow, tough, and
 	every move is a commitment, for it and for you. Head, arms, axes and legs
-	are jointed (Shared.Enemies.CreatureRigs.OgreBrute).
+	are jointed (Shared.Enemies.VoxelRigs.OgreBrute).
 
 	CHOP (within `chopRange`). Both axes hauled overhead and brought down
 	together in front of it. Slow to come, and it hurts.
@@ -67,9 +67,10 @@ end
 
 -- Where its right hand is, for the axe to leave from and come back to.
 local function rightHand(entry): Vector3
-	local arm = entry.model:FindFirstChild("RightArm")
+	-- The forearm ends in the hand (rig/rigs/OgreBrute.pl).
+	local arm = entry.model:FindFirstChild("RightForearm")
 	if arm then
-		return arm.Position - Vector3.new(0, arm.Size.Y * 0.35, 0) + look(entry) * 0.8
+		return arm.Position + look(entry) * 0.6
 	end
 	return CreatureKit.feet(entry) + Vector3.new(0, entry.height * 0.4, 0)
 end
@@ -99,9 +100,9 @@ end
 	point on an easing curve, then home to wherever the hand has got to.
 ]]
 local function throwAxe(entry, aim: Vector3)
-	local arm = entry.model:FindFirstChild("RightArm")
-	local motor = arm and arm:FindFirstChild("RightAxe")
+	-- The axe's joint to the hand is parented to the axe itself.
 	local axe = entry.model:FindFirstChild("RightAxe")
+	local motor = axe and axe:FindFirstChild("RightAxe")
 	if not (motor and axe) then
 		return
 	end
@@ -269,11 +270,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	if not entry.catchUntil then
 		CreatureKit.pose(entry, "walk")
 	end
-	if distance <= Tuning.chopRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.chopRange * 0.7) then
 		return false
 	end
 	return true

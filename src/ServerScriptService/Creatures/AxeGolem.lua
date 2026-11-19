@@ -1,7 +1,7 @@
 --[[
 	Axe Golem - a wooden construct of the Desert holding two pole-axes out at
 	arm's length. Head, arms, both pole-axes and legs are jointed
-	(Shared.Enemies.CreatureRigs.AxeGolem).
+	(Shared.Enemies.VoxelRigs.AxeGolem).
 
 	CYCLONE (within `cycloneRange`). It lays both poles out level and spins,
 	whirling toward you for `cycloneSeconds`, cutting everyone within
@@ -137,11 +137,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.chopRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.chopRange * 0.7) then
 		return false
 	end
 	return true

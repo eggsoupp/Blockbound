@@ -16,7 +16,8 @@
 	alone would darken the bottom of an open pit; cover alone would darken
 	the shade of a tree or a roof. Underground, the sun and moon are off
 	(BiomeLighting.Cave), so a cave looks the same at any hour, and a faint
-	light on the player's own character (CaveGlow) fades in.
+	light on the player's own character (CaveGlow) fades in. In a cave
+	biome (PlayerBiome's CaveBiome) its mood is laid over the cave look.
 
 	Steps aside while a cinematic holds the light: Signus's phase-two dusk
 	(SignusDuskGrade) and the wish night (WishGrade) write the same
@@ -40,6 +41,7 @@ local NIGHT = BiomeLighting.Night
 local DUSK = BiomeLighting.Dusk
 local CAVE = BiomeLighting.Cave
 local BIOMES = BiomeLighting.Biomes
+local CAVE_BIOMES = BiomeLighting.CaveBiomes
 local DETECT = BiomeLighting.CaveDetect
 local RATES = BiomeLighting.Rates
 
@@ -147,6 +149,12 @@ for name in BIOMES do
 	biomeWeights[name] = 0
 end
 
+-- Cave biomes (PlayerBiome's CaveBiome), laid over the cave look.
+local caveBiomeWeights = {}
+for name in CAVE_BIOMES do
+	caveBiomeWeights[name] = 0
+end
+
 local caveTarget = 0
 local caveWeight = 0
 local coverClock = 0
@@ -245,6 +253,12 @@ RunService.Heartbeat:Connect(function(dt)
 		biomeWeights[name] = if firstFrame then want else approach(weight, want, RATES.Biome, dt)
 	end
 
+	local caveBiome = player:GetAttribute("CaveBiome")
+	for name, weight in caveBiomeWeights do
+		local want = if name == caveBiome then 1 else 0
+		caveBiomeWeights[name] = if firstFrame then want else approach(weight, want, RATES.CaveBiome, dt)
+	end
+
 	-- Build the look: clock, then dusk, then biome, then cave.
 	local day = daylight(Lighting.ClockTime)
 	for _, key in FIELDS do
@@ -259,6 +273,11 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	overlay(target, CAVE, caveWeight)
+	for name, weight in caveBiomeWeights do
+		if weight > 0.001 then
+			overlay(target, CAVE_BIOMES[name], weight * caveWeight)
+		end
+	end
 
 	local t = if firstFrame then 1 else 1 - math.exp(-RATES.Look * dt)
 	for _, key in FIELDS do

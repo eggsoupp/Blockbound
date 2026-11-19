@@ -81,8 +81,10 @@ EnemyConfig.WorldFolder = "Enemies"
 EnemyConfig.TickInterval = 1 / 30
 
 -- A hard ceiling, so a stuck spawn loop or an enthusiastic /spawn cannot take
--- the server down. Refused spawns say so rather than failing quietly.
-EnemyConfig.MaxAlive = 60
+-- the server down. Refused spawns say so rather than failing quietly. Sized
+-- for spawn sites around several players at once (about 20 each at the
+-- default view distance; see Spawning).
+EnemyConfig.MaxAlive = 100
 
 -- Anchored enemies with collision on would shove a player through the ground
 -- when they move, since the server sets their position outright rather than
@@ -119,84 +121,92 @@ EnemyConfig.DropFlightSeconds = 0.55
 --[[
 	AMBIENT SPAWNING - what ServerScriptService.EnemySpawner does with all this.
 
-	An enemy is spawned in a biome named by its own `spawnBiomes`, so where a
-	creature lives is a line in its own entry rather than a table somewhere else
-	that has to be kept in step with this one. An enemy with no `spawnBiomes`
-	never spawns on its own and can only be placed by a command, which is the
-	right default for anything added mid-build.
+	WHERE A CREATURE LIVES is its own `spawnBiomes`, a list of any of:
 
-	  interval        seconds between attempts, per server
-	  chance          how often an eligible player gets one
-	  perPlayerCap    living enemies within `countRadius` before it stops
-	  countRadius     what counts as "near this player" for that cap
-	  minRadius       nearest it will put one, in studs
-	  maxRadius       furthest
-	  groupMin/Max    how many are in a pack
-	  packSpread      how loosely a pack is scattered, in studs
+	  a surface biome      "Plains", "Desert", "Snow", "Hallow", "Corruption"...
+	  a landform           "Lakeland": where the ground is that landform its
+	                       creatures replace the biome's (the old Swamp's live
+	                       in the Plains' lakes and nowhere else on the Plains)
+	  a cave biome         "LushHollow", "MushroomGrotto", "GlacialRift",
+	                       "MagmaDepths", "PrismaticGeode" (CaveBiomeConfig)
+	  "Caves"              any cave outside a cave biome (and a cave biome that
+	                       has no creatures of its own)
 
-	IT HAS TO NOT LOOK LIKE THIS
+	Surface names are only read on the surface and cave names only
+	underground, so a creature can live in both. `spawnWeight` (1 when unset)
+	is its share of a site among the others there. An enemy with no
+	`spawnBiomes` never spawns on its own.
 
-	The honest description above - "every few seconds, near a player" - is also
-	exactly what it must never FEEL like. The first version spawned one or two
-	at a fixed distance band on a metronome, and it read as the world producing
-	monsters because you were standing there, which is the opposite of coming
-	across something.
+	SITES, NOT A TIMER. The world has fixed spawn sites, laid out from the
+	world seed like the terrain is:
 
-	Three things hide it, and they are the three fields below the line.
+	  surface  a chunk holds a site when its roll beats all eight of its
+	           neighbours': about one chunk in nine, and never two sites in
+	           neighbouring chunks. Evenly alive: no long empty stretches,
+	           no three packs on one hill.
+	  caves    `caveShare` of the chunks with a cave floor CaveMap planned
+	           (CaveMap.getCandidatesInChunk) hold one site on that floor.
 
-	  cellSize / emptyCells
-	    The world is diced into cells and a fixed hash decides which of them
-	    hold life at all. Getting on for half do not, and it is always the SAME
-	    half: an empty stretch is empty when you walk back through it. This is
-	    the important one - it makes emptiness a property of the PLACE rather
-	    than of a dice roll, which is the whole difference between "nothing
-	    spawned" and "nothing lives here".
+	A site's creature and pack size come from the same roll, so the same
+	hill holds the same gorillas every time you pass it. A creature too big
+	for the spot gives way to the next one that fits.
 
-	  hiddenAngle / hiddenWithin
-	    Nothing appears in the cone your CAMERA is looking down unless it is
-	    far away AND something solid hides it from you. You find things by
-	    turning round or cresting a rise, never by watching them fade in.
+	FILLED OUT OF SIGHT. A site is filled when a player comes within
+	`populateChunks` chunks of it (caves: `cavePopulateChunks`, and within
+	`caveBand` studs up or down), either:
 
-	  groupMin / groupMax
-	    Packs, scattered, at one point - not a ring, and not one at a time. Four
-	    slimes together and then nothing for a minute reads as a world; a
-	    steady drip of singletons reads as a spawner.
+	  - while its chunk is new: within `freshSeconds` of the chunk being
+	    drawn, so the creatures arrive with the ground they stand on
+	    (measured: on the client, within 0.3s of their chunk). At the default
+	    view distance this is how nearly every surface site fills. Not within
+	    `freshNear` of a player, though: a teleport or a join builds the
+	    chunk you land in too.
+	  - or later, only when no player can see the spot: outside the camera's
+	    cone (`hiddenAngle`), or past `hiddenWithin` with ground in the way.
+	    Nearer than `nearAlways` counts as seen whichever way the camera
+	    points. Underground, a spot must be out of everyone's line of sight
+	    (up to `caveSightRange`) wherever they look.
 
-	DELIBERATELY UNAMBITIOUS OTHERWISE. No day/night cycle, no difficulty curve,
-	no pack composition, no spawn-blocking on lit areas. It exists so the world
-	is not empty, and each of those is a decision better made once there is
-	something to balance it against.
+	PUT AWAY OUT OF SIGHT. Once every player is beyond `releaseChunks` (caves:
+	`caveReleaseChunks`), each creature goes when nobody can see it, or with
+	its chunk. The site remembers how many went, for `rememberSeconds`, so a
+	pack you thinned is still thinned when you come back. A site whose
+	creatures were all killed stays empty for `respawnSeconds`, then fills out
+	of sight again.
+
+	  groupMin/Max     pack size for a definition without `packSize`
+	  packSpread       how loosely a pack is scattered, in studs
+	  spotTries        points tried inside a chunk for its site
+	  edgeMargin       studs a site keeps from its chunk's edge
+	  surfaceBand      studs up or down from a player that surface sites fill
+	  perPlayerCap     enemies within `countRadius` of a player before sites
+	                   near them wait
+	  perPass          most site searches per pass, to spread the cost
+	  flyerLift        studs above its hover height a waiting flyer floats
 ]]
 EnemyConfig.Spawning = {
-	interval = 6,
-	chance = 0.65,
-	perPlayerCap = 8,
-	countRadius = 150,
-	minRadius = 70,
-	maxRadius = 150,
+	populateChunks = 4,
+	releaseChunks = 5,
+	freshSeconds = 1,
+	freshNear = 40,
+
+	hiddenAngle = 65,
+	hiddenWithin = 70,
+	nearAlways = 28,
+
+	respawnSeconds = 240,
+	rememberSeconds = 600,
+
 	groupMin = 2,
 	groupMax = 4,
 	packSpread = 9,
-
-	-- How many placements it will try before giving up for this interval. More
-	-- than one because the checks below reject rather than nudge, and exactly
-	-- one try would make looking around a way to turn spawning off. Six since
-	-- a spot also has to be good to stand on (EnemyService.findStandingSpot),
-	-- which forests, cliffs and lakes refuse often.
-	tries = 6,
-
-	-- How far above or below the player, in blocks, a pack may stand. Further
-	-- than this is up a mountain or down a ravine from them.
-	heightBand = 12,
-
-	-- The masking. See above. hiddenAngle is the half-width of the camera's
-	-- view cone; 65 covers a wide phone screen with some margin. Past
-	-- hiddenWithin, a spot in that cone is allowed only if something solid
-	-- hides it from the player's eyes (EnemySpawner.inPlainSight).
-	cellSize = 110,
-	emptyCells = 0.45,
-	hiddenAngle = 65,
-	hiddenWithin = 120,
+	spotTries = 8,
+	edgeMargin = 8,
+	surfaceBand = 100,
+	perPlayerCap = 14,
+	countRadius = 150,
+	perPass = 3,
+	flyerLift = 4,
 
 	--[[
 		Blocks around the world spawn (the origin) that stay free of wild
@@ -209,33 +219,18 @@ EnemyConfig.Spawning = {
 	safeBlocks = 50,
 
 	--[[
-		UNDERGROUND. A cave and the ground above it are two separate places.
-
-		A spot (or a player) is underground when at least `caveDepth` blocks
-		of generated ground lie above it. A player on the surface only gets
-		surface packs, and a player underground only gets packs in the cave
-		around them: before this, the height band let surface packs land on
-		the hill over your cave and cave packs land under your feet.
-
-		Underground spots are nearer (caves are short and winding: at 70-150
-		studs most throws landed in solid rock, so cave spawns were rare), get
-		more throws, a lower cap (a tunnel holds fewer), and must be out of
-		the player's line of sight wherever they look - only round a corner
-		or behind a wall. Within `caveHiddenWithin` of the camera's cone they
-		are refused even when hidden.
-
-		Only creatures that walk or hop live underground: no flyers (they pass
-		through rock and a bird in a cave reads wrong) and no passive animals.
-		A definition can set `caves = false` to stay on the surface, or
-		`caves = true` to be allowed anyway.
+		UNDERGROUND. A spot (or a player) is underground when at least
+		`caveDepth` blocks of generated ground lie above it. Wild flyers leave
+		underground players alone (EnemyService), and cave sites sit deeper
+		than this by `caveSiteDepth`, so a site is never in an entrance.
 	]]
 	caveDepth = 3,
-	caveMinRadius = 26,
-	caveMaxRadius = 90,
-	caveTries = 16,
-	caveHeightBand = 8,
-	caveCap = 5,
-	caveHiddenWithin = 50,
+	caveSiteDepth = 4,
+	caveShare = 0.5,
+	cavePopulateChunks = 2,
+	caveReleaseChunks = 3,
+	caveBand = 64,
+	caveSightRange = 140,
 }
 
 --[[
@@ -317,7 +312,7 @@ EnemyConfig.Definitions = {
 		health = 25,
 		movement = "Hop",
 
-		spawnBiomes = { "Plains" },
+		spawnBiomes = { "Plains", "Caves", "MushroomGrotto" },
 
 		speed = 9,
 		aggroRange = 70,
@@ -623,7 +618,7 @@ EnemyConfig.Definitions = {
 
 		-- Plains has both slimes, so the open country has a little variety in
 		-- it without either of them being the rare one you go looking for.
-		spawnBiomes = { "Plains" },
+		spawnBiomes = { "Plains", "LushHollow" },
 
 		speed = 9,
 		aggroRange = 70,
@@ -910,7 +905,7 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		A swamp hunter on eight jointed legs: scuttles in bursts, spits a
+		A cave hunter on eight jointed legs: scuttles in bursts, spits a
 		slowing web, rears and pounces. See its trait. The Hop numbers are for
 		the pounce (the lunge, which the trait winds up itself - lungeRange 0
 		keeps the plain hop from ever choosing one) and for climbing a step.
@@ -922,7 +917,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "GreenSpider",
 
-		spawnBiomes = { "Lakeland" },
+		spawnBiomes = { "Caves", "LushHollow" },
 
 		speed = 11,
 		aggroRange = 60,
@@ -1274,7 +1269,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "BearidWizard",
 
-		spawnBiomes = { "Snow" },
+		spawnBiomes = { "Snow", "GlacialRift" },
 		spawnWeight = 0.7,
 		packSize = NumberRange.new(1, 1),
 
@@ -1313,10 +1308,10 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		PIT DEVIL - the Crimson's duelist: blinks to your side in a burst of
+		PIT DEVIL - the Magma Depths' duelist: blinks to your side in a burst of
 		fire and cleaves with its halberd, hurls spears of fire from range
 		(ServerScriptService.Creatures.PitDevil; its rig is
-		Shared.Enemies.CreatureRigs.PitDevil). Hop movement is only for steps
+		Shared.Enemies.VoxelRigs.PitDevil). Hop movement is only for steps
 		its walk cannot take.
 	]]
 	PitDevil = {
@@ -1326,7 +1321,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "PitDevil",
 
-		spawnBiomes = { "Crimson" },
+		spawnBiomes = { "MagmaDepths" },
 		spawnWeight = 0.6,
 		packSize = NumberRange.new(1, 1),
 
@@ -1368,7 +1363,7 @@ EnemyConfig.Definitions = {
 		CRAB MONSTER - the Lakeland's wall: claws up in a guard that takes most of
 		a blow from in front, scuttling sideways as it closes, and a pinch that
 		holds you (ServerScriptService.Creatures.CrabMonster; its rig is
-		Shared.Enemies.CreatureRigs.CrabMonster). Tough, slow, few: hit it from
+		Shared.Enemies.VoxelRigs.CrabMonster). Tough, slow, few: hit it from
 		the side, or when it opens its claws.
 	]]
 	CrabMonster = {
@@ -1422,7 +1417,7 @@ EnemyConfig.Definitions = {
 		seconds of being stared at - it shrieks and dashes in. Its long-necked
 		strike reaches well past arm's length
 		(ServerScriptService.Creatures.Longleg; its rig is
-		Shared.Enemies.CreatureRigs.Longleg).
+		Shared.Enemies.VoxelRigs.Longleg).
 	]]
 	Longleg = {
 		asset = "Longleg",
@@ -1473,7 +1468,7 @@ EnemyConfig.Definitions = {
 		OGRE BRUTE - the Desert's heavy: a two-axe overhead chop, a whirlwind
 		that leaves it dizzy, and its own axe thrown out and caught again
 		(ServerScriptService.Creatures.OgreBrute; its rig is
-		Shared.Enemies.CreatureRigs.OgreBrute). Slow and very tough.
+		Shared.Enemies.VoxelRigs.OgreBrute). Slow and very tough.
 	]]
 	OgreBrute = {
 		asset = "OgreBrute",
@@ -1525,7 +1520,7 @@ EnemyConfig.Definitions = {
 		fires wand bolts, vanishes in smoke when you close in, and splits into
 		three round you with smoke and mirrors - two of them decoys
 		(ServerScriptService.Creatures.CatMagician; its rig is
-		Shared.Enemies.CreatureRigs.CatMagician).
+		Shared.Enemies.VoxelRigs.CatMagician).
 	]]
 	CatMagician = {
 		asset = "CatMagician",
@@ -1576,7 +1571,7 @@ EnemyConfig.Definitions = {
 		GOAT SHAMAN - the Snow's weather-worker: lobs fire orbs from range and
 		calls a blizzard down where you stand, chanting while it lasts; hit it
 		hard enough and the chant breaks (ServerScriptService.Creatures.
-		GoatShaman; its rig is Shared.Enemies.CreatureRigs.GoatShaman).
+		GoatShaman; its rig is Shared.Enemies.VoxelRigs.GoatShaman).
 	]]
 	GoatShaman = {
 		asset = "GoatShaman",
@@ -1628,7 +1623,7 @@ EnemyConfig.Definitions = {
 		parries any blow and answers with a dash through you, a dash slash
 		from range, and a double cut up close
 		(ServerScriptService.Creatures.TigerBlademaster; its rig is
-		Shared.Enemies.CreatureRigs.TigerBlademaster).
+		Shared.Enemies.VoxelRigs.TigerBlademaster).
 	]]
 	TigerBlademaster = {
 		asset = "TigerBlademaster",
@@ -1680,7 +1675,7 @@ EnemyConfig.Definitions = {
 		rotting bite that keeps hurting, and a first death that does not take
 		- it collapses, then gets back up unless finished while it is down
 		(ServerScriptService.Creatures.ZombieRat; its rig is
-		Shared.Enemies.CreatureRigs.ZombieRat).
+		Shared.Enemies.VoxelRigs.ZombieRat).
 	]]
 	ZombieRat = {
 		asset = "ZombieRat",
@@ -1728,11 +1723,11 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		LAVA GOLEM - the Crimson's walking hazard: slow and enormously tough,
+		LAVA GOLEM - the Magma Depths' walking hazard: slow and enormously tough,
 		it leaves burning magma pools in its tracks and sends a line of
 		eruptions across the ground at you
 		(ServerScriptService.Creatures.LavaGolem; its rig is
-		Shared.Enemies.CreatureRigs.LavaGolem).
+		Shared.Enemies.VoxelRigs.LavaGolem).
 	]]
 	LavaGolem = {
 		asset = "LavaGolem",
@@ -1741,8 +1736,8 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "LavaGolem",
 
-		spawnBiomes = { "Crimson" },
-		spawnWeight = 0.35,
+		spawnBiomes = { "MagmaDepths" },
+		spawnWeight = 1,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 4.5,
@@ -1780,10 +1775,10 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		BAT MUTANT - the Desert's skirmisher: erratic bounds off to one side or
+		BAT MUTANT - the caves' skirmisher: erratic bounds off to one side or
 		the other, a screech in a cone that hurts and slows, and a bite
 		(ServerScriptService.Creatures.BatMutant; its rig is
-		Shared.Enemies.CreatureRigs.BatMutant).
+		Shared.Enemies.VoxelRigs.BatMutant).
 	]]
 	BatMutant = {
 		asset = "BatMutant",
@@ -1792,7 +1787,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "BatMutant",
 
-		spawnBiomes = { "Desert" },
+		spawnBiomes = { "Caves", "MushroomGrotto", "GlacialRift", "MagmaDepths" },
 		spawnWeight = 0.7,
 		packSize = NumberRange.new(1, 2),
 
@@ -1835,7 +1830,7 @@ EnemyConfig.Definitions = {
 		nearby hit half again as hard for a while; on its own it pecks and
 		flutters at you - once you have hit it: it is an animal, and
 		passive until provoked (ServerScriptService.Creatures.Rooster; its rig is
-		Shared.Enemies.CreatureRigs.Rooster). Fragile - kill it first.
+		Shared.Enemies.VoxelRigs.Rooster). Fragile - kill it first.
 	]]
 	Rooster = {
 		asset = "Rooster",
@@ -1941,7 +1936,7 @@ EnemyConfig.Definitions = {
 		LIZARD WARRIOR - the Lakeland's duellist: a two-blade combo in front, a
 		tail lash for anyone at its back or flank, and a leaping strike
 		(ServerScriptService.Creatures.LizardWarrior; its rig is
-		Shared.Enemies.CreatureRigs.LizardWarrior).
+		Shared.Enemies.VoxelRigs.LizardWarrior).
 	]]
 	LizardWarrior = {
 		asset = "LizardWarrior",
@@ -1993,7 +1988,7 @@ EnemyConfig.Definitions = {
 		drinks, healing itself and dragging at you, until a blow knocks it
 		off; then it scuttles away and comes back
 		(ServerScriptService.Creatures.VampireDuck; its rig is
-		Shared.Enemies.CreatureRigs.VampireDuck). Not an animal you can leave
+		Shared.Enemies.VoxelRigs.VampireDuck). Not an animal you can leave
 		alone: it hunts.
 	]]
 	VampireDuck = {
@@ -2045,7 +2040,7 @@ EnemyConfig.Definitions = {
 		SPOTTED DEMON - the Corruption's ambusher: all but invisible while it
 		stalks, it shows itself to pounce from range in a high leap that lands
 		on you, and rakes up close (ServerScriptService.Creatures.SpottedDemon;
-		its rig is Shared.Enemies.CreatureRigs.SpottedDemon).
+		its rig is Shared.Enemies.VoxelRigs.SpottedDemon).
 	]]
 	SpottedDemon = {
 		asset = "SpottedDemon",
@@ -2096,7 +2091,7 @@ EnemyConfig.Definitions = {
 		WEREWOLF LORD - the Snow's swordsman: a flat sweep that leaves you
 		bleeding, a long thrust, a leap, and below half health a howl after
 		which it fights enraged (ServerScriptService.Creatures.WerewolfLord;
-		its rig is Shared.Enemies.CreatureRigs.WerewolfLord).
+		its rig is Shared.Enemies.VoxelRigs.WerewolfLord).
 	]]
 	WerewolfLord = {
 		asset = "WerewolfLord",
@@ -2146,7 +2141,7 @@ EnemyConfig.Definitions = {
 	--[[
 		BEAGLE - a hound of the Plains, in packs, and an animal: passive until hurt,
 		then it barks the whole pack onto you and they bite (ServerScriptService.
-		Creatures.Beagle, on Creatures.Beast; rig Shared.Enemies.CreatureRigs.Beagle).
+		Creatures.Beagle, on Creatures.Beast; rig Shared.Enemies.VoxelRigs.Beagle).
 	]]
 	Beagle = {
 		asset = "Beagle",
@@ -2199,7 +2194,7 @@ EnemyConfig.Definitions = {
 		BEISA ORYX - a long-horned antelope of the Desert, and an animal: passive
 		until hurt, then the little herd gores from in front and kicks anyone who
 		gets behind (ServerScriptService.Creatures.BeisaOryx, on Creatures.Beast;
-		rig Shared.Enemies.CreatureRigs.BeisaOryx).
+		rig Shared.Enemies.VoxelRigs.BeisaOryx).
 	]]
 	BeisaOryx = {
 		asset = "BeisaOryx",
@@ -2252,7 +2247,7 @@ EnemyConfig.Definitions = {
 		BRONTO - the Lakeland's long-necked giant, and an animal: passive until hurt,
 		then a stomping quake around it, a tail sweep behind it and a bite from
 		the end of its neck (ServerScriptService.Creatures.Bronto, on
-		Creatures.Beast; rig Shared.Enemies.CreatureRigs.Bronto). Very tough.
+		Creatures.Beast; rig Shared.Enemies.VoxelRigs.Bronto). Very tough.
 	]]
 	Bronto = {
 		asset = "Bronto",
@@ -2305,7 +2300,7 @@ EnemyConfig.Definitions = {
 		GREEN RAPTOR - the Desert's pack hunter: the pack circles you, hissing,
 		and darts in to bite one at a time, each running back out before the next
 		goes (ServerScriptService.Creatures.GreenRaptor; its rig is
-		Shared.Enemies.CreatureRigs.GreenRaptor).
+		Shared.Enemies.VoxelRigs.GreenRaptor).
 	]]
 	GreenRaptor = {
 		asset = "GreenRaptor",
@@ -2356,7 +2351,7 @@ EnemyConfig.Definitions = {
 		CAT MONK - the Hallow's staff fighter: dodges a good share of the blows
 		struck at it while it is not attacking, jabs in flurries of three, and
 		trips you with a low spinning sweep (ServerScriptService.Creatures.CatMonk;
-		its rig is Shared.Enemies.CreatureRigs.CatMonk).
+		its rig is Shared.Enemies.VoxelRigs.CatMonk).
 	]]
 	CatMonk = {
 		asset = "CatMonk",
@@ -2420,8 +2415,6 @@ EnemyConfig.Definitions = {
 		spawnBiomes = { "Plains" },
 		spawnWeight = 0.2,
 		packSize = NumberRange.new(1, 1),
-		-- Lobs on a high arc: under a ceiling every shell would hit rock.
-		caves = false,
 
 		speed = 1,
 		aggroRange = 50,
@@ -2461,7 +2454,7 @@ EnemyConfig.Definitions = {
 		PINKY DEMON - the Crimson's brute: a ground pound that sends shockwaves
 		rolling out across the ground - jump them - and a heavy punch up close
 		(ServerScriptService.Creatures.PinkyDemon; its rig is
-		Shared.Enemies.CreatureRigs.PinkyDemon). Very tough.
+		Shared.Enemies.VoxelRigs.PinkyDemon). Very tough.
 	]]
 	PinkyDemon = {
 		asset = "PinkyDemon",
@@ -2512,7 +2505,7 @@ EnemyConfig.Definitions = {
 		HANDLESS NORG - the Corruption's maw: it breathes in and drags everyone
 		in front of it toward its mouth - walk away to break free - then chomps
 		(ServerScriptService.Creatures.HandlessNorg; its rig is
-		Shared.Enemies.CreatureRigs.HandlessNorg).
+		Shared.Enemies.VoxelRigs.HandlessNorg).
 	]]
 	HandlessNorg = {
 		asset = "HandlessNorg",
@@ -2563,7 +2556,7 @@ EnemyConfig.Definitions = {
 		LEMURIAN WARRIOR - the Hallow's acrobat: it vaults clean over your head
 		and lands behind you slashing, and sweeps its blade flat across in front
 		(ServerScriptService.Creatures.LemurianWarrior; its rig is
-		Shared.Enemies.CreatureRigs.LemurianWarrior).
+		Shared.Enemies.VoxelRigs.LemurianWarrior).
 	]]
 	LemurianWarrior = {
 		asset = "LemurianWarrior",
@@ -2615,7 +2608,7 @@ EnemyConfig.Definitions = {
 		laid out, whirling toward you, then stops dizzy - the opening - and up close
 		brings both poles over and down in a double chop
 		(ServerScriptService.Creatures.AxeGolem; its rig is
-		Shared.Enemies.CreatureRigs.AxeGolem).
+		Shared.Enemies.VoxelRigs.AxeGolem).
 	]]
 	AxeGolem = {
 		asset = "AxeGolem",
@@ -2731,7 +2724,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "RainbowSlime",
 
-		spawnBiomes = { "Hallow" },
+		spawnBiomes = { "Hallow", "PrismaticGeode" },
 		spawnWeight = 0.025,
 		packSize = NumberRange.new(1, 1),
 
@@ -2983,7 +2976,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Sporeking",
 
-		spawnBiomes = { "Lakeland" },
+		spawnBiomes = { "MushroomGrotto" },
 		spawnWeight = 0.12,
 		packSize = NumberRange.new(1, 1),
 
@@ -3033,7 +3026,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "RimewyrmDrake",
 
-		spawnBiomes = { "Snow" },
+		spawnBiomes = { "GlacialRift" },
 		spawnWeight = 0.12,
 		packSize = NumberRange.new(1, 1),
 
@@ -3133,7 +3126,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Shardstinger",
 
-		spawnBiomes = { "Hallow" },
+		spawnBiomes = { "PrismaticGeode" },
 		spawnWeight = 0.12,
 		packSize = NumberRange.new(1, 1),
 

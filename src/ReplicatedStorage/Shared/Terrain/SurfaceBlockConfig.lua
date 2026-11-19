@@ -111,6 +111,97 @@ SurfaceBlockConfig.Blocks = {
 		color = Color3.fromRGB(222, 132, 150), material = Enum.Material.Ice,
 		note = "Ice gone rose-red, as the Ice block but crimson.",
 	},
+
+	-- Cave biomes: the skin of their floors, walls and ceilings --------------
+	-- (CaveBiomeConfig `skin` / `accent`). Only the blocks facing the cave air
+	-- wear them; the rock behind is the biome's ordinary stone.
+
+	-- Lush Hollow
+	{
+		id = "MossBlock", like = "Dirt", drop = "Dirt",
+		color = Color3.fromRGB(86, 128, 54), material = Enum.Material.Grass,
+		note = "Thick green moss over dirt, soft and a little uneven: the floor of a Lush Hollow, and patches creeping up its walls.",
+	},
+	{
+		id = "MossyStone", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(104, 118, 92), material = Enum.Material.Slate,
+		note = "Grey stone with moss in its cracks and seams: the walls of a Lush Hollow.",
+	},
+	{
+		id = "RootedDirt", like = "Dirt", drop = "Dirt",
+		color = Color3.fromRGB(116, 84, 58), material = Enum.Material.Ground,
+		note = "Dark dirt threaded with pale roots: the ceiling of a Lush Hollow, where the surface plants reach down.",
+	},
+
+	-- Glowshroom Grotto
+	{
+		id = "Mycelium", like = "Grass", drop = "Dirt",
+		color = Color3.fromRGB(58, 92, 168), material = Enum.Material.Grass,
+		note = "Mud topped with deep-blue mushroom grass, a few faintly glowing cyan specks: the floor of a Glowshroom Grotto.",
+	},
+	{
+		id = "MushroomMud", like = "Dirt", drop = "Dirt",
+		color = Color3.fromRGB(62, 54, 66), material = Enum.Material.Mud,
+		note = "Dark violet-brown mud with blue threads of mycelium through it: the walls and ceiling of a Glowshroom Grotto.",
+	},
+
+	-- Glacial Rift
+	{
+		id = "GlacierIce", like = "Stone", drop = "Snow",
+		color = Color3.fromRGB(104, 166, 226), material = Enum.Material.Ice,
+		note = "Dense old blue ice with trapped bubbles and dark cracks, opaque: the walls and ceiling of a Glacial Rift.",
+	},
+	{
+		id = "Permafrost", like = "Dirt", drop = "Dirt",
+		color = Color3.fromRGB(138, 152, 160), material = Enum.Material.Ground,
+		note = "Frozen grey-brown earth glazed with frost: the floor of a Glacial Rift.",
+	},
+
+	-- Magma Depths
+	{
+		id = "Basalt", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(78, 74, 82), material = Enum.Material.Basalt,
+		note = "Near-black basalt with faint columnar seams: the walls and ceiling of the Magma Depths.",
+	},
+	{
+		id = "Ashstone", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(112, 102, 98), material = Enum.Material.Slate,
+		note = "Grey stone dusted with ash, a few dull embers: the floor of the Magma Depths between the magma patches.",
+	},
+	{
+		id = "MagmaRock", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(204, 86, 34), material = Enum.Material.CrackedLava,
+		note = "Black crust split by glowing orange cracks (emissive, not neon-bright): patches of the Magma Depths floor.",
+	},
+
+	-- Prismatic Geode
+	{
+		id = "Calcite", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(228, 226, 218), material = Enum.Material.Limestone,
+		note = "Smooth chalk-white calcite: the floor of a Prismatic Geode, the layer between its shell and its crystal.",
+	},
+	{
+		id = "GeodeCrystal", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(170, 118, 230), material = Enum.Material.Glass,
+		note = "Faceted violet crystal shading to pink and cyan, opaque: the walls and ceiling of a Prismatic Geode.",
+	},
+
+	-- Starfall Hollow (rare: about one world in fifty)
+	{
+		id = "Meteorite", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(46, 42, 58), material = Enum.Material.Basalt,
+		note = "Pitted near-black space rock with a faint violet sheen and tiny white specks: the walls and ceiling of a Starfall Hollow.",
+	},
+	{
+		id = "Stardust", like = "Sand", drop = "Sand",
+		color = Color3.fromRGB(70, 66, 104), material = Enum.Material.Sand,
+		note = "Dark blue-violet dust with glittering pale specks, like a night sky on the ground: the floor of a Starfall Hollow.",
+	},
+	{
+		id = "StarIron", like = "Stone", drop = "Stone",
+		color = Color3.fromRGB(150, 170, 220), material = Enum.Material.Foil,
+		note = "Meteorite shot through with bright blue-white metal veins: patches in a Starfall Hollow's walls.",
+	},
 }
 
 -- id -> entry

@@ -1,63 +1,32 @@
 --[[
 	EnemySpawner
 
-	Puts enemies in the world around players, in the biomes those enemies
-	belong to.
+	Puts the world's creatures in it, at fixed SITES. The long note, and every
+	number, is EnemyConfig.Spawning:
 
-		EnemyConfig.Definitions.Ghost.spawnBiomes = { "Corruption" }
-		         |
-		    a hidden point in a living cell, every few seconds
-		         |
-		    EnemyService.spawnPack
+	    world seed -> a site in about one chunk in nine, and on cave floors
+	         |
+	    a player comes within populateChunks of it
+	         |
+	    filled the moment its chunk is drawn, or later where nobody can see it
+	         |
+	    put away when everyone is far and nobody is looking; remembered
 
-	Every number it uses is EnemyConfig.Spawning, and every enemy's territory is
-	its own `spawnBiomes`. So this file never names a creature or a biome, and
-	adding either is a line over there.
+	Nothing here names a creature or a biome: each creature's `spawnBiomes`
+	says where it lives.
 
-	IT SPAWNS AROUND PLAYERS, AND MUST NOT LOOK LIKE IT
+	WHY SITES. The old spawner rolled a pack near each player every few
+	seconds, wherever the camera was not pointing, and took it away thirty
+	seconds later. The same stretch was empty one minute and held three
+	packs the next, cave rolls mostly landed in rock, and a pack you walked
+	away from vanished while you watched it. A site is part of the place:
+	evenly spread, the same creature on the same hill, filled as the terrain
+	streams in, and only ever filled or emptied where no one can see it.
 
-	There is nothing to gain from populating chunks nobody is standing in: they
-	would be a tick's work each and a despawn timer nobody ever sees expire. So
-	this works outward from players, and then spends most of its effort hiding
-	that fact - see the long note on EnemyConfig.Spawning for the three things
-	that do the hiding and why each is there.
-
-	The one worth repeating here is the CELL. Whether a patch of world holds
-	anything at all is a hash of its coordinates, not a roll: the same stretch
-	is barren every time you cross it, and the next valley over is not. Nothing
-	else in this file would stop a player concluding that mobs appear because
-	they are standing there, because without it that is precisely what happens.
-
-	A CREATURE MAY BELONG TO ONE LANDFORM OF A BIOME
-
-	`spawnBiomes` may name a landform by its label ("Lakeland") instead of a
-	biome. Where the ground is that landform, and it has creatures of its own,
-	they are what spawns there instead of the biome's. That is where the old
-	Swamp's creatures live now: in the Plains' lakeland, and nowhere else on
-	the Plains.
-
-	CAVES ARE THEIR OWN LAYER
-
-	A player underground gets packs in the cave around them, and only of the
-	creatures that walk or hop there (no flyers, no passive animals); a
-	player on the surface never gets a pack in a cave below. Underground is
-	measured against the generated ground (BiomeMap.sampleColumn), the same
-	Depth PlayerBiome publishes. See the UNDERGROUND note on
-	EnemyConfig.Spawning for the numbers and why each differs.
-
-	THE BIOME IS READ AT THE SPAWN, NOT UNDER THE PLAYER
-
-	It reaches a hundred and fifty studs now, which is far enough to be over a
-	border, and putting a Ghost in the Plains because the player is standing in
-	Corruption would undo the point of having biomes own their creatures. One
-	extra BiomeMap.sampleColumn per accepted placement.
-
-	NOTHING IS GUARANTEED
-
-	Every spawn goes through EnemyService.spawn, which enforces MaxAlive and can
-	refuse - and an attempt is abandoned if the terrain is not ready to be asked
-	what biome it is. A refusal is not an error here; it is a busy server saying
-	no, and the next attempt is six seconds away.
+	DEBUG. Attributes on this script: Sites (filled now), Wild (their
+	creatures), Waiting (sites in view, waiting for the camera to turn).
+	Setting the attribute Reset (to anything) forgets every empty site's
+	cooldown and memory.
 ]]
 
 local Players = game:GetService("Players")
@@ -72,13 +41,18 @@ if require(Shared:WaitForChild("PlaceConfig")).isIsland() then
 	return
 end
 
+local TerrainShared = Shared:WaitForChild("Terrain")
 local EnemyConfig = require(Shared:WaitForChild("Enemies"):WaitForChild("EnemyConfig"))
-local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
-local BiomeMap = require(Shared.Terrain:WaitForChild("BiomeMap"))
-
+local TerrainConfig = require(TerrainShared:WaitForChild("TerrainConfig"))
+local TerrainGrid = require(TerrainShared:WaitForChild("TerrainGrid"))
+local BiomeMap = require(TerrainShared:WaitForChild("BiomeMap"))
+local CaveMap = require(TerrainShared:WaitForChild("CaveMap"))
+local CaveBiomeMap = require(TerrainShared:WaitForChild("CaveBiomeMap"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
 local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
+local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
 
 local DEBUG = false
 local function log(...)
@@ -88,405 +62,783 @@ local function log(...)
 end
 
 local S = EnemyConfig.Spawning
-local STUD_SIZE = TerrainConfig.StudSize
+local Definitions = EnemyConfig.Definitions
+local STUD = TerrainConfig.StudSize
+local CHUNK_STUDS = TerrainConfig.ChunkStuds
+local chunkKey = TerrainGrid.chunkKey
+local isChunkInBounds = TerrainGrid.isChunkInBounds
 
--- The clearing round the world spawn; see EnemyConfig.Spawning.safeBlocks.
-local SAFE_RADIUS = S.safeBlocks * STUD_SIZE
+local PASS_SECONDS = 0.25
+local RELEASE_EVERY = 4 -- fill passes between put-away passes
+local PLAN_SECONDS = 8 -- a waiting site's chosen spot is trusted this long
+local BLOCKED_SECONDS = 20 -- a site with no room for anything is asked again after this
+local CACHE_LIMIT = 8000 -- layout entries kept before the caches are cleared
+
+-- Sites keep their whole pack out of the spawn clearing.
+local SAFE_RADIUS = S.safeBlocks * STUD + S.packSpread
+local COS_HIDDEN = math.cos(math.rad(S.hiddenAngle))
+-- EnemyService.findStandingSpot's own room, for anything that fits in it.
+local DEFAULT_CLEARANCE = Vector3.new(6, 8, 6)
 
 --[[
-	biome name -> the enemies that live there, built once from the definitions.
-
-	Inverted at startup rather than searched per spawn: the search is small
-	either way, but building it here means an enemy naming a biome that does not
-	exist shows up as an empty list rather than as silence.
+	Where -> who lives there, from every creature's `spawnBiomes`. Sorted, so
+	a site's roll names the same creature in every session.
 ]]
-local byBiome: { [string]: { string } } = {}
--- The same, for underground: only what can live in a cave.
-local byBiomeCave: { [string]: { string } } = {}
-
--- Walkers and hoppers only. A flyer passes through rock and a bird in a
--- cave reads wrong; a passive animal has no business down there.
-local function livesInCaves(definition): boolean
-	if definition.caves ~= nil then
-		return definition.caves == true
+local habitats: { [string]: { string } } = {}
+for name, def in pairs(Definitions) do
+	if type(def.spawnBiomes) == "table" then
+		for _, where in ipairs(def.spawnBiomes) do
+			local list = habitats[where]
+			if not list then
+				list = {}
+				habitats[where] = list
+			end
+			table.insert(list, name)
+		end
 	end
-	return definition.movement ~= "Fly" and not definition.passive
+end
+for _, list in pairs(habitats) do
+	table.sort(list)
 end
 
-local function addTo(lists, biome: string, name: string)
-	local list = lists[biome]
-	if not list then
-		list = {}
-		lists[biome] = list
-	end
-	table.insert(list, name)
+-- ---------------------------------------------------------------------------
+-- The layout: pure functions of the seed, like the terrain
+-- ---------------------------------------------------------------------------
+
+local seed = nil
+
+--[[
+	A fixed number in [0, 1) for (a, b, salt) in this world. Random seeded
+	exactly rather than multiply-and-xor, which overflows Luau's doubles long
+	before it has finished mixing. Never in a per-block loop: a few hundred
+	calls per chunk that comes into range, then cached.
+]]
+local function roll(a: number, b: number, salt: number): number
+	return Random.new((a * 73856093 + b * 19349663 + salt * 83492791 + seed) % 4294967291):NextNumber()
 end
 
-for name, definition in pairs(EnemyConfig.Definitions) do
-	local biomes = definition.spawnBiomes
+local chunkRolls = {} -- chunk key -> its roll
+local surfaceSites = {} -- chunk key -> site, or false
+local caveSites = {} -- chunk key -> site, or false
+local cached = 0
 
-	if type(biomes) == "table" then
-		local caves = livesInCaves(definition)
-		for _, biome in ipairs(biomes) do
-			addTo(byBiome, biome, name)
-			if caves then
-				addTo(byBiomeCave, biome, name)
+local function chunkRoll(cx: number, cz: number): number
+	local key = chunkKey(cx, cz)
+	local value = chunkRolls[key]
+	if not value then
+		value = roll(cx, cz, 1)
+		chunkRolls[key] = value
+		cached += 1
+	end
+	return value
+end
+
+--[[
+	The chunk's surface site: there is one when its roll beats all eight
+	neighbours'. About one chunk in nine, never two side by side, and nothing
+	about it depends on which chunks happen to be loaded.
+]]
+local function surfaceSite(cx: number, cz: number)
+	local key = chunkKey(cx, cz)
+	local site = surfaceSites[key]
+	if site ~= nil then
+		return site
+	end
+
+	site = false
+	local mine = chunkRoll(cx, cz)
+	local best = true
+	for dx = -1, 1 do
+		for dz = -1, 1 do
+			if (dx ~= 0 or dz ~= 0) and chunkRoll(cx + dx, cz + dz) >= mine then
+				best = false
 			end
 		end
 	end
-end
-
--- Sorted, so which slime a given roll produces does not depend on the order
--- pairs() happened to walk the definitions in this session.
-for _, list in pairs(byBiome) do
-	table.sort(list)
-end
-for _, list in pairs(byBiomeCave) do
-	table.sort(list)
-end
-
-local random = Random.new()
-
---[[
-	One of a biome's creatures, by each one's `spawnWeight` (1 when unset), so
-	a rare creature can share a biome without being as common as the rest.
-]]
-local function pickWeighted(candidates: { string }): string
-	local total = 0
-	for _, name in ipairs(candidates) do
-		total += EnemyConfig.Definitions[name].spawnWeight or 1
+	if best then
+		site = { key = "s" .. key, cx = cx, cz = cz, cave = false, pick = roll(cx, cz, 2), size = roll(cx, cz, 3) }
 	end
 
-	local roll = random:NextNumber(0, total)
-	for _, name in ipairs(candidates) do
-		roll -= EnemyConfig.Definitions[name].spawnWeight or 1
-		if roll <= 0 then
-			return name
+	surfaceSites[key] = site
+	cached += 1
+	return site
+end
+
+--[[
+	The chunk's cave site: in `caveShare` of chunks, the cave floor CaveMap
+	planned here (a node of a tunnel, room or cavern, seated on its carved
+	floor) that its roll prefers, deep enough not to be an entrance.
+]]
+local function caveSite(cx: number, cz: number)
+	local key = chunkKey(cx, cz)
+	local site = caveSites[key]
+	if site ~= nil then
+		return site
+	end
+	if not CaveMap.isReady() then
+		return false
+	end
+
+	site = false
+	if roll(cx, cz, 20) < S.caveShare then
+		local best, bestRoll = nil, -1
+		for _, candidate in ipairs(CaveMap.getCandidatesInChunk(cx, cz)) do
+			if candidate.floorSupported
+				and candidate.clearance >= 3
+				and candidate.depth >= S.caveDepth + S.caveSiteDepth
+			then
+				local value = roll(candidate.x, candidate.z, 21 + candidate.y)
+				if value > bestRoll then
+					best, bestRoll = candidate, value
+				end
+			end
+		end
+		if best then
+			site = {
+				key = "c" .. key,
+				cx = cx,
+				cz = cz,
+				cave = true,
+				bx = best.x,
+				by = best.y,
+				bz = best.z,
+				pick = roll(cx, cz, 22),
+				size = roll(cx, cz, 23),
+			}
 		end
 	end
-	return candidates[#candidates]
+
+	caveSites[key] = site
+	cached += 1
+	return site
+end
+
+local function clearLayout()
+	table.clear(chunkRolls)
+	table.clear(surfaceSites)
+	table.clear(caveSites)
+	cached = 0
+end
+
+-- ---------------------------------------------------------------------------
+-- What a site holds, and where it stands
+-- ---------------------------------------------------------------------------
+
+-- A creature's size at the most its spawn jitter can make it.
+local sizes = {}
+local function sizeOf(name: string): Vector3
+	local size = sizes[name]
+	if size then
+		return size
+	end
+
+	size = Vector3.new(4, 4, 4)
+	local folder = ReplicatedStorage:FindFirstChild(EnemyConfig.AssetsFolder)
+	local template = folder and EnemyConfig.findAsset(folder, Definitions[name].asset)
+	if template and template:IsA("Model") then
+		size = template:GetExtentsSize()
+	elseif template and template:IsA("BasePart") then
+		size = template.Size
+	end
+	size *= 1 + (Definitions[name].sizeVariance or EnemyConfig.SizeVariance)
+
+	sizes[name] = size
+	return size
+end
+
+-- Studs a flyer waits above the ground: its hover height and a little more.
+local function liftOf(def): number
+	return if def.movement == "Fly" then (def.hoverHeight or 2) + S.flyerLift else 0
+end
+
+local function clearanceFor(name: string): Vector3
+	local size = sizeOf(name)
+	local wide = math.max(DEFAULT_CLEARANCE.X, math.max(size.X, size.Z) + 1)
+	local tall = math.max(DEFAULT_CLEARANCE.Y, size.Y + 1 + liftOf(Definitions[name]))
+	return Vector3.new(wide, tall, wide)
+end
+
+local function outsideClearing(x: number, z: number): boolean
+	return x * x + z * z >= SAFE_RADIUS * SAFE_RADIUS
+end
+
+-- The `try`th fixed point in the site's chunk, if it is open ground (not
+-- water, a tree, a cliff, or a cave mouth) with `clearance` of room.
+local function surfaceSpot(site, clearance: Vector3, try: number): Vector3?
+	local span = CHUNK_STUDS - 2 * S.edgeMargin
+	local x = site.cx * CHUNK_STUDS + S.edgeMargin + roll(site.cx, site.cz, 30 + try) * span
+	local z = site.cz * CHUNK_STUDS + S.edgeMargin + roll(site.cx, site.cz, 60 + try) * span
+	if not outsideClearing(x, z) then
+		return nil
+	end
+
+	local ok, height = pcall(BiomeMap.sampleColumn, math.floor(x / STUD), math.floor(z / STUD))
+	if not ok or type(height) ~= "number" then
+		return nil
+	end
+
+	local y = EnemyService.findStandingSpot(x, z, height * STUD, 4, clearance)
+	if not y or height - math.floor(y / STUD) >= S.caveDepth then
+		return nil
+	end
+	return Vector3.new(x, y, z)
+end
+
+-- The planned floor cell, else the nearest of its neighbours with room: a
+-- cave floor is rarely flat, and a step beside the cell fills the room
+-- check (measured: six cave sites in seven refused on the cell alone).
+local CAVE_STEPS = {
+	{ 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 },
+	{ 1, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 },
+	{ 2, 0 }, { -2, 0 }, { 0, 2 }, { 0, -2 },
+}
+
+local function caveSpot(site, clearance: Vector3): Vector3?
+	for _, step in ipairs(CAVE_STEPS) do
+		local x, z = (site.bx + step[1] + 0.5) * STUD, (site.bz + step[2] + 0.5) * STUD
+		if outsideClearing(x, z) then
+			local y = EnemyService.findStandingSpot(x, z, site.by * STUD, 2, clearance)
+			if y then
+				return Vector3.new(x, y, z)
+			end
+		end
+	end
+	return nil
+end
+
+local function findSpot(site, clearance: Vector3): Vector3?
+	if site.cave then
+		return caveSpot(site, clearance)
+	end
+	for try = 1, S.spotTries do
+		local spot = surfaceSpot(site, clearance, try)
+		if spot then
+			return spot
+		end
+	end
+	return nil
+end
+
+-- Who lives where `spot` is: the cave biome's own, else any cave's; on the
+-- surface a landform's own, else the biome's.
+local function habitatAt(site, spot: Vector3): { string }?
+	local bx, bz = math.floor(spot.X / STUD), math.floor(spot.Z / STUD)
+
+	if site.cave then
+		local ok, height = pcall(BiomeMap.sampleColumn, bx, bz)
+		local zone = if ok and type(height) == "number"
+			then CaveBiomeMap.biomeAtPoint(bx, math.floor(spot.Y / STUD), bz, height)
+			else nil
+		return (zone and habitats[zone]) or habitats.Caves
+	end
+
+	local ok, biome, _place, landform = pcall(BiomeMap.describe, bx, bz)
+	if not ok or type(biome) ~= "string" then
+		return nil
+	end
+	return (landform and habitats[landform]) or habitats[biome]
+end
+
+-- One of `list` by weight, at the fixed point `at` in [0, 1), leaving out `skip`.
+local function pickFrom(list: { string }, at: number, skip): string?
+	local total = 0
+	for _, name in ipairs(list) do
+		if not skip[name] then
+			total += Definitions[name].spawnWeight or 1
+		end
+	end
+	if total <= 0 then
+		return nil
+	end
+
+	local left = at * total
+	local last = nil
+	for _, name in ipairs(list) do
+		if not skip[name] then
+			last = name
+			left -= Definitions[name].spawnWeight or 1
+			if left <= 0 then
+				return name
+			end
+		end
+	end
+	return last
 end
 
 --[[
-	Whether a patch of world holds anything at all.
-
-	A hash of the cell's coordinates, so it is FIXED: the same clearing is
-	lifeless every time you walk through it and the wood beyond it is not. That
-	is the whole trick - a roll would give the same overall rate and none of the
-	meaning, because a place that is empty only until you look again is not a
-	place that is empty.
-
-	Random.new(seed) rather than arithmetic hashing because Luau's numbers are
-	doubles and the usual multiply-and-xor overflows 2^53 long before it has
-	finished mixing; seeding a real generator is exact, obviously uniform, and
-	this runs once per attempt rather than once per block.
+	What this site holds and where it stands, or nil when nothing that lives
+	here has room. A creature too big for every spot gives way to the next
+	pick that fits: a Kraken's site in a narrow cove holds crabs.
 ]]
-local CELL_SEED = 8675309
+local function planFor(site)
+	local skip = {}
+	for _ = 1, 4 do
+		local spot = findSpot(site, DEFAULT_CLEARANCE)
+		local list = spot and habitatAt(site, spot)
+		local name = list and pickFrom(list, site.pick, skip)
+		if not name then
+			return nil
+		end
 
-local function cellIsAlive(x: number, z: number): boolean
-	local cx = math.floor(x / S.cellSize)
-	local cz = math.floor(z / S.cellSize)
-
-	local value = Random.new(cx * 73856093 + cz * 19349663 + CELL_SEED):NextNumber()
-	return value >= S.emptyCells
+		local clearance = clearanceFor(name)
+		if clearance ~= DEFAULT_CLEARANCE then
+			spot = findSpot(site, clearance)
+		end
+		if spot then
+			return { name = name, spot = spot, clearance = clearance }
+		end
+		skip[name] = true
+	end
+	return nil
 end
+
+local function packCount(def, at: number): number
+	local range = def.packSize
+	local low = if range then range.Min else S.groupMin
+	local high = if range then range.Max else S.groupMax
+	return math.min(high, low + math.floor(at * (high - low + 1)))
+end
+
+-- ---------------------------------------------------------------------------
+-- Who could see what
+-- ---------------------------------------------------------------------------
 
 --[[
 	Where each player's CAMERA is pointing, as their client last said
-	(StarterPlayerScripts.CameraFacing): player -> { look, at }.
-
-	The character's facing was used before, and it is the wrong thing to ask:
-	stand still and swing the camera round and the body does not turn with
-	it, so a pack was "behind" you while you were looking straight at it.
-	The body's facing is still the fallback when a client has not reported
-	lately.
+	(StarterPlayerScripts.CameraFacing): standing still and swinging the
+	camera round does not turn the body, so the body's facing is only the
+	fallback when a client has not reported lately.
 ]]
 local CameraFacing = Remotes.ensure("CameraFacing", "UnreliableRemoteEvent")
 local cameraLook = setmetatable({}, { __mode = "k" })
 local CAMERA_LOOK_FRESH = 3 -- seconds a report is trusted for
 
-CameraFacing.OnServerEvent:Connect(function(player, look)
+CameraFacing.OnServerEvent:Connect(function(player, look, offset)
 	-- Only ever used to hide spawns from this player, so a lie gains nothing;
 	-- checked anyway so a bad value cannot break the maths below.
 	if typeof(look) == "Vector3" and look == look and look.Magnitude > 0.5 and look.Magnitude < 1.5 then
-		cameraLook[player] = { look = look.Unit, at = os.clock() }
+		-- Where the camera sits from the character: a third-person camera
+		-- sees over ridges the head does not (measured: wasps appearing in
+		-- view behind a rise the head's line of sight grazed).
+		local valid = typeof(offset) == "Vector3" and offset == offset and offset.Magnitude < 80
+		cameraLook[player] = { look = look.Unit, offset = if valid then offset else nil, at = os.clock() }
 	end
 end)
 
-local function viewDirection(player: Player, root: BasePart): Vector3
+-- The camera's look and its offset from the character, or the body's facing
+-- and nil when the client has not reported lately.
+local function viewDirection(player: Player, root: BasePart): (Vector3, Vector3?)
 	local reported = cameraLook[player]
 	if reported and os.clock() - reported.at < CAMERA_LOOK_FRESH then
-		return reported.look
+		return reported.look, reported.offset
 	end
-	return root.CFrame.LookVector
+	return root.CFrame.LookVector, nil
+end
+
+-- Each player's last view, so somebody between lives still counts as being
+-- there: dying must not empty the land round you.
+local lastView = setmetatable({}, { __mode = "k" })
+
+local function gatherViewers()
+	local list = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local view = nil
+
+		if root then
+			local position = root.Position
+			local look, cameraOffset = viewDirection(player, root)
+			local flat = Vector3.new(look.X, 0, look.Z)
+			local depth = player:GetAttribute("Depth")
+			view = {
+				position = position,
+				eye = position + Vector3.new(0, 2, 0),
+				camera = if cameraOffset then position + cameraOffset else nil,
+				look = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(0, 0, -1),
+				cx = math.floor(position.X / CHUNK_STUDS),
+				cz = math.floor(position.Z / CHUNK_STUDS),
+				depth = if type(depth) == "number" then depth else 0,
+				alive = humanoid ~= nil and humanoid.Health > 0,
+			}
+			lastView[player] = view
+		else
+			view = lastView[player]
+			if view then
+				view.alive = false
+			end
+		end
+
+		if view then
+			table.insert(list, view)
+		end
+	end
+	return list
 end
 
 local sightRay = RaycastParams.new()
 sightRay.FilterType = Enum.RaycastFilterType.Include
 sightRay.IgnoreWater = true
+local sightRoot = nil
 
---[[
-	Whether a point is somewhere the player could watch something arrive at.
-
-	Inside the cone the camera is looking down, AND either close (anything
-	inside hiddenWithin, wall or no wall: nobody wants a pack turning up a few
-	steps ahead) or actually visible - nothing solid between the player's
-	eyes and the spot. A pack can still turn up ahead of you, but only behind
-	a hill or round a corner, which is where you would come across it anyway.
-]]
-local function clearLine(eye: Vector3, offset: Vector3): boolean
+local function clearLine(from: Vector3, offset: Vector3): boolean
 	local terrain = workspace:FindFirstChild("GeneratedTerrain")
 	if not terrain then
 		return true
 	end
-	sightRay.FilterDescendantsInstances = { terrain }
-	return workspace:Raycast(eye, offset, sightRay) == nil
+	if terrain ~= sightRoot then
+		sightRoot = terrain
+		sightRay.FilterDescendantsInstances = { terrain }
+	end
+	return workspace:Raycast(from, offset, sightRay) == nil
 end
 
 --[[
-	`hiddenWithin` is the near limit inside the cone. `anyDirection` is for
-	caves: there a spot the player can see from where they stand counts as
-	in sight whichever way the camera points, because sight lines underground
-	are short and turning round is all it takes.
+	Whether `view` could see something `tall` studs high standing at `point`.
+
+	On the surface: inside the camera's cone, and either near (hiddenWithin -
+	nobody wants a pack turning up a few steps ahead, wall or no wall) or in
+	plain line of sight. Behind you or round a hill does not count. Under the
+	ground sight lines are short and turning round is all it takes, so there
+	any direction counts and only rock hides. Nearer than nearAlways is seen
+	whatever the camera does: it is right next to you.
+
+	Lines go to the creature's TOP, from the head and from the camera: a
+	head over a ridge is a head you can see.
 ]]
-local function inPlainSight(
-	eye: Vector3,
-	look: Vector3,
-	point: Vector3,
-	hiddenWithin: number,
-	anyDirection: boolean
-): boolean
-	local offset = point - eye
+local function clearToEither(view, target: Vector3): boolean
+	return clearLine(view.eye, target - view.eye)
+		or (view.camera ~= nil and clearLine(view.camera, target - view.camera))
+end
+
+local function sees(view, point: Vector3, tall: number, cave: boolean): boolean
+	local target = point + Vector3.new(0, tall, 0)
+	local offset = target - view.eye
 	local distance = offset.Magnitude
-	if distance <= 0 then
-		return false
+	if distance < S.nearAlways then
+		return true
 	end
 
-	if anyDirection and clearLine(eye, offset) then
-		return true
+	if cave or view.depth >= S.caveDepth then
+		return distance < S.caveSightRange and clearToEither(view, target)
 	end
 
 	local flat = Vector3.new(offset.X, 0, offset.Z)
-	local facing = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude <= 0 or facing.Magnitude <= 0 then
+	if flat.Magnitude < 1e-3 or flat.Unit:Dot(view.look) < COS_HIDDEN then
 		return false
 	end
-
-	if flat.Unit:Dot(facing.Unit) < math.cos(math.rad(S.hiddenAngle)) then
-		return false
-	end
-
-	if distance < hiddenWithin then
-		return true
-	end
-
-	-- Underground the line was already tested above.
-	return not anyDirection and clearLine(eye, offset)
+	return distance < S.hiddenWithin or clearToEither(view, target)
 end
 
---[[
-	The biome at a position, or nil if the terrain cannot answer yet.
-
-	pcall because BiomeMap wants init() to have been called and server script
-	order is undefined - this can genuinely run first. Nothing spawns until the
-	terrain is up, which is correct: there would be no ground to stand on.
-]]
-local function biomeAt(x: number, z: number, lists): string?
-	local ok, biomeName, _place, landform = pcall(
-		BiomeMap.describe,
-		math.floor(x / STUD_SIZE),
-		math.floor(z / STUD_SIZE)
-	)
-
-	if not ok or type(biomeName) ~= "string" then
-		return nil
-	end
-
-	-- A landform with creatures of its own answers for itself.
-	if landform and lists[landform] then
-		return landform
-	end
-
-	return biomeName
-end
-
---[[
-	Blocks of generated ground above a point (0 on the surface), or nil when
-	the terrain cannot answer yet. The same measure as PlayerBiome's Depth.
-]]
-local function depthAt(x: number, y: number, z: number): number?
-	local ok, height = pcall(
-		BiomeMap.sampleColumn,
-		math.floor(x / STUD_SIZE),
-		math.floor(z / STUD_SIZE)
-	)
-	if not ok or type(height) ~= "number" then
-		return nil
-	end
-	return height - math.floor(y / STUD_SIZE)
-end
-
--- Enemies near the player in the same layer: within `band` blocks of
--- height, so the surface over a cave does not fill the cave's cap.
-local function nearbyCount(position: Vector3, band: number): number
-	local count = 0
-	local reach = band * STUD_SIZE
-
-	EnemyService.forEachNear(position, S.countRadius, function(_, at)
-		if math.abs(at.Y - position.Y) <= reach then
-			count += 1
+local function anyoneSees(views, point: Vector3, tall: number, cave: boolean): boolean
+	for _, view in ipairs(views) do
+		if sees(view, point, tall, cave) then
+			return true
 		end
-	end)
+	end
+	return false
+end
 
+--[[
+	Whether something may appear at `point` now. In a chunk that has only
+	just been drawn nobody was looking at it, so only distance matters: a
+	teleport or a join builds the chunk you land in too, and its site must
+	not fill on top of you (`freshNear`).
+]]
+local function mayAppear(views, point: Vector3, tall: number, cave: boolean, fresh: boolean): boolean
+	if not fresh then
+		return not anyoneSees(views, point, tall, cave)
+	end
+	for _, view in ipairs(views) do
+		if (point - view.position).Magnitude < S.freshNear then
+			return false
+		end
+	end
+	return true
+end
+
+local function chunkShownAt(cx: number, cz: number): number?
+	-- Out of the world the key packing would name some other chunk.
+	if not isChunkInBounds(cx, cz) then
+		return nil
+	end
+	local chunk = TerrainManager:GetChunk(cx, cz)
+	return chunk and chunk.shownAt
+end
+
+-- ---------------------------------------------------------------------------
+-- Filling and putting away
+-- ---------------------------------------------------------------------------
+
+--[[
+	site key -> what has happened there. Only for sites that hold something or
+	remember something; a site nobody has been near has no state at all.
+
+	  members        model -> true, the creatures it put out
+	  count          how many of them are still about
+	  putAway, lost  this round's tally: put away by us, gone otherwise
+	  remaining      a thinned pack's size, until rememberUntil
+	  cooldownUntil  killed: empty until then
+	  plan           { name, spot, clearance } chosen while waiting, at planAt
+	  blockedUntil   no room for anything here; asked again then
+]]
+local states = {}
+local waiting = 0
+
+local function stateOf(site)
+	local state = states[site.key]
+	if not state then
+		state = { site = site, members = {}, count = 0, putAway = 0, lost = 0 }
+		states[site.key] = state
+	end
+	return state
+end
+
+local random = Random.new()
+
+--[[
+	Fills a site now if it should be and can be. Returns whether it searched
+	for a spot (the expensive part, which the caller rations).
+]]
+local function tryFill(site, views, fresh: boolean, now: number): boolean
+	local state = states[site.key]
+	if state and (state.count > 0
+		or (state.cooldownUntil and now < state.cooldownUntil)
+		or (state.blockedUntil and now < state.blockedUntil))
+	then
+		return false
+	end
+	state = state or stateOf(site)
+
+	local searched = false
+	if not state.plan or now - state.planAt > PLAN_SECONDS then
+		searched = true
+		state.plan = planFor(site)
+		state.planAt = now
+		if not state.plan then
+			state.blockedUntil = now + BLOCKED_SECONDS
+			return true
+		end
+	end
+
+	local plan = state.plan
+	local def = Definitions[plan.name]
+	local lift = Vector3.new(0, liftOf(def), 0)
+	local tall = sizeOf(plan.name).Y
+
+	-- Already on somebody's screen (or, in a new chunk, right beside them):
+	-- wait for them to look away or move off.
+	if not mayAppear(views, plan.spot + lift, tall, site.cave, fresh) then
+		waiting += 1
+		return searched
+	end
+
+	local count = state.remaining or packCount(def, site.size)
+	for index = 1, count do
+		local at = if index == 1 then plan.spot else nil
+		-- The rest scatter round the first, each on ground of its own, and
+		-- out of sight too unless the chunk is new.
+		local tries = if index == 1 then 0 else 4
+		for _ = 1, tries do
+			local x = plan.spot.X + random:NextNumber(-1, 1) * S.packSpread
+			local z = plan.spot.Z + random:NextNumber(-1, 1) * S.packSpread
+			local y = EnemyService.findStandingSpot(x, z, plan.spot.Y, 3, plan.clearance)
+			if y then
+				local here = Vector3.new(x, y, z)
+				if mayAppear(views, here + lift, tall, site.cave, fresh) then
+					at = here
+					break
+				end
+			end
+		end
+
+		local model = at and EnemyService.spawn(plan.name, at + lift, true)
+		if model then
+			state.members[model] = true
+			state.count += 1
+		end
+	end
+
+	if state.count > 0 then
+		log(string.format("%d %s at %.0f,%.0f,%.0f%s", state.count, plan.name, plan.spot.X, plan.spot.Y, plan.spot.Z,
+			if fresh then " (new chunk)" else ""))
+		state.remaining, state.rememberUntil, state.plan = nil, nil, nil
+	end
+	return true
+end
+
+local function crowdAround(position: Vector3): number
+	local count = 0
+	EnemyService.forEachNear(position, S.countRadius, function()
+		count += 1
+	end)
 	return count
 end
 
-local function attempt(player: Player)
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local function fillPass(views, now: number)
+	local budget = S.perPass
+	waiting = 0
 
-	-- Nothing spawns around a corpse, or around somebody still loading in.
-	if not (root and humanoid) or humanoid.Health <= 0 then
-		return
-	end
-
-	local position = root.Position
-	local look = viewDirection(player, root)
-	local eye = position + Vector3.new(0, 2, 0)
-
-	local playerDepth = depthAt(position.X, position.Y, position.Z)
-	if not playerDepth then
-		return
-	end
-	local underground = playerDepth >= S.caveDepth
-
-	local band = if underground then S.caveHeightBand else S.heightBand
-	local cap = if underground then S.caveCap else S.perPlayerCap
-	if nearbyCount(position, band) >= cap then
-		return
-	end
-
-	--[[
-		Is this a place that holds anything?
-
-		Tested on the PLAYER, before anything else, and it is not retried. That
-		is the difference between a mask and a decoration: testing the candidate
-		instead would let the retries below shop around until one of them landed
-		in a living cell, which is a fixed hash producing exactly the same
-		steady drip it was supposed to break up.
-
-		Here it means a barren stretch is barren while you are standing in it,
-		for as long as you stand there, every time you come back.
-	]]
-	if not cellIsAlive(position.X, position.Z) then
-		return
-	end
-
-	if random:NextNumber() > S.chance then
-		return
-	end
-
-	--[[
-		Several throws at the dartboard, and the first one out of sight wins.
-		Each is an independent angle AND distance across the whole band - not a
-		fixed radius - so nothing arrives at a recognisable range.
-
-		The retries exist only to stop LOOKING AROUND being a way to switch
-		spawning off; whether anything spawns here at all was already decided,
-		above, and is not up for a second opinion.
-
-		The check rejects rather than nudges. A rejected point shuffled into a
-		legal one would sit exactly on the edge of the cone, and a player would
-		learn that edge very quickly.
-	]]
-	local tries = if underground then S.caveTries else S.tries
-	local minRadius = if underground then S.caveMinRadius else S.minRadius
-	local maxRadius = if underground then S.caveMaxRadius else S.maxRadius
-	local hiddenWithin = if underground then S.caveHiddenWithin else S.hiddenWithin
-	local lists = if underground then byBiomeCave else byBiome
-
-	for _ = 1, tries do
-		local angle = random:NextNumber(0, math.pi * 2)
-		local distance = random:NextNumber(minRadius, maxRadius)
-
-		local x = position.X + math.cos(angle) * distance
-		local z = position.Z + math.sin(angle) * distance
-
-		-- Nothing in the spawn clearing, and nothing whose scatter would
-		-- reach into it.
-		local clear = (Vector3.new(x, 0, z)).Magnitude >= SAFE_RADIUS + S.packSpread
-
-		-- A real floor with room on it, near the player's own height: not
-		-- inside a hill, a cliff, a tree or a lake. See findStandingSpot.
-		local groundY = clear and EnemyService.findStandingSpot(x, z, position.Y, band)
-		local point = groundY and Vector3.new(x, groundY, z)
-
-		-- In the player's own layer: a cave for a player in a cave, the
-		-- surface for a player on it.
-		if point then
-			local spotDepth = depthAt(x, groundY + 1, z)
-			if not spotDepth or (spotDepth >= S.caveDepth) ~= underground then
-				point = nil
-			end
-		end
-
-		if point and not inPlainSight(eye, look, point + Vector3.new(0, 3, 0), hiddenWithin, underground) then
-			local biome = biomeAt(point.X, point.Z, lists)
-			local candidates = biome and lists[biome]
-
-			if candidates and #candidates > 0 then
-				local name = pickWeighted(candidates)
-				local packSize = EnemyConfig.Definitions[name].packSize
-				local count = if packSize
-					then random:NextInteger(packSize.Min, packSize.Max)
-					else random:NextInteger(S.groupMin, S.groupMax)
-
-				-- Underground the rest of the pack must be out of sight too:
-				-- a scatter of a few studs is enough to step round a corner.
-				local accept = if underground
-					then function(spot: Vector3): boolean
-						return not inPlainSight(eye, look, spot + Vector3.new(0, 3, 0), hiddenWithin, true)
+	for _, view in ipairs(views) do
+		if view.alive and crowdAround(view.position) < S.perPlayerCap then
+			local surface = view.depth * STUD <= S.surfaceBand
+			local reach = S.populateChunks
+			for dx = -reach, reach do
+				for dz = -reach, reach do
+					if budget <= 0 then
+						return
 					end
-					else nil
 
-				local spawned, reason =
-					EnemyService.spawnPack(name, point, count, S.packSpread, true, accept)
+					local cx, cz = view.cx + dx, view.cz + dz
+					local shownAt = chunkShownAt(cx, cz)
+					if shownAt then
+						local fresh = now - shownAt <= S.freshSeconds
 
-				if spawned > 0 then
-					log(string.format(
-						"%d %s at %d,%d in %s", spawned, name, point.X, point.Z, biome
-					))
-				elseif reason then
-					log("could not spawn", name, "-", reason)
+						local site = if surface then surfaceSite(cx, cz) else nil
+						if site and tryFill(site, views, fresh, now) then
+							budget -= 1
+						end
+
+						if math.abs(dx) <= S.cavePopulateChunks and math.abs(dz) <= S.cavePopulateChunks then
+							site = caveSite(cx, cz)
+							if site
+								and math.abs(site.by * STUD - view.position.Y) <= S.caveBand
+								and tryFill(site, views, fresh, now)
+							then
+								budget -= 1
+							end
+						end
+					end
 				end
-
-				-- One pack per interval whatever happened. A second throw after
-				-- a successful one is how a clearing fills up.
-				return
 			end
 		end
 	end
 end
 
-task.spawn(function()
-	while true do
-		task.wait(S.interval)
+-- Whether any player is within a site's release distance of `position`.
+local function anyoneNear(views, position: Vector3, cave: boolean): boolean
+	local cx, cz = math.floor(position.X / CHUNK_STUDS), math.floor(position.Z / CHUNK_STUDS)
+	local reach = if cave then S.caveReleaseChunks else S.releaseChunks
+	local band = 1.5 * (if cave then S.caveBand else S.surfaceBand)
+	for _, view in ipairs(views) do
+		if math.max(math.abs(view.cx - cx), math.abs(view.cz - cz)) <= reach
+			and math.abs(view.position.Y - position.Y) <= band
+		then
+			return true
+		end
+	end
+	return false
+end
 
-		--[[
-			One attempt per player, and the cap is counted per player too, so a
-			server of ten does not become ten times as dangerous for each of
-			them. Two players standing together share the enemies around them,
-			which is the behaviour that falls out of counting by distance
-			rather than by owner.
-		]]
-		for _, player in ipairs(Players:GetPlayers()) do
-			-- Isolated: one player's character going away mid-attempt should
-			-- not stop the loop for everybody else, and this runs forever.
-			local ok, err = pcall(attempt, player)
-			if not ok then
-				warn("[EnemySpawner] attempt failed:", err)
+local function releasePass(views, now: number)
+	local filled, wild = 0, 0
+
+	for key, state in pairs(states) do
+		local cave = state.site.cave
+
+		for model in pairs(state.members) do
+			if not EnemyService.isAlive(model) then
+				-- Killed (or taken by something else): gone for good.
+				state.members[model] = nil
+				state.count -= 1
+				state.lost += 1
+			else
+				local position = model:GetPivot().Position
+				if not anyoneNear(views, position, cave) then
+					local cx = math.floor(position.X / CHUNK_STUDS)
+					local cz = math.floor(position.Z / CHUNK_STUDS)
+					-- With its chunk, or when nobody is looking.
+					if not chunkShownAt(cx, cz) or not anyoneSees(views, position, 4, cave) then
+						EnemyService.despawn(model, "put away")
+						state.members[model] = nil
+						state.count -= 1
+						state.putAway += 1
+					end
+				end
 			end
+		end
+
+		if state.count > 0 then
+			filled += 1
+			wild += state.count
+		else
+			if state.putAway > 0 then
+				state.remaining = state.putAway
+				state.rememberUntil = now + S.rememberSeconds
+			elseif state.lost > 0 then
+				state.remaining, state.rememberUntil = nil, nil
+				state.cooldownUntil = now + S.respawnSeconds
+				log("cleared", key)
+			end
+			state.putAway, state.lost = 0, 0
+
+			local holding = (state.cooldownUntil and now < state.cooldownUntil)
+				or (state.rememberUntil and now < state.rememberUntil)
+				or (state.blockedUntil and now < state.blockedUntil)
+				or (state.plan and now - state.planAt <= PLAN_SECONDS)
+			if not holding then
+				states[key] = nil
+			end
+		end
+	end
+
+	script:SetAttribute("Sites", filled)
+	script:SetAttribute("Wild", wild)
+	script:SetAttribute("Waiting", waiting)
+end
+
+-- A new world (/seed) is a new layout: everything out there goes with it.
+local function newWorld(newSeed: number)
+	for _, state in pairs(states) do
+		for model in pairs(state.members) do
+			EnemyService.despawn(model, "new world")
+		end
+	end
+	table.clear(states)
+	clearLayout()
+	seed = newSeed
+end
+
+script:GetAttributeChangedSignal("Reset"):Connect(function()
+	for key, state in pairs(states) do
+		if state.count == 0 then
+			states[key] = nil
+		end
+	end
+end)
+
+task.spawn(function()
+	local passes = 0
+	while true do
+		task.wait(PASS_SECONDS)
+
+		-- Isolated: one bad pass must not stop the loop, and this runs forever.
+		Profiler.enter("Enemy.spawner")
+		local ok, err = pcall(function()
+			local current = TerrainManager:GetSeed()
+			if type(current) ~= "number" then
+				return
+			end
+			if current ~= seed then
+				newWorld(current)
+			end
+			if cached > CACHE_LIMIT then
+				clearLayout()
+			end
+
+			local now = os.clock()
+			local views = gatherViewers()
+			fillPass(views, now)
+
+			passes += 1
+			if passes % RELEASE_EVERY == 0 then
+				releasePass(views, now)
+			end
+		end)
+		Profiler.leave("Enemy.spawner")
+		if not ok then
+			warn("[EnemySpawner] pass failed:", err)
 		end
 	end
 end)

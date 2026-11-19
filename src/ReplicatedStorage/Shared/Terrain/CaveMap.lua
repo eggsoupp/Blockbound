@@ -85,6 +85,7 @@ local TerrainConfig = require(TerrainFolder:WaitForChild("TerrainConfig"))
 local StrataConfig = require(TerrainFolder:WaitForChild("StrataConfig"))
 local CaveConfig = require(TerrainFolder:WaitForChild("CaveConfig"))
 local CaveDecor = require(TerrainFolder:WaitForChild("CaveDecor"))
+local CaveBiomeMap = require(TerrainFolder:WaitForChild("CaveBiomeMap"))
 local TerrainGrid = require(TerrainFolder:WaitForChild("TerrainGrid"))
 
 local CaveMap = {}
@@ -1700,7 +1701,22 @@ local function getPlan(catIndex, gx, gz)
 		planBuilds += 1
 		local built = newPlan(site)
 		local stream = { gx = gx, gz = gz, salt = catIndex * 1000, n = SITE_DRAWS }
-		if BUILDERS[catIndex](built, stream, CATEGORIES[catIndex]) and built.primCount > 0 then
+		local category = CATEGORIES[catIndex]
+		if BUILDERS[catIndex](built, stream, category) and built.primCount > 0 then
+			-- A cave biome's cave grows side caves from the path nodes near
+			-- its hub, so the biome is a place to explore, not one room.
+			local zone = CaveBiomeMap.siteZone(site)
+			if zone then
+				local hosts = {}
+				local reach2 = (zone.radius * 0.6) ^ 2
+				for _, node in ipairs(built.path) do
+					local dx, dz = node.x - site.hubX, node.z - site.hubZ
+					if dx * dx + dz * dz <= reach2 then
+						hosts[#hosts + 1] = node
+					end
+				end
+				addBranches(built, stream, category, tunnelOptions(category, built.profile), hosts, nextInt(stream, zone.sideCaves), true)
+			end
 			plan = finishPlan(built)
 			stats.plansBuilt += 1
 			stats[PLAN_STAT[catIndex]] += 1
@@ -2052,6 +2068,10 @@ local function buildRecord(cx, cz, onSlice)
 		decor = {},
 		decorCount = 0,
 		raw = {},
+		-- The cave biomes reaching this chunk (CaveBiomeMap.zonesFor), set
+		-- once carved; nil when none does.
+		zones = nil,
+		zoneTerms = nil,
 		count = 0,
 		blocks = 0,
 	}
@@ -2081,6 +2101,8 @@ local function buildRecord(cx, cz, onSlice)
 	end
 
 	stats.carvedBlocks += record.blocks
+	-- Before the decorations: inside a cave biome its own list is used.
+	record.zones, record.zoneTerms = CaveBiomeMap.zonesFor(minX, minZ)
 	stats.decorations += CaveDecor.decorate(record, minX, minZ)
 	return record
 end
@@ -2470,7 +2492,9 @@ function CaveMap.init(seed, options)
 	CaveConfig.validate()
 
 	activeSeed = seed or 0
-	hashSeed = (activeSeed % 4096) * 2.0943951024
+	-- Irrational against 2*pi: hashUnit runs through sin, and the old 2*pi/3
+	-- gave every seed one of only three cave layouts.
+	hashSeed = (activeSeed % 4096) * 2.2360679775
 	sampler = options.sampler
 	isInWorld = options.isInWorld
 
@@ -2479,11 +2503,16 @@ function CaveMap.init(seed, options)
 	noiseOffY = hashUnit(4, 5, 6, 7) * 200
 	noiseOffZ = hashUnit(7, 8, 9, 7) * 200
 
+	-- Before anything reads a site: a reseed must not see the old seed's.
+	CaveMap.clearCaches()
+
 	-- Registers the decoration blocks, so it has to come before the terrain
 	-- builds its block templates.
 	CaveDecor.init(activeSeed)
+	-- Cave biome zones hang off the caves' sites (and a one-per-world biome
+	-- reads them all to choose its cave).
+	CaveBiomeMap.init(activeSeed, getSite)
 
-	CaveMap.clearCaches()
 	isReady = true
 end
 
@@ -2491,6 +2520,7 @@ function CaveMap.clearCaches()
 	cacheClear(planCache)
 	cacheClear(recordCache)
 	cacheClear(siteCache)
+	CaveBiomeMap.clearCaches()
 end
 
 -- Drops the carve records only, keeping the plans they are carved from. For

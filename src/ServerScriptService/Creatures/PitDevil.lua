@@ -1,7 +1,7 @@
 --[[
 	Pit Devil - a horned imp of the Crimson with a halberd, and a duelist: it
 	does not just walk at you. Head, arms, legs and the halberd are jointed
-	(Shared.Enemies.CreatureRigs.PitDevil).
+	(Shared.Enemies.VoxelRigs.PitDevil).
 
 	BLINK (`blinkMin` to `blinkRange`). It vanishes in a burst of fire and
 	reappears at your side or behind you, `blinkVanish` seconds later, and
@@ -181,11 +181,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.swingRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.swingRange * 0.7) then
 		return false
 	end
 	return true

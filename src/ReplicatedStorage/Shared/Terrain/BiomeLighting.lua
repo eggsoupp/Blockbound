@@ -127,6 +127,79 @@ BiomeLighting.Cave = {
 	GradeBrightness = 0,
 }
 
+--[[
+	Cave biomes (CaveBiomeConfig), laid over Cave by how much the player is
+	underground and how far into the cave biome they are (PlayerBiome's
+	CaveBiome). Partial looks: what they leave out stays the cave's. They
+	keep Brightness 0 and the thin Atmosphere (both from Cave) for the same
+	reasons; the mood comes from Ambient, the fog colour and the grade.
+]]
+BiomeLighting.CaveBiomes = {
+	-- Green and soft, like light through leaves.
+	LushHollow = {
+		Ambient = rgb(100, 122, 88),
+		OutdoorAmbient = rgb(100, 122, 88),
+		AirColor = rgb(18, 28, 14),
+		AirDecay = rgb(10, 18, 8),
+		Tint = rgb(240, 255, 232),
+		Saturation = 0,
+	},
+
+	-- Lit blue by the mushrooms themselves: brighter than a plain cave.
+	MushroomGrotto = {
+		Ambient = rgb(66, 86, 134),
+		OutdoorAmbient = rgb(66, 86, 134),
+		AirColor = rgb(10, 18, 46),
+		AirDecay = rgb(6, 10, 30),
+		Tint = rgb(224, 236, 255),
+		Saturation = 0.06,
+		Contrast = 0.14,
+	},
+
+	-- Cold, pale and clear.
+	GlacialRift = {
+		Ambient = rgb(88, 106, 126),
+		OutdoorAmbient = rgb(88, 106, 126),
+		AirColor = rgb(20, 32, 46),
+		AirDecay = rgb(10, 18, 30),
+		Tint = rgb(232, 246, 255),
+		Saturation = -0.08,
+	},
+
+	-- A red-orange glow from below. Brighter than a plain cave: the magma
+	-- lights it, and basalt is dark.
+	MagmaDepths = {
+		Ambient = rgb(156, 102, 76),
+		OutdoorAmbient = rgb(156, 102, 76),
+		AirColor = rgb(40, 14, 6),
+		AirDecay = rgb(24, 8, 4),
+		Tint = rgb(255, 230, 212),
+		Saturation = 0.06,
+		Contrast = 0.14,
+	},
+
+	-- A deep night-sky blue, lit pale by the stars.
+	StarfallHollow = {
+		Ambient = rgb(92, 98, 140),
+		OutdoorAmbient = rgb(92, 98, 140),
+		AirColor = rgb(14, 16, 40),
+		AirDecay = rgb(8, 8, 26),
+		Tint = rgb(232, 236, 255),
+		Saturation = 0.1,
+		Contrast = 0.12,
+	},
+
+	-- Violet, rich colour.
+	PrismaticGeode = {
+		Ambient = rgb(100, 80, 124),
+		OutdoorAmbient = rgb(100, 80, 124),
+		AirColor = rgb(30, 16, 44),
+		AirDecay = rgb(18, 8, 30),
+		Tint = rgb(250, 236, 255),
+		Saturation = 0.14,
+	},
+}
+
 -- The player's own faint light underground, scaled by how far underground
 -- they are (none on the surface). Only the local player's client makes it,
 -- so each player sees by their own. Kept weak: near walls read, the far end
@@ -312,6 +385,7 @@ BiomeLighting.CaveDetect = {
 -- Seconds-scale rates of the cross-fades (higher is faster).
 BiomeLighting.Rates = {
 	Biome = 0.45, -- a biome border takes a few seconds to settle
+	CaveBiome = 0.6,
 	CaveIn = 0.9,
 	CaveOut = 1.4, -- coming out to daylight is quicker than going dark
 	Look = 4, -- absorbs /time jumps

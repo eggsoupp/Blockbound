@@ -1,5 +1,10 @@
 # Voxel creatures
 
+> The jointed pack creatures (Gorilla, Pentasaurus, Ogre and the rest) are
+> now rigged from their `.vox` sources in `rig/` (see `rig/README.md`); the
+> `boxes/` files and `source/BuildWinged.lua` splits below are the older,
+> coarser rigs, kept for the wasp, shrike and cannon.
+
 Five rig-free creatures taken from the "55 voxel creatures" pack
 (`Downloads/55_voxel_creatures/vox_files`, CC0 sources listed in its `links.txt`).
 Each is a single rigid body - floating, hopping, slithering or gliding - so none

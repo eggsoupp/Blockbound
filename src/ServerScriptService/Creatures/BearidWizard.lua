@@ -2,7 +2,7 @@
 	Bearid Wizard - a robed bear mage of the snow. Heavy and slow; it holds
 	the middle distance and makes the ground itself dangerous. Head, arms
 	(the staff in its right paw) and legs are jointed (Shared.Enemies.
-	CreatureRigs.BearidWizard).
+	VoxelRigs.BearidWizard).
 
 	FROST SPIKES (`spikeMin` to `spikeRange`). It raises its staff for
 	`channelSeconds`, then slams it down: frost circles appear on the ground
@@ -149,14 +149,9 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.holdDistance and distance > Tuning.bonkRange then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
-		return false
-	end
-	return true
+	-- Keeps to staff-and-spell range, giving ground as you come on; a
+	-- player who gets in close anyway is bonked (above).
+	return CreatureKit.keepBand(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.bonkRange + 2, Tuning.holdDistance)
 end
 
 return Trait

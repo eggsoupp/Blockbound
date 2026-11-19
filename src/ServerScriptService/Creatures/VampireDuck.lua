@@ -1,6 +1,6 @@
 --[[
 	Vampire Duck - a black duck of the Crimson with a long red bill that
-	drinks. Head and legs are jointed (Shared.Enemies.CreatureRigs.VampireDuck).
+	drinks. Head and legs are jointed (Shared.Enemies.VoxelRigs.VampireDuck).
 
 	LATCH (within `latchRange`). It draws its bill back and stabs; if it
 	connects it hangs on at your side for up to `latchSeconds`, draining
@@ -154,11 +154,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.latchRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.latchRange * 0.7) then
 		return false
 	end
 	return true

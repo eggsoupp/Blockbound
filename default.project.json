@@ -190,6 +190,12 @@
             "Disabled": false
           }
         },
+        "CreatureAwareness": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/CreatureAwareness.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
         "VoxelRigFX": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/VoxelRigFX.client.lua",
           "$properties": {
@@ -468,6 +474,12 @@
           },
           "CaveDecor": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/CaveDecor.lua"
+          },
+          "CaveBiomeConfig": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/CaveBiomeConfig.lua"
+          },
+          "CaveBiomeMap": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/CaveBiomeMap.lua"
           },
           "TerrainDebris": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/TerrainDebris.lua"
@@ -1072,6 +1084,9 @@
       "WorldClock": {
         "$path": "src/ServerScriptService/WorldClock.lua"
       },
+      "DebugShowcase": {
+        "$path": "src/ServerScriptService/DebugShowcase.server.lua"
+      },
       "Day/Night Cycle": {
         "$path": "src/ServerScriptService/Day-Night Cycle.server.lua",
         "$properties": {
@@ -1425,6 +1440,15 @@
         "$ignoreUnknownInstances": true,
         "CreatureKit": {
           "$path": "src/ServerScriptService/Creatures/CreatureKit.lua"
+        },
+        "GroundNav": {
+          "$path": "src/ServerScriptService/Creatures/GroundNav.lua"
+        },
+        "CreatureBrain": {
+          "$path": "src/ServerScriptService/Creatures/CreatureBrain.lua"
+        },
+        "Temperaments": {
+          "$path": "src/ServerScriptService/Creatures/Temperaments.lua"
         },
         "Lasereye": {
           "$path": "src/ServerScriptService/Creatures/Lasereye.lua"

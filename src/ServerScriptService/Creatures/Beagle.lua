@@ -2,7 +2,7 @@
 	Beagle - a hound of the Plains, in packs. An animal: it leaves you alone
 	until you hurt it (EnemyConfig `passive`). Hurt one and it barks, and every
 	beagle nearby comes for you too. Then they bite. (Creatures.Beast; rig
-	Shared.Enemies.CreatureRigs.Beagle.)
+	Shared.Enemies.VoxelRigs.Beagle.)
 ]]
 
 local Beast = require(script.Parent.Beast)

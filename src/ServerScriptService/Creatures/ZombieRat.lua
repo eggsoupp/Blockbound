@@ -1,7 +1,7 @@
 --[[
 	Zombie Rat - a rotting rat of the Corruption, in packs, that does not stay
 	dead. Head, paws, hind legs and tail are jointed
-	(Shared.Enemies.CreatureRigs.ZombieRat).
+	(Shared.Enemies.VoxelRigs.ZombieRat).
 
 	ROTTING BITE (within `biteRange`). It lunges its head in for `biteDamage`
 	and leaves rot in the wound: `rotTicks` more hits of `rotDamage`, one every
@@ -138,11 +138,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.biteRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.biteRange * 0.7) then
 		return false
 	end
 	return true

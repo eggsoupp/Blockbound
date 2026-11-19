@@ -118,7 +118,12 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		return true
 	end
 
+	-- Nobody about: it works a lazy circle over its own patch of ground.
 	if not (target and targetPosition) then
+		if entry.home then
+			circle(entry, entry.home, position, dt, now)
+			return true
+		end
 		return false
 	end
 

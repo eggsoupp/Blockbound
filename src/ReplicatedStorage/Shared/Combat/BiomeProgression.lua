@@ -50,6 +50,38 @@ BiomeProgression.Biomes = {
 		epithet = "Nothing here was meant to live",
 		recommendedDefense = 15,
 	},
+
+	-- Cave biomes (Shared.Terrain.CaveBiomeConfig), announced on the way in.
+	LushHollow = {
+		displayName = "Lush Hollow",
+		epithet = "Something down here still grows",
+		recommendedDefense = 3,
+	},
+	MushroomGrotto = {
+		displayName = "Glowshroom Grotto",
+		epithet = "Lit by things that are not quite alive",
+		recommendedDefense = 8,
+	},
+	GlacialRift = {
+		displayName = "Glacial Rift",
+		epithet = "Ice older than the sky above it",
+		recommendedDefense = 10,
+	},
+	MagmaDepths = {
+		displayName = "Magma Depths",
+		epithet = "The world's heart, and it is burning",
+		recommendedDefense = 20,
+	},
+	StarfallHollow = {
+		displayName = "Starfall Hollow",
+		epithet = "Where a star came down to sleep",
+		recommendedDefense = 20,
+	},
+	PrismaticGeode = {
+		displayName = "Prismatic Geode",
+		epithet = "Few have seen it. Fewer have left it",
+		recommendedDefense = 20,
+	},
 }
 
 -- Islands have no biomes (PlayerBiome publishes none there); the scroll shows

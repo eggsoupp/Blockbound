@@ -74,10 +74,15 @@ functions of the seed:
 | `CaveDecorConfig` / `CaveDecor` | biome cave decorations: cells left solid on cave floors and ceilings (`record.decor`), registered as blocks |
 | `OreConfig` / `OreRegistry` | ore at a block: `blockAt` for sealed rock, `exposedBlockAt` for rock lining a generated cave |
 | `BiomeConfig` `stoneBlock` | each biome's own stone, used below the soil and for bare rock |
+| `CaveBiomeConfig` / `CaveBiomeMap` | cave biomes (Lush Hollow, Glowshroom Grotto, Glacial Rift, Magma Depths, Prismatic Geode): zones round cave hubs, depth minimum, surface-biome locks, skin blocks; `record.zones` |
 
 `ChunkBuilder.applyCaves` is the only place these reach chunk data: it carves
-the record, writes exposed ore and decorations as overrides, and skips
-anything `OreDepletion` remembers as harvested. A cave costs Parts by how
+the record, writes exposed ore, a cave biome's skin (same pass, ore first)
+and decorations as overrides, and skips anything `OreDepletion` remembers
+as harvested. A cave biome's decorations are `CaveDecorConfig.Biomes[<cave
+biome>]`, its light `BiomeLighting.CaveBiomes`, its scroll
+`BiomeProgression`; PlayerBiome publishes the `CaveBiome` attribute
+(`/tp cavebiome [name|count]` in Studio). A cave costs Parts by how
 many layers its walls cross (layers never merge with each other), so keep
 new cave shapes low and level; see `CaveConfig.DensityMultiplier`.
 
@@ -90,6 +95,28 @@ one line to TerrainManager: `TerrainManager.X = Module.X`, or a short wrapper.
 like (name plate, flash, damage number, death burst) is in `EnemyFeedback`.
 Per-creature behaviour goes in `Creatures/` (CreatureKit, VoxelMoves) or
 `Bosses/`, never in EnemyService.
+
+The mind and legs of every ordinary (non-boss) creature:
+
+| Module | Owns |
+| --- | --- |
+| `Creatures/Temperaments` | per-creature behaviour data: gait, fight style (brute, duelist, skirmisher, stalker, swarm, kiter), wander, notice beat, sight/hearing, memory, climb/drop blocks, flee, shy/herd/curious |
+| `Creatures/CreatureBrain` | who it is after (`target`: notice beat, line of sight, hunt last-known spot, search, go home), idle life (`idle`), melee footwork with attack turns (`engage`), casters' band (`keepBand`), flyer swoops (`flyGoal`); sets the model's `Awareness` attribute |
+| `Creatures/GroundNav` | walking the block grid: body-tested steps, wall slide, ledges, crowd spacing, turn rate, solved jumps, budgeted local A* (`seek`), slime hop planning |
+
+A trait with nothing to do this tick hands it over with
+`CreatureKit.engage` (melee) or `CreatureKit.keepBand` (casters) rather than
+walking itself; `CreatureKit.slide` (dashes, charges) goes through
+GroundNav too. `StarterPlayerScripts/CreatureAwareness` pops the "!"/"?"
+from `Awareness`.
+
+Ambient spawning is `EnemySpawner`: fixed spawn sites laid out from the seed
+(surface: one chunk in nine, never neighbours; caves: on CaveMap's planned
+floors), filled when their chunk is first drawn (`shownAt`, set by
+ChunkBuilder) or later only out of every player's sight, and put away out of
+sight. Where a creature lives is its own `spawnBiomes` (biome, landform,
+cave biome or "Caves"); every number is `EnemyConfig.Spawning`. Wild enemies
+have no give-up timer: the spawner owns them.
 
 ### Lighting (client)
 

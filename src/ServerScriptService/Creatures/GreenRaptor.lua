@@ -87,10 +87,8 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 				CreatureKit.pose(entry, "bite")
 				return true
 			end
-			if not CreatureKit.slide(entry, toward * Tuning.dartSpeed * dt, toward, nil, 2) then
-				return false
-			end
-			return true
+			-- Straight in, or round whatever is in the way.
+			return CreatureKit.engage(entry, targetPosition, dt, Tuning.dartSpeed, Tuning.dartReach * 0.8)
 		elseif move.kind == "bite" then
 			if now >= move.hitAt then
 				local reach = CreatureKit.feet(entry) + look(entry) * 1.6 + Vector3.new(0, 1, 0)
@@ -131,6 +129,12 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		return true
 	end
 
+	-- Well outside the ring: get there first, round anything in the way.
+	if distance > Tuning.circleRadius * 1.7 then
+		CreatureKit.pose(entry, "walk")
+		return CreatureKit.engage(entry, targetPosition, dt, Tuning.circleSpeed, Tuning.circleRadius)
+	end
+
 	-- Circling: round the target, pulled back to the ring, facing in.
 	local around = toward:Cross(Vector3.yAxis) * entry.side
 	local pull = (distance - Tuning.circleRadius) / Tuning.circleRadius
@@ -141,7 +145,6 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	CreatureKit.pose(entry, if distance <= Tuning.circleRadius * 1.3 then "hiss" else "walk")
 	if not CreatureKit.slide(entry, heading * Tuning.circleSpeed * dt, toward, nil, 2) then
 		entry.side = -entry.side
-		return false
 	end
 	return true
 end

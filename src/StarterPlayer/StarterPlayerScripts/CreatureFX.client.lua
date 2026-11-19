@@ -28,6 +28,7 @@
 ]]
 
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -1818,11 +1819,39 @@ RunService.RenderStepped:Connect(function(dt)
 
 			if state.rig then
 				local rig = state.rig
-				local pivot = model:GetPivot().Position
+				local pivotFrame = model:GetPivot()
+				local pivot = pivotFrame.Position
 				local moved = (pivot - rig.last) * Vector3.new(1, 0, 1)
+				local rise = (pivot.Y - rig.last.Y) / math.max(dt, 1e-3)
 				rig.last = pivot
 				-- Smoothed, so one long frame does not jolt the stride.
-				rig.speed = (rig.speed or 0) + (moved.Magnitude / math.max(dt, 1e-3) - (rig.speed or 0)) * math.min(1, dt * 10)
+				local follow = math.min(1, dt * 10)
+				rig.speed = (rig.speed or 0) + (moved.Magnitude / math.max(dt, 1e-3) - (rig.speed or 0)) * follow
+				rig.vy = (rig.vy or 0) + (rise - (rig.vy or 0)) * follow
+				-- Which way it is going in its own frame (feet step along it, so
+				-- a crab scuttling sideways steps sideways).
+				if moved.Magnitude > 1e-3 then
+					local d = pivotFrame:VectorToObjectSpace(moved.Unit)
+					rig.dir = (rig.dir or d):Lerp(d, follow)
+				end
+				-- Turning rate (radians/second, positive to the left), for
+				-- leaning into a turn and stepping round on the spot.
+				local look = pivotFrame.LookVector
+				local yaw = math.atan2(-look.X, -look.Z)
+				local turned = (yaw - (rig.yaw or yaw) + math.pi) % (2 * math.pi) - math.pi
+				rig.yaw = yaw
+				rig.turn = (rig.turn or 0) + (turned / math.max(dt, 1e-3) - (rig.turn or 0)) * follow
+				-- The nearest player within 60 studs, for heads that watch.
+				local nearest, best = nil, 60
+				for _, player in ipairs(Players:GetPlayers()) do
+					local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					if root then
+						local distance = (root.Position - pivot).Magnitude
+						if distance < best then
+							nearest, best = root.Position + Vector3.new(0, 1.5, 0), distance
+						end
+					end
+				end
 
 				local pose = model:GetAttribute("Pose") or "walk"
 				if pose ~= rig.pose then
@@ -1834,6 +1863,7 @@ RunService.RenderStepped:Connect(function(dt)
 					t = t, dt = dt, speed = rig.speed, pose = pose,
 					blend = math.clamp((now - rig.poseAt) / 0.18, 0, 1),
 					elapsed = now - rig.poseAt,
+					turn = rig.turn, vy = rig.vy, look = nearest, dir = rig.dir,
 				})
 				if not ok and not rig.warned then
 					rig.warned = true

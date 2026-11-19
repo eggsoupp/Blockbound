@@ -1,7 +1,7 @@
 --[[
 	Tiger Blademaster - a caped tiger of the Plains with two crossed swords,
 	and a swordsman: patient, then very fast. Head, legs and the crossed
-	arms-and-blades are jointed (Shared.Enemies.CreatureRigs.TigerBlademaster).
+	arms-and-blades are jointed (Shared.Enemies.VoxelRigs.TigerBlademaster).
 
 	COUNTER STANCE (within `stanceRange`). It stops and raises its crossed
 	blades for `stanceSeconds`. A blow struck at it then does nothing - it is
@@ -202,11 +202,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.cutRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.cutRange * 0.7) then
 		return false
 	end
 	return true

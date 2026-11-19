@@ -3,7 +3,7 @@
 	until you hurt it (EnemyConfig `passive`). Then: it rears up and stomps
 	the ground, a quake that hurts and slows everyone around it; it sweeps its
 	great tail through anyone behind or beside it; and it bites from the end of
-	its long neck. (Creatures.Beast; rig Shared.Enemies.CreatureRigs.Bronto.)
+	its long neck. (Creatures.Beast; rig Shared.Enemies.VoxelRigs.Bronto.)
 ]]
 
 local Beast = require(script.Parent.Beast)

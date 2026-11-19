@@ -217,6 +217,12 @@ function Player.rig(spec)
 					clip.extra(out, t, ctx, rig)
 				end
 			end
+			-- After the clip, so planted feet answer the body the clip
+			-- actually poses (a rear, a crouch); `clip` says which joints
+			-- it took over.
+			if spec.post then
+				spec.post(rig, ctx, out, clip)
+			end
 
 			local scale = rig.scale
 			for name, joint in pairs(rig.joints) do

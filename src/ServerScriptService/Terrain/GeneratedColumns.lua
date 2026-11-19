@@ -258,6 +258,8 @@ function GeneratedColumns.clear()
 	table.clear(oldVariant)
 	table.clear(oldWater)
 	oldGenCount = 0
+	-- Depends on the seed (TerrainManager:Reseed).
+	villageHeight = nil
 end
 
 return GeneratedColumns

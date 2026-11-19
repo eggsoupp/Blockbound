@@ -1,24 +1,34 @@
 --[[
 	InteractAura
 
-	The glowing ground ring round an interactable (client only). InteractClient
-	makes one per prompt and switches it on near the player; the look of each
-	kind is data in InteractStyle.
+	The ring on the ground round a landmark (the merchant, the wishing shrine,
+	the notice board), client only. Modelled on the reference clip: a crisp
+	band that is brightest at its outer edge, a thin light rim and a dark
+	hairline round it, a faint fill fading towards the middle, and white bars
+	and glints floating up off the edge. Small
+	pieces (campfires, lanterns, stations) have no ring at all; InteractClient
+	gives them only the "Interact" text.
 
-		local aura = InteractAura.new(style, groundCentre, radius)
-		aura:setActive(true)     -- drawn (false: emitters off and cleared)
-		aura:setFocused(true)    -- brighter, more motes, and a wave goes out
+		local aura = InteractAura.new(ring, groundCentre, radius)
+		aura:setActive(true)    -- drawn (false: hidden, particles cleared)
+		aura:setFocused(true)   -- the player is in range: brighter, livelier
+		aura:pulse()            -- a ripple goes out (used, or came in range)
+		aura:step(now)          -- per frame while active: the sheen turns
 		aura:destroy()
 
-	The ring is built the way the VFX library's "Floor Aura" is: flat
-	particles (VelocityPerpendicular, all but no speed) that fade in and out
-	on top of each other, so it shimmers a little and never pops. Additive and
-	unlit, so it glows the same at noon, at night and in a cave.
+	`ring` is a kind's colours from InteractStyle (deep, main, light, edge,
+	fill).
 
-	Each layer's size is the texture's width, chosen so that the bright part of
-	that texture lands on the ring's radius (the fractions in RING_AT).
+	HOW IT IS DRAWN
+
+	The ring is UI on the top face of a flat invisible part: circles made of
+	UIStroke, so every edge is exact at any size, and LightInfluence 0, so it
+	reads the same by day, by night and under a roof. Sizes below are canvas
+	pixels on a 1000 x 1000 canvas whose outer band edge is at RING_OUT; the
+	part is sized so that edge lands on the ring's radius.
 ]]
 
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local InteractStyle = require(script.Parent:WaitForChild("InteractStyle"))
@@ -27,19 +37,16 @@ local InteractAura = {}
 InteractAura.__index = InteractAura
 
 local TEX = InteractStyle.Textures
-local WHITE = Color3.new(1, 1, 1)
 
--- Where the bright ring sits in each texture, as a fraction of its width
--- (radius / width), measured off the images.
-local RING_AT = {
-	Glow = 0.36,
-	Band = 0.45,
-	Lines = 0.465,
-	Ornate = 0.47,
-}
+local CANVAS = 1000
+local HALF = CANVAS / 2
+-- Canvas radius of the band's outer edge.
+local RING_OUT = 400
+-- Lifted off the floor so the ring never sinks into it: voxel floor tiles
+-- have raised pixels above their collision box.
+local LIFT = 0.22
 
--- Lifted off the floor so the flat particles never sink into it.
-local LIFT = 0.18
+local DARK = Color3.fromRGB(46, 22, 30)
 
 local folder: Folder? = nil
 local function auraFolder(): Folder
@@ -52,148 +59,172 @@ local function auraFolder(): Folder
 	return folder :: Folder
 end
 
--- Fades in, holds, fades out: with rate x lifetime about 2, two copies are
--- always overlapping and the ring looks steady.
-local function steady(alpha: number): NumberSequence
-	return NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.3, alpha),
-		NumberSequenceKeypoint.new(0.7, alpha),
-		NumberSequenceKeypoint.new(1, 1),
-	})
+local function invisiblePart(name: string, size: Vector3, cf: CFrame): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 1
+	p.Size = size
+	p.CFrame = cf
+	return p
 end
 
-local function flat(parent: Instance, name: string, texture: string, width: number, spec)
-	local e = Instance.new("ParticleEmitter")
-	e.Name = name
-	e.Texture = texture
-	e.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
-	e.EmissionDirection = Enum.NormalId.Top
-	e.Speed = NumberRange.new(0.01)
-	e.SpreadAngle = Vector2.zero
-	e.Size = NumberSequence.new(width)
-	e.Transparency = steady(spec.alpha)
-	e.Lifetime = NumberRange.new(spec.life)
-	e.Rate = 2 / spec.life
-	e.Rotation = NumberRange.new(-180, 180)
-	e.RotSpeed = NumberRange.new(spec.spin or 0)
-	e.Color = ColorSequence.new(spec.color)
-	e.LightEmission = spec.emission or 1
-	e.LightInfluence = 0
-	e.Brightness = spec.brightness
-	e.LockedToPart = true
-	e.Enabled = false
-	e.Parent = parent
-	return e
+-- A circle of canvas radius `radius` with a stroke `thickness` wide drawn
+-- outside it: covers radius .. radius + thickness.
+local function circle(parent: Instance, name: string, radius: number, thickness: number, color: Color3, transparency: number, z: number)
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Position = UDim2.fromOffset(HALF, HALF)
+	frame.Size = UDim2.fromOffset(radius * 2, radius * 2)
+	frame.BackgroundTransparency = 1
+	frame.ZIndex = z
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = thickness
+	stroke.Color = color
+	stroke.Transparency = transparency
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = frame
+	frame.Parent = parent
+	return frame, stroke
 end
 
-function InteractAura.new(style, centre: Vector3, radius: number)
+local function image(parent: Instance, name: string, texture: string, size: number, color: Color3, transparency: number, z: number)
+	local img = Instance.new("ImageLabel")
+	img.Name = name
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.Position = UDim2.fromOffset(HALF, HALF)
+	img.Size = UDim2.fromOffset(size, size)
+	img.BackgroundTransparency = 1
+	img.Image = texture
+	img.ImageColor3 = color
+	img.ImageTransparency = transparency
+	img.ZIndex = z
+	img.Parent = parent
+	return img
+end
+
+function InteractAura.new(ring, centre: Vector3, radius: number)
 	local self = setmetatable({}, InteractAura)
-	self.style = style
+	self.ring = ring
 	self.radius = radius
 	self.active = false
 	self.focused = false
 
-	local holder = Instance.new("Part")
-	holder.Name = "Aura"
-	holder.Anchored = true
-	holder.CanCollide = false
-	holder.CanQuery = false
-	holder.CanTouch = false
-	holder.CastShadow = false
-	holder.Transparency = 1
-	holder.Size = Vector3.new(radius * 2, 0.2, radius * 2)
-	holder.CFrame = CFrame.new(centre + Vector3.new(0, LIFT, 0))
+	-- The flat part the ring is drawn on: its edge at `radius`.
+	local span = radius * CANVAS / RING_OUT
+	local base = CFrame.new(centre + Vector3.new(0, LIFT, 0))
+	local holder = invisiblePart("Aura", Vector3.new(span, 0.05, span), base)
 	self.holder = holder
 
-	local ring = Instance.new("Attachment")
-	ring.Name = "Ring"
-	ring.Parent = holder
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Ring"
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(CANVAS, CANVAS)
+	gui.LightInfluence = 0
+	gui.Brightness = InteractStyle.RingBrightness
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.ClipsDescendants = true
+	gui.Enabled = false
+	gui.Parent = holder
+	self.gui = gui
 
-	local tint = style.color
-	local soft = style.color:Lerp(WHITE, 0.45)
+	-- Back to front: soft halo, fill, the band in two tones, the bright inner
+	-- line, the dark hairline and the light rim outside it.
+	image(gui, "Halo", TEX.Halo, (RING_OUT + 14) * 2 / InteractStyle.HaloPeak, ring.edge, 0.55, 1)
+	self.fill = image(gui, "Fill", TEX.Fill, (RING_OUT - 6) * 2 / InteractStyle.FillEdge, ring.fill, 0.3, 2)
+	local _, bandInner = circle(gui, "BandInner", 352, 26, ring.main, 0, 3)
+	local _, bandOuter = circle(gui, "BandOuter", 376, 24, ring.deep, 0, 4)
+	local _, highlight = circle(gui, "Highlight", 344, 9, ring.light, 0.05, 5)
+	circle(gui, "Hairline", RING_OUT, 4, DARK, ring.hairline or 0.6, 6)
+	circle(gui, "Rim", RING_OUT + 4, 9, ring.edge, 0, 7)
 
-	-- name -> { emitter, resting brightness }
-	self.layers = {}
-	local function layer(name, texture, spec)
-		local e = flat(ring, name, texture, radius / RING_AT[name], spec)
-		self.layers[name] = { emitter = e, brightness = spec.brightness }
-	end
-
-	-- The halo is pure light (it is what glows at night). The band and the
-	-- lines are only partly additive: pure light vanishes on sunlit grass, so
-	-- they keep some of their own colour by day. The inside of the ring is
-	-- left clear, as in the reference.
-	layer("Glow", TEX.Glow, { color = tint, alpha = 0.35, life = 2.6, brightness = 1 })
-	layer("Band", TEX.Band, { color = tint, alpha = 0.2, life = 2.2, brightness = 1.1, emission = 0.4 })
-	-- Just outside the band, in the accent colour (the cool edge round a
-	-- warm ring).
-	local lines = flat(ring, "Lines", TEX.Lines, radius * 1.12 / RING_AT.Lines, {
-		color = style.edge:Lerp(WHITE, 0.3), alpha = 0.1, life = 2.4, brightness = 1, spin = 14, emission = 0.4,
-	})
-	self.layers.Lines = { emitter = lines, brightness = 1 }
-	if style.ornate then
-		-- Inside the main ring, turning slowly the other way.
-		local e = flat(ring, "Ornate", TEX.Ornate, radius * 0.8 / RING_AT.Ornate, {
-			color = soft, alpha = 0.35, life = 3, brightness = 1, spin = -8, emission = 0.4,
+	-- A sheen that travels round the band: a gradient across each stroke,
+	-- turned a little every frame.
+	local function sheen(stroke: UIStroke, strength: number)
+		local g = Instance.new("UIGradient")
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1 - strength, 1 - strength, 1 - strength)),
+			ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.new(1 - strength, 1 - strength, 1 - strength)),
 		})
-		self.layers.Ornate = { emitter = e, brightness = 1 }
+		g.Parent = stroke
+		return g
 	end
+	self.sheens = { sheen(bandInner, 0.18), sheen(bandOuter, 0.22), sheen(highlight, 0.3) }
 
-	-- The wave sent out when the player comes into range.
-	local wave = Instance.new("ParticleEmitter")
-	wave.Name = "Wave"
-	wave.Texture = TEX.Lines
-	wave.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
-	wave.EmissionDirection = Enum.NormalId.Top
-	wave.Speed = NumberRange.new(0.01)
-	wave.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, radius * 0.7 / RING_AT.Lines),
-		NumberSequenceKeypoint.new(1, radius * 1.35 / RING_AT.Lines),
-	})
-	wave.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	wave.Lifetime = NumberRange.new(0.6)
-	wave.Rate = 0
-	wave.Color = ColorSequence.new(soft)
-	wave.LightEmission = 1
-	wave.LightInfluence = 0
-	wave.Brightness = 2
-	wave.LockedToPart = true
-	wave.Parent = ring
-	self.wave = wave
+	-- The ripple: a light circle that grows past the rim and fades.
+	local waveFrame, waveStroke = circle(gui, "Wave", RING_OUT, 7, ring.light, 1, 8)
+	self.waveFrame, self.waveStroke = waveFrame, waveStroke
 
-	-- Motes rising off the ring's edge: a ring of attachments would cost one
-	-- emitter each, so they come off the holder's own cylinder surface.
-	local motes = Instance.new("ParticleEmitter")
-	motes.Name = "Motes"
-	motes.Texture = TEX.Mote
-	motes.Shape = Enum.ParticleEmitterShape.Cylinder
-	motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
-	motes.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-	motes.Speed = NumberRange.new(0.2, 0.6)
-	motes.Acceleration = Vector3.new(0, 2.4, 0)
-	motes.Drag = 0.6
-	motes.Lifetime = NumberRange.new(1.2, 2)
-	motes.Size = NumberSequence.new({
+	-- Rising off the edge: white squares (InteractStyle.Square, from the asset
+	-- place's Diamond Spike) and glints, emitted from the side of a cylinder
+	-- the size of the ring. Each spins slowly as it floats up.
+	local emit = invisiblePart("AuraEmit", Vector3.new(radius * 2, 0.1, radius * 2), base)
+	self.emit = emit
+
+	local squares = Instance.new("ParticleEmitter")
+	squares.Name = "Squares"
+	squares.Texture = InteractStyle.Square
+	squares.Shape = Enum.ParticleEmitterShape.Cylinder
+	squares.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	squares.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	squares.Speed = NumberRange.new(0.2, 0.6)
+	squares.Acceleration = Vector3.new(0, InteractStyle.SquareLift, 0)
+	squares.Drag = InteractStyle.SquareDrag
+	squares.Lifetime = NumberRange.new(1.3, 2.2)
+	squares.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.25, 0.32),
+		NumberSequenceKeypoint.new(0.25, InteractStyle.SquareSize),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	motes.Transparency = NumberSequence.new(0.1)
-	motes.Rotation = NumberRange.new(0, 360)
-	motes.Color = ColorSequence.new(soft)
-	motes.LightEmission = 1
-	motes.LightInfluence = 0
-	motes.Brightness = 2
-	motes.Rate = style.motes or 1
-	motes.Enabled = false
-	motes.Parent = holder
-	self.motes = motes
+	squares.Rotation = NumberRange.new(-180, 180)
+	squares.RotSpeed = NumberRange.new(-160, 160)
+	squares.Color = ColorSequence.new(Color3.new(1, 1, 1):Lerp(ring.light, 0.35))
+	squares.LightEmission = 0.6
+	squares.LightInfluence = 0
+	squares.Brightness = 2.5
+	-- Rate scales with the ring's size, so a big ring is not sparse.
+	squares.Rate = InteractStyle.SquareRate * radius / 4
+	squares.Enabled = false
+	squares.Parent = emit
+	self.bars = { { emitter = squares, rate = squares.Rate } }
 
-	holder.Parent = auraFolder()
+	local glints = Instance.new("ParticleEmitter")
+	glints.Name = "Glints"
+	glints.Texture = TEX.Glint
+	glints.Shape = Enum.ParticleEmitterShape.Cylinder
+	glints.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	glints.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	glints.Speed = NumberRange.new(0.05)
+	glints.Acceleration = Vector3.new(0, 1.2, 0)
+	glints.Lifetime = NumberRange.new(0.7, 1.2)
+	glints.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.35, 0.55),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	glints.Rotation = NumberRange.new(0, 90)
+	glints.Color = ColorSequence.new(ring.light)
+	glints.LightEmission = 1
+	glints.LightInfluence = 0
+	glints.Brightness = 2
+	glints.Rate = InteractStyle.GlintRate
+	glints.Enabled = false
+	glints.Parent = emit
+	self.glints = glints
+
+	local into = auraFolder()
+	holder.Parent = into
+	emit.Parent = into
 	return self
 end
 
@@ -202,19 +233,16 @@ function InteractAura:setActive(active: boolean)
 		return
 	end
 	self.active = active
-	for _, l in pairs(self.layers) do
-		l.emitter.Enabled = active
-		if active then
-			-- Already there when it comes into view, not fading in from nothing.
-			l.emitter:Emit(1)
-		else
-			l.emitter:Clear()
+	self.gui.Enabled = active
+	for _, bar in self.bars do
+		bar.emitter.Enabled = active
+		if not active then
+			bar.emitter:Clear()
 		end
 	end
-	self.motes.Enabled = active
+	self.glints.Enabled = active
 	if not active then
-		self.motes:Clear()
-		self.wave:Clear()
+		self.glints:Clear()
 	end
 end
 
@@ -224,17 +252,40 @@ function InteractAura:setFocused(focused: boolean)
 	end
 	self.focused = focused
 	local boost = if focused then InteractStyle.FocusBoost else 1
-	for _, l in pairs(self.layers) do
-		l.emitter.Brightness = l.brightness * boost
+	self.gui.Brightness = InteractStyle.RingBrightness * boost
+	for _, bar in self.bars do
+		bar.emitter.Rate = bar.rate * (if focused then 2 else 1)
 	end
-	self.motes.Rate = (self.style.motes or 1) * (if focused then 2.5 else 1)
-	if focused and self.active then
-		self.wave:Emit(1)
+	self.glints.Rate = InteractStyle.GlintRate * (if focused then 2 else 1)
+	if focused then
+		self:pulse()
 	end
+end
+
+local WAVE = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+function InteractAura:pulse()
+	if not self.active then
+		return
+	end
+	local frame, stroke = self.waveFrame, self.waveStroke
+	frame.Size = UDim2.fromOffset(RING_OUT * 2, RING_OUT * 2)
+	stroke.Transparency = 0.1
+	TweenService:Create(frame, WAVE, { Size = UDim2.fromOffset((HALF - 8) * 2, (HALF - 8) * 2) }):Play()
+	TweenService:Create(stroke, WAVE, { Transparency = 1 }):Play()
+end
+
+function InteractAura:step(now: number)
+	local turn = (now * InteractStyle.SheenSpeed) % 360
+	for i, g in self.sheens do
+		g.Rotation = turn + i * 25
+	end
+	-- The fill breathes, gently.
+	self.fill.ImageTransparency = 0.3 + 0.08 * math.sin(now * 2.1)
 end
 
 function InteractAura:destroy()
 	self.holder:Destroy()
+	self.emit:Destroy()
 end
 
 return InteractAura

@@ -1,7 +1,7 @@
 --[[
 	Longleg - a hunched thing of the Corruption on four stilts, with its head
 	slung low on a long neck. It does not like to be seen moving. Head and legs
-	are jointed (Shared.Enemies.CreatureRigs.Longleg).
+	are jointed (Shared.Enemies.VoxelRigs.Longleg).
 
 	WATCHED. While you face it - your character turned within `watchAngle` of
 	it, inside `watchRange`, with nothing in between - it stops dead and only
@@ -164,11 +164,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 
 	entry.stare = math.max(0, entry.stare - Tuning.stareDrain * dt)
 	CreatureKit.pose(entry, "stalk")
-	if distance <= Tuning.strikeRange * 0.8 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.stalkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.stalkSpeed, Tuning.strikeRange * 0.8) then
 		return false
 	end
 	return true

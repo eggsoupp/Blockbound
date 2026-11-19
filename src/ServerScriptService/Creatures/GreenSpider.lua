@@ -143,13 +143,12 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		end
 	end
 
-	if entry.stopped or distance <= Tuning.closeDistance then
+	if entry.stopped then
 		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
 		return true
 	end
 
-	if not CreatureKit.slide(entry, toward * Tuning.scuttleSpeed * dt, toward, nil, Tuning.slideStep) then
-		-- A step or a drop: an ordinary hop gets it over.
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.scuttleSpeed, Tuning.closeDistance) then
 		return false
 	end
 	CreatureKit.service().touch(entry, CreatureKit.feet(entry) + Vector3.new(0, entry.height * 0.5, 0))

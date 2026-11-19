@@ -47,6 +47,25 @@
 	                against a wall, out of the walking line, unless the cave is
 	                at least OpenFloorClearance tall there. true lets it stand
 	                anywhere.
+	  footprint     floor pieces only. 0 (the default) is one cell wide. 1 is a
+	                BIG piece three cells wide (a giant mushroom): it still
+	                stands on ONE cell - its stem, the only part that collides
+	                or can be mined - and its art spreads over the 3 x 3 cells
+	                round it, which must be open floor, level to within a
+	                block, with the piece's height and the headroom clear
+	                above. Big pieces are seated before anything else in the
+	                chunk; one grows shorter where the cave is low, but never
+	                below its height.min.
+	  placeholder.crown
+	                optional { size = Vector3 in blocks, color, material,
+	                transparency? }: a box welded to the TOP segment of the
+	                stand-in, centred on it with its top flush with the
+	                piece's top, so a big piece's placeholder shows the space
+	                its art will fill (a mushroom's cap, a crystal's bulk).
+	  note          what the finished art should look like, for whoever makes
+	                it. Every art model is a whole number of blocks on every
+	                side: a piece of `footprint` f, `tall` blocks high, is
+	                (2f+1)*4 x tall*4 x (2f+1)*4 studs.
 
 	===========================================================================
 	BIOME ENTRIES
@@ -55,6 +74,11 @@
 	CaveDecorConfig.Biomes[biomeName] is a list, tried in order for each floor
 	and each ceiling cell; the first that rolls in wins that cell. The biome is
 	the COLUMN's, so decorations change where the rock does.
+
+	Biomes is keyed by surface biome AND by cave biome (CaveBiomeConfig:
+	LushHollow, MushroomGrotto ...). Inside a cave biome its own list
+	replaces the column's, for the floor and the ceiling each by where that
+	cell is (CaveBiomeMap).
 
 	  type           a key of Types.
 	  density        chance per suitable cell INSIDE one of this entry's
@@ -89,6 +113,11 @@ CaveDecorConfig.OpenFloorClearance = 7
 -- Hard ceiling on decoration blocks in one chunk, whatever the densities say.
 -- Each is one Part; a hall's chunk usually has ten to twenty.
 CaveDecorConfig.MaxPerChunk = 28
+
+-- The same in a chunk a cave biome reaches: a mushroom forest is its
+-- decorations. Cave biomes are a few dozen chunks in a world of over a
+-- hundred thousand, so this costs Parts only where one is.
+CaveDecorConfig.MaxPerChunkInCaveBiome = 44
 
 CaveDecorConfig.Types = {
 	-- ---- Plains: ordinary limestone caves ------------------------------
@@ -279,6 +308,259 @@ CaveDecorConfig.Types = {
 		breakSeconds = 2.6,
 		power = 2,
 	},
+
+	-- =====================================================================
+	-- CAVE BIOMES (CaveBiomeConfig). Their art is
+	-- assets/voxel-cave-decor/source/cavebiomes.pl; `note` was its brief.
+	-- =====================================================================
+
+	-- ---- Lush Hollow: overgrown, under the Plains -----------------------
+	BigDripleaf = {
+		block = "BigDripleaf",
+		anchor = "floor",
+		height = { min = 2, max = 3 },
+		footprint = 1,
+		open = true,
+		passable = true,
+		placeholder = {
+			color = Color3.fromRGB(92, 150, 64), material = Enum.Material.Grass,
+			crown = { size = Vector3.new(3, 1, 3), color = Color3.fromRGB(104, 178, 70), material = Enum.Material.Grass, transparency = 0.15 },
+		},
+		drop = false,
+		breakSeconds = 0.5,
+		note = "Big Dripleaf: a thin green stalk ending in one broad flat leaf. 12 x 8 x 12 (2 tall) and 12 x 12 x 12 (3 tall); the leaf fills the top block's 12 x 12.",
+	},
+	GlowBerryVine = {
+		block = "GlowBerryVine",
+		anchor = "ceiling",
+		height = { min = 1, max = 3 },
+		passable = true,
+		placeholder = { color = Color3.fromRGB(110, 150, 62), material = Enum.Material.Grass, transparency = 0.35 },
+		drop = "Herb",
+		breakSeconds = 0.4,
+		note = "Hanging vine with small warm-orange berries that glow faintly (a few neon voxels, deep orange). 4 x 4 x 4 up to 4 x 12 x 4.",
+	},
+	AzaleaBush = {
+		block = "AzaleaBush",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		open = true,
+		passable = true,
+		placeholder = { color = Color3.fromRGB(74, 116, 52), material = Enum.Material.Grass },
+		drop = false,
+		breakSeconds = 0.5,
+		note = "Round leafy bush with a few pink blossoms. 4 x 4 x 4.",
+	},
+	LushFern = {
+		block = "LushFern",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		open = true,
+		passable = true,
+		placeholder = { color = Color3.fromRGB(118, 168, 76), material = Enum.Material.Grass },
+		drop = "Herb",
+		breakSeconds = 0.3,
+		note = "Low spray of fern fronds. 4 x 4 x 4.",
+	},
+
+	-- ---- Glowshroom Grotto: Terraria's glowing mushroom biome -----------
+	GiantGlowshroom = {
+		block = "GiantGlowshroom",
+		anchor = "floor",
+		height = { min = 3, max = 4 },
+		footprint = 1,
+		open = true,
+		placeholder = {
+			color = Color3.fromRGB(150, 176, 214), material = Enum.Material.SmoothPlastic,
+			crown = { size = Vector3.new(3, 1, 3), color = Color3.fromRGB(46, 108, 230), material = Enum.Material.SmoothPlastic, transparency = 0.1 },
+		},
+		drop = "MushroomGlowing",
+		breakSeconds = 1.2,
+		note = "Giant glowing mushroom: pale blue stem, wide domed deep-blue cap with cyan glowing gills and spots (neon on the gills only). 12 x 12 x 12 (3 tall) and 12 x 16 x 12 (4 tall); the cap fills the top block's 12 x 12.",
+	},
+	TallGlowshroom = {
+		block = "TallGlowshroom",
+		anchor = "floor",
+		height = { min = 2, max = 3 },
+		open = true,
+		placeholder = { color = Color3.fromRGB(70, 128, 236), material = Enum.Material.SmoothPlastic },
+		drop = false,
+		breakSeconds = 0.8,
+		note = "A tall thin glowing mushroom, cap no wider than the block. 4 x 8 x 4 and 4 x 12 x 4.",
+	},
+	GlowshroomCluster = {
+		block = "GlowshroomCluster",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		open = true,
+		placeholder = { color = Color3.fromRGB(90, 196, 255), material = Enum.Material.Neon },
+		drop = "MushroomGlowing",
+		breakSeconds = 0.5,
+		note = "Three to five small glowing blue mushrooms on one patch. 4 x 4 x 4.",
+	},
+	SporeVeil = {
+		block = "SporeVeil",
+		anchor = "ceiling",
+		height = { min = 1, max = 3 },
+		passable = true,
+		placeholder = { color = Color3.fromRGB(110, 150, 220), material = Enum.Material.Fabric, transparency = 0.2 },
+		drop = "Spores",
+		breakSeconds = 0.4,
+		note = "Hanging strands of blue mycelium beaded with glowing spores. 4 x 4 x 4 up to 4 x 12 x 4.",
+	},
+
+	-- ---- Glacial Rift: old ice, under the Snow -------------------------
+	IceSpire = {
+		block = "IceSpire",
+		anchor = "floor",
+		height = { min = 2, max = 4 },
+		placeholder = { color = Color3.fromRGB(150, 210, 250), material = Enum.Material.Ice, transparency = 0.1 },
+		drop = false,
+		breakSeconds = 1.0,
+		note = "A tapering spike of clear blue ice rising from the floor. 4 x 8 x 4 up to 4 x 16 x 4.",
+	},
+	GiantIcicle = {
+		block = "GiantIcicle",
+		anchor = "ceiling",
+		height = { min = 2, max = 4 },
+		placeholder = { color = Color3.fromRGB(176, 226, 255), material = Enum.Material.Ice, transparency = 0.2 },
+		drop = false,
+		breakSeconds = 0.8,
+		note = "A long thick icicle, frosted at the root. 4 x 8 x 4 up to 4 x 16 x 4.",
+	},
+	GlacialCrystal = {
+		block = "GlacialCrystal",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		placeholder = { color = Color3.fromRGB(110, 230, 255), material = Enum.Material.Neon },
+		drop = "FrostShard",
+		breakSeconds = 2.4,
+		power = 2,
+		note = "A cluster of pale cyan crystals, glowing at the tips only. 4 x 4 x 4.",
+	},
+	FrozenRemains = {
+		block = "FrozenRemains",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		open = true,
+		placeholder = { color = Color3.fromRGB(206, 226, 240), material = Enum.Material.Ice },
+		drop = "Bone",
+		breakSeconds = 1.4,
+		note = "Old bones (a ribcage and a horn) half sunk in a block of ice. 4 x 4 x 4.",
+	},
+
+	-- ---- Magma Depths: the deep volcanic layer --------------------------
+	BasaltColumn = {
+		block = "BasaltColumn",
+		anchor = "floor",
+		height = { min = 2, max = 4 },
+		placeholder = { color = Color3.fromRGB(44, 42, 48), material = Enum.Material.Basalt },
+		drop = false,
+		breakSeconds = 1.6,
+		note = "A hexagonal basalt column, glowing cracks near its foot. 4 x 8 x 4 up to 4 x 16 x 4.",
+	},
+	MagmaVent = {
+		block = "MagmaVent",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		open = true,
+		placeholder = { color = Color3.fromRGB(255, 120, 40), material = Enum.Material.CrackedLava },
+		drop = "EmberDust",
+		breakSeconds = 1.0,
+		note = "A low cone of black rock with a glowing magma mouth (smoke/ember particles welcome). 4 x 4 x 4.",
+	},
+	EmberCrystal = {
+		block = "EmberCrystal",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		placeholder = { color = Color3.fromRGB(255, 96, 36), material = Enum.Material.Neon },
+		drop = "MagmaShard",
+		breakSeconds = 2.8,
+		power = 3,
+		note = "Jagged red-orange crystals growing from basalt, glowing at the tips. 4 x 4 x 4.",
+	},
+	MagmaDrip = {
+		block = "MagmaDrip",
+		anchor = "ceiling",
+		height = { min = 1, max = 3 },
+		placeholder = { color = Color3.fromRGB(92, 52, 40), material = Enum.Material.Basalt },
+		drop = false,
+		breakSeconds = 0.8,
+		note = "A dark rock stalactite whose tip glows like it is still molten. 4 x 4 x 4 up to 4 x 12 x 4.",
+	},
+
+	-- ---- Prismatic Geode: very rare, very deep --------------------------
+	GiantPrism = {
+		block = "GiantPrism",
+		anchor = "floor",
+		height = { min = 3, max = 4 },
+		footprint = 1,
+		open = true,
+		placeholder = {
+			color = Color3.fromRGB(196, 132, 255), material = Enum.Material.Glass,
+			crown = { size = Vector3.new(3, 3, 3), color = Color3.fromRGB(220, 170, 255), material = Enum.Material.Glass, transparency = 0.55 },
+		},
+		drop = "Ruby",
+		breakSeconds = 3.2,
+		power = 4,
+		note = "A towering cluster of prism crystals, violet shading to pink and cyan, one big point and several smaller. 12 x 12 x 12 (3 tall) and 12 x 16 x 12 (4 tall).",
+	},
+	PrismCluster = {
+		block = "PrismCluster",
+		anchor = "floor",
+		height = { min = 1, max = 2 },
+		placeholder = { color = Color3.fromRGB(214, 120, 255), material = Enum.Material.Neon },
+		drop = "Amethyst",
+		breakSeconds = 2.6,
+		power = 3,
+		note = "A few prism crystals of mixed colours. 4 x 4 x 4 and 4 x 8 x 4.",
+	},
+	-- ---- Starfall Hollow: rare, about one world in fifty ---------------
+	FallenStar = {
+		block = "FallenStar",
+		anchor = "floor",
+		height = { min = 2, max = 3 },
+		footprint = 1,
+		open = true,
+		placeholder = {
+			color = Color3.fromRGB(70, 64, 90), material = Enum.Material.Basalt,
+			crown = { size = Vector3.new(3, 2, 3), color = Color3.fromRGB(190, 210, 255), material = Enum.Material.Glass, transparency = 0.45 },
+		},
+		drop = "EssenceShard",
+		breakSeconds = 3.0,
+		power = 4,
+		note = "A fallen star: a cracked meteorite boulder with a glowing white-blue core showing through the cracks (neon on the core only). 12 x 8 x 12 (2 tall) and 12 x 12 x 12 (3 tall).",
+	},
+	StarShard = {
+		block = "StarShard",
+		anchor = "floor",
+		height = { min = 1, max = 1 },
+		placeholder = { color = Color3.fromRGB(170, 200, 255), material = Enum.Material.Neon },
+		drop = "ManaCrystal",
+		breakSeconds = 2.6,
+		power = 3,
+		note = "A few sharp pale-blue star crystals, glowing at the tips. 4 x 4 x 4.",
+	},
+	StardustDrip = {
+		block = "StardustDrip",
+		anchor = "ceiling",
+		height = { min = 1, max = 3 },
+		passable = true,
+		placeholder = { color = Color3.fromRGB(120, 120, 200), material = Enum.Material.Fabric, transparency = 0.3 },
+		drop = false,
+		breakSeconds = 0.4,
+		note = "Strands of glittering dust hanging from the roof, a few bright specks. 4 x 4 x 4 up to 4 x 12 x 4.",
+	},
+
+	PrismSpike = {
+		block = "PrismSpike",
+		anchor = "ceiling",
+		height = { min = 1, max = 3 },
+		placeholder = { color = Color3.fromRGB(236, 196, 255), material = Enum.Material.Glass, transparency = 0.25 },
+		drop = false,
+		breakSeconds = 1.2,
+		note = "Crystal points hanging from the geode roof. 4 x 4 x 4 up to 4 x 12 x 4.",
+	},
 }
 
 CaveDecorConfig.Biomes = {
@@ -330,6 +612,49 @@ CaveDecorConfig.Biomes = {
 		{ type = "CrimsonPolyp", density = 0.12, patchBlocks = 9, patchCoverage = 0.4 },
 		{ type = "CrimsonTendril", density = 0.14, patchBlocks = 9, patchCoverage = 0.4 },
 	},
+
+	-- ---- Cave biomes: denser than the surface biomes' lists, because the
+	-- decorations are most of what makes the place. Big pieces (footprint 1)
+	-- are seated first whatever their position in the list.
+	LushHollow = {
+		{ type = "BigDripleaf", density = 0.08, patchBlocks = 12, patchCoverage = 0.5 },
+		{ type = "LushFern", density = 0.1, patchBlocks = 7, patchCoverage = 0.55 },
+		{ type = "AzaleaBush", density = 0.06, patchBlocks = 10, patchCoverage = 0.4 },
+		{ type = "GlowBerryVine", density = 0.12, patchBlocks = 8, patchCoverage = 0.5 },
+	},
+
+	MushroomGrotto = {
+		{ type = "GiantGlowshroom", density = 0.12, patchBlocks = 14, patchCoverage = 0.65 },
+		{ type = "GlowshroomCluster", density = 0.08, patchBlocks = 8, patchCoverage = 0.5 },
+		{ type = "TallGlowshroom", density = 0.06, patchBlocks = 9, patchCoverage = 0.45 },
+		{ type = "SporeVeil", density = 0.14, patchBlocks = 8, patchCoverage = 0.5 },
+	},
+
+	GlacialRift = {
+		{ type = "GlacialCrystal", density = 0.035, patchBlocks = 12, patchCoverage = 0.2, minDepth = 50 },
+		{ type = "FrozenRemains", density = 0.02, patchBlocks = 16, patchCoverage = 0.15 },
+		{ type = "IceSpire", density = 0.1, patchBlocks = 9, patchCoverage = 0.45 },
+		{ type = "GiantIcicle", density = 0.2, patchBlocks = 8, patchCoverage = 0.55 },
+	},
+
+	MagmaDepths = {
+		{ type = "EmberCrystal", density = 0.04, patchBlocks = 12, patchCoverage = 0.2 },
+		{ type = "MagmaVent", density = 0.04, patchBlocks = 12, patchCoverage = 0.3 },
+		{ type = "BasaltColumn", density = 0.12, patchBlocks = 9, patchCoverage = 0.5 },
+		{ type = "MagmaDrip", density = 0.14, patchBlocks = 9, patchCoverage = 0.45 },
+	},
+
+	StarfallHollow = {
+		{ type = "FallenStar", density = 0.07, patchBlocks = 12, patchCoverage = 0.5 },
+		{ type = "StarShard", density = 0.06, patchBlocks = 10, patchCoverage = 0.4 },
+		{ type = "StardustDrip", density = 0.14, patchBlocks = 8, patchCoverage = 0.5 },
+	},
+
+	PrismaticGeode = {
+		{ type = "GiantPrism", density = 0.1, patchBlocks = 10, patchCoverage = 0.7 },
+		{ type = "PrismCluster", density = 0.12, patchBlocks = 8, patchCoverage = 0.7 },
+		{ type = "PrismSpike", density = 0.25, patchBlocks = 8, patchCoverage = 0.75 },
+	},
 }
 
 --[[
@@ -347,6 +672,8 @@ function CaveDecorConfig.validate()
 	assert(CaveDecorConfig.MinClearanceBlocks > CaveDecorConfig.MinHeadroomBlocks,
 		"[CaveDecorConfig] MinClearanceBlocks must exceed MinHeadroomBlocks")
 	assert(CaveDecorConfig.MaxPerChunk >= 0, "[CaveDecorConfig] MaxPerChunk must not be negative")
+	assert(CaveDecorConfig.MaxPerChunkInCaveBiome >= CaveDecorConfig.MaxPerChunk,
+		"[CaveDecorConfig] MaxPerChunkInCaveBiome must be at least MaxPerChunk")
 
 	local seenBlock = {}
 	for name, def in pairs(CaveDecorConfig.Types) do
@@ -362,6 +689,19 @@ function CaveDecorConfig.validate()
 		assert(def.drop == false or (type(def.drop) == "string" and def.drop ~= ""),
 			label .. ".drop must be an item name or false")
 		assert(type(def.breakSeconds) == "number" and def.breakSeconds > 0, label .. " needs breakSeconds")
+		local footprint = def.footprint or 0
+		assert(footprint == 0 or footprint == 1, label .. ".footprint must be 0 or 1")
+		assert(footprint == 0 or (def.anchor == "floor" and def.height.min >= 2),
+			label .. ": a big piece (footprint 1) stands on the floor and is at least 2 tall")
+		local crown = def.placeholder.crown
+		if crown then
+			assert(footprint == 1, label .. ".placeholder.crown is for big pieces (footprint 1) only")
+			assert(typeof(crown.size) == "Vector3" and typeof(crown.color) == "Color3",
+				label .. ".placeholder.crown needs a size (Vector3, blocks) and a color")
+			assert(crown.size.X >= 1 and crown.size.Y >= 1 and crown.size.Z >= 1
+				and crown.size.Y <= def.height.min and crown.size.X <= 2 * footprint + 1 and crown.size.Z <= 2 * footprint + 1,
+				label .. ".placeholder.crown must fit inside the piece's footprint and its shortest height")
+		end
 	end
 
 	for biome, entries in pairs(CaveDecorConfig.Biomes) do

@@ -105,6 +105,14 @@ function OreDepletion.record(chunkKey, cell, by)
 	return gone
 end
 
+-- Forgets everything (a new seed: the old ore is not in the new ground).
+function OreDepletion.clear()
+	table.clear(byChunk)
+	table.clear(counts)
+	table.clear(lastTaken)
+	total = 0
+end
+
 function OreDepletion.getStats()
 	return { depletedOres = total, forgotten = forgotten, max = MAX_ENTRIES }
 end

@@ -16,6 +16,10 @@
 	         them: 0 on the surface, 5 five blocks down a cave or a shaft.
 	         WorldLighting reads it to tell a cave from a tree or a roof.
 	         Published in both places (the island's column source too).
+	  CaveBiome  the cave biome they are in (CaveBiomeConfig: "MushroomGrotto"
+	         ...), or nil. Open world only. Held for two samples like Biome.
+	         WorldLighting lays its light over the cave look; BiomeScroll
+	         announces it.
 
 	STABLE PLACES
 
@@ -43,6 +47,7 @@ local isIsland = require(Shared:WaitForChild("PlaceConfig")).isIsland()
 local ColumnSource = require(TerrainShared:WaitForChild(if isIsland then "IslandShape" else "BiomeMap"))
 
 local TerrainConfig = require(TerrainShared:WaitForChild("TerrainConfig"))
+local CaveBiomeMap = require(TerrainShared:WaitForChild("CaveBiomeMap"))
 
 local SAMPLE_INTERVAL = 1
 local STUD_SIZE = TerrainConfig.StudSize
@@ -62,11 +67,14 @@ local PLACE_QUICK_VOTES = 7
 local PLACE_MIN_SECONDS = 4
 
 local pending = {}
+-- player -> the cave biome seen last sample, or false for none
+local pendingCave = {}
 -- player -> { candidate, streak, changedAt }
 local placeState = {}
 
 Players.PlayerRemoving:Connect(function(player)
 	pending[player] = nil
+	pendingCave[player] = nil
 	placeState[player] = nil
 end)
 
@@ -171,6 +179,14 @@ while true do
 				pending[player] = biome
 
 				updatePlace(player, blockX, blockZ)
+
+				-- pcall: an error here must not end the loop for everyone.
+				local okCave, found = pcall(CaveBiomeMap.biomeAtPoint, blockX, math.floor(position.Y / STUD_SIZE), blockZ, height)
+				local caveBiome = okCave and found or false
+				if pendingCave[player] == caveBiome and player:GetAttribute("CaveBiome") ~= (caveBiome or nil) then
+					player:SetAttribute("CaveBiome", caveBiome or nil)
+				end
+				pendingCave[player] = caveBiome
 			end
 		end
 	end

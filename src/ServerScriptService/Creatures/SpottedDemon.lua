@@ -1,7 +1,7 @@
 --[[
 	Spotted Demon - a hunched demon of the Corruption that walks on its
 	knuckles and hunts unseen. Head, arms and legs are jointed
-	(Shared.Enemies.CreatureRigs.SpottedDemon).
+	(Shared.Enemies.VoxelRigs.SpottedDemon).
 
 	CAMOUFLAGE. While it stalks it is all but invisible - a shimmer of its
 	spots (`camoTransparency`). It shows itself when it attacks, and for
@@ -179,11 +179,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.clawRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.clawRange * 0.7) then
 		return false
 	end
 	return true

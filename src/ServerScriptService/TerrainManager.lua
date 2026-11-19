@@ -129,6 +129,16 @@ local blockToChunkLocal = TerrainGrid.blockToChunkLocal
 local baseSeed = 0
 local isInitialized = false
 
+-- Kept from Init so Reseed can hand the same wiring a new seed.
+local caveOptions = {
+	sampler = function(blockX, blockZ)
+		local height, biome, _top, _under, _variant, water = getGeneratedColumn(blockX, blockZ)
+		return height, biome, water
+	end,
+	isInWorld = isBlockInWorld,
+}
+local structureOptions = nil
+
 -- ---------------------------------------------------------------------------
 -- Edits (BlockEdits, TerrainExcavation)
 -- ---------------------------------------------------------------------------
@@ -175,17 +185,24 @@ function TerrainManager:Init()
 	OreRegistry.init(baseSeed)
 	ChunkBuilder.setSeed(baseSeed)
 
+	-- The engine deletes anything below Workspace.FallenPartsDestroyHeight,
+	-- players included, and the world (and its deepest caves) goes down to
+	-- WorldFloorY. Only Studio can set it (scripts lack the capability), so
+	-- the place has to: say so loudly if it does not.
+	local lowestStud = TerrainConfig.WorldFloorY * TerrainConfig.StudSize
+	if workspace.FallenPartsDestroyHeight > lowestStud - 16 then
+		warn(string.format(
+			"[TerrainManager] Workspace.FallenPartsDestroyHeight is %d but the world goes down to %d studs: "
+				.. "anyone deeper is deleted. Set it to %d or lower in Studio and save the place.",
+			workspace.FallenPartsDestroyHeight, lowestStud, lowestStud - 64
+		))
+	end
+
 	-- Caves read the surface through the same cached column path everything
 	-- else uses, so a plan's origin and the cover under a column come from
 	-- exactly the heightmap the chunk will build.
 	if CAVES_ENABLED then
-		CaveMap.init(baseSeed, {
-			sampler = function(blockX, blockZ)
-				local height, biome, _top, _under, _variant, water = getGeneratedColumn(blockX, blockZ)
-				return height, biome, water
-			end,
-			isInWorld = isBlockInWorld,
-		})
+		CaveMap.init(baseSeed, caveOptions)
 	end
 
 	BlockParts.ensureGeneratedTemplates()
@@ -201,7 +218,7 @@ function TerrainManager:Init()
 		return chunks[key] ~= nil
 	end)
 
-	StructureRegistry.init({
+	structureOptions = {
 		seed = baseSeed,
 		chunkSize = CHUNK_SIZE,
 		studSize = STUD_SIZE,
@@ -237,7 +254,8 @@ function TerrainManager:Init()
 			end
 			return ChunkBuilder.structureHasSupport(blockX, blockZ, radius)
 		end,
-	})
+	}
+	StructureRegistry.init(structureOptions)
 
 	BlockParts.warnForMissingTemplates()
 
@@ -269,6 +287,11 @@ end
 
 function TerrainManager:GetChunk(cx, cz)
 	return chunks[chunkKey(cx, cz)]
+end
+
+-- The seed this world was generated from (it changes on /seed).
+function TerrainManager:GetSeed()
+	return baseSeed
 end
 
 -- Builds a chunk again from its ChunkEdits as they are now; false means it
@@ -706,6 +729,49 @@ end
 	teardown spike as if it were load cost.
 ]]
 function TerrainManager:_ReseatPlayers()
+	ChunkStreaming.reseatPlayers()
+end
+
+--[[
+	Swaps the whole open world for the one `seed` makes, live: generation is
+	held until the chunks being built finish, everything streamed is torn
+	down, player edits and mined-ore memory go (they belong to the old
+	ground), every generator is re-seeded, and the world reloads round the
+	players. The caller moves players and rebuilds the village (DebugConsole
+	/seed). Not on an island: its template is part of every save.
+]]
+function TerrainManager:Reseed(seed)
+	assert(isInitialized, "[TerrainManager] Reseed before Init")
+	assert(not PlaceConfig.isIsland(), "[TerrainManager] islands keep their seed")
+	assert(type(seed) == "number", "[TerrainManager] Reseed needs a number")
+
+	ChunkStreaming.hold("reseed")
+	local deadline = os.clock() + 10
+	while next(generatingChunks) and os.clock() < deadline do
+		task.wait(0.1)
+	end
+
+	self:_FlushAll(false)
+	local keys = {}
+	ChunkEdits.forEachChunk(function(key)
+		keys[#keys + 1] = key
+	end)
+	for _, key in ipairs(keys) do
+		ChunkEdits.discard(key)
+	end
+	OreDepletion.clear()
+
+	baseSeed = seed
+	ColumnSource.init(seed)
+	OreRegistry.init(seed)
+	ChunkBuilder.setSeed(seed)
+	if CAVES_ENABLED then
+		CaveMap.init(seed, caveOptions)
+	end
+	structureOptions.seed = seed
+	StructureRegistry.init(structureOptions)
+
+	ChunkStreaming.release("reseed")
 	ChunkStreaming.reseatPlayers()
 end
 

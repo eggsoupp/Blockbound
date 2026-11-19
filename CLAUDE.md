@@ -130,6 +130,12 @@ the light creates `SignusDuskGrade` / `WishGrade` in Lighting or sets the
 Lighting attribute `LightingHold = true`; WorldLighting stops writing while
 either holds.
 
+On an island the sky, light and water follow the island's backdrop instead
+of a biome: the client-only player attribute `Backdrop`
+(`IslandBackdrop.client`), which BiomeSky, WorldLighting and BiomeWater read
+before `Biome`. It is "Plains" until an altar (DecorCatalog kind "altar") is
+awakened there; IslandLobby keeps and saves it as the plot's `Backdrop`.
+
 ## Dependency rules
 
 - Dependencies point one way. Terrain modules form a DAG, roughly:

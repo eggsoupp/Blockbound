@@ -213,7 +213,8 @@ BiomeLighting.CaveGlow = {
 	Offset = Vector3.new(0, 5, 3),
 }
 
--- Per-biome moods. Islands use the base unchanged.
+-- Per-biome moods. An island takes its backdrop's: the plains' until an
+-- altar there is awakened (IslandBackdrop.client).
 BiomeLighting.Biomes = {
 	-- By day, the plains keep the light they had before this per-player
 	-- lighting existed (LightingPreset's old Day values): brighter shade,

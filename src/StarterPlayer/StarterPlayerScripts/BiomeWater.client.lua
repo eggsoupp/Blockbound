@@ -8,7 +8,8 @@
 	painted lake by lake. A client write to Terrain does not replicate, though,
 	so each player sees their own biome's water, the same way BiomeSky gives
 	each their own sky. Eased rather than snapped, so crossing a border reads
-	as the water turning.
+	as the water turning. On an island, the island's backdrop (the Backdrop
+	attribute, IslandBackdrop.client) stands in for the biome.
 ]]
 
 local Players = game:GetService("Players")
@@ -28,7 +29,7 @@ local water = TerrainConfig.Water
 local current = nil
 
 local function apply()
-	local look = water.Biomes[player:GetAttribute("Biome")] or {}
+	local look = water.Biomes[player:GetAttribute("Backdrop") or player:GetAttribute("Biome")] or {}
 
 	if current then
 		current:Cancel()
@@ -41,4 +42,5 @@ local function apply()
 end
 
 player:GetAttributeChangedSignal("Biome"):Connect(apply)
+player:GetAttributeChangedSignal("Backdrop"):Connect(apply)
 apply()

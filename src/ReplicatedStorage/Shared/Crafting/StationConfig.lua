@@ -209,6 +209,7 @@ for _, entry in ipairs(DecorCatalog.Entries) do
 		actionText = DecorCatalog.actionText(entry),
 		useRange = 10,
 		facesPlacer = true,
+		islandOnly = entry.islandOnly,
 		decor = entry,
 	}
 	table.insert(StationConfig.Order, entry.id)

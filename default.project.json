@@ -55,6 +55,9 @@
         "IslandRecallClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/IslandRecallClient.client.lua"
         },
+        "IslandBackdrop": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/IslandBackdrop.client.lua"
+        },
         "IslandSettingsClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/IslandSettingsClient.client.lua"
         },

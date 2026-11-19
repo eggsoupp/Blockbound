@@ -56,7 +56,16 @@
 
 	State the client draws from is on ReplicatedStorage.IslandPlots.Plot<n>:
 	OwnerId, OwnerName, Slot, IslandName, State, Saving, Visit, Builders
-	("id:name|id:name"), Centre.
+	("id:name|id:name"), Centre, Backdrop.
+
+	THE BACKDROP
+
+	An island looks like the plains (sky, light, water) until someone who may
+	build there awakens an altar on it (DecorCatalog kind "altar"): then it
+	has that altar's biome look, `Backdrop`, until another altar is awakened,
+	the same one is awakened again (back to the plains), or the last altar of
+	that biome is picked up. Saved with the island. IslandBackdrop.client
+	shows it to whoever stands on the plot.
 ]]
 
 local MemoryStoreService = game:GetService("MemoryStoreService")
@@ -71,6 +80,7 @@ local IslandConfig = require(TerrainShared:WaitForChild("IslandConfig"))
 local IslandPlots = require(TerrainShared:WaitForChild("IslandPlots"))
 local ChunkEdits = require(TerrainShared:WaitForChild("ChunkEdits"))
 local BlockConfig = require(Shared:WaitForChild("Blocks"):WaitForChild("BlockConfig"))
+local DecorCatalog = require(Shared:WaitForChild("Building"):WaitForChild("DecorCatalog"))
 
 local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
 local StationService = require(ServerScriptService:WaitForChild("StationService"))
@@ -169,6 +179,7 @@ local function publish(plot)
 	config:SetAttribute("Saving", plot.state == "ready" and not plot.readOnly)
 	config:SetAttribute("Visit", plot.visit)
 	config:SetAttribute("Builders", (encodeBuilders(plot.builders)))
+	config:SetAttribute("Backdrop", plot.backdrop)
 end
 
 local function resetPlot(plot)
@@ -186,6 +197,7 @@ local function resetPlot(plot)
 	plot.lastLockAt = 0
 	plot.visit = "everyone"
 	plot.builders = {}
+	plot.backdrop = nil
 	plot.shownSavedAt = nil
 	plot.editCount = nil
 	-- Parts of the save that lie outside the plot's cell; see applyRecord.
@@ -398,7 +410,26 @@ local function snapshotPlot(plot)
 	end
 
 	local _, builders = encodeBuilders(plot.builders)
-	return { chunks = chunks, stations = stations, access = { visit = plot.visit, builders = builders } }
+	return {
+		chunks = chunks,
+		stations = stations,
+		access = { visit = plot.visit, builders = builders },
+		backdrop = plot.backdrop,
+	}
+end
+
+-- Is an altar giving `backdrop` standing on this plot?
+local function hasAltarFor(plot, backdrop)
+	local altar = DecorCatalog.AltarByBackdrop[backdrop]
+	if not altar then
+		return false
+	end
+	for _, station in ipairs(StationService.exportAll()) do
+		if station.id == altar.id and IslandPlots.indexAtBlock(station.x, station.z) == plot.index then
+			return true
+		end
+	end
+	return false
 end
 
 --[[
@@ -482,6 +513,9 @@ local function applyRecord(plot, record)
 	for _, entry in ipairs(snapshot.access.builders) do
 		plot.builders[entry[1]] = entry[2]
 	end
+	-- Only while its altar came back with it (one that no longer exists in
+	-- the game, or could not be restored, takes its sky with it).
+	plot.backdrop = if snapshot.backdrop and hasAltarFor(plot, snapshot.backdrop) then snapshot.backdrop else nil
 	plot.editCount = nil
 
 	-- Build again what changed. A chunk that is mid-build may have replayed
@@ -1051,6 +1085,38 @@ local function changed(plot)
 	publish(plot)
 end
 
+-- Seconds between two changes of one island's backdrop, so an altar can't be
+-- flicked on and off.
+local BACKDROP_COOLDOWN = 1.5
+
+--[[
+	`player` awakened an altar giving `backdrop` at `position` (DecorServer).
+	The plot takes that backdrop, or the plains back when it already had it.
+	Asked like a block edit: only the owner and their builders, only on a
+	ready island.
+
+	Returns true and the plot's backdrop now (nil = plains), or false and why
+	not (nil when it is just too soon).
+]]
+function IslandLobby.awakenAltar(player, position, backdrop)
+	local plot = plotAtPosition(position)
+	if not plot or not DecorCatalog.AltarByBackdrop[backdrop] then
+		return false, "Nothing happens"
+	end
+	local allowed, why = editGuard(player, math.floor(position.X / STUD_SIZE), math.floor(position.Z / STUD_SIZE), false)
+	if not allowed then
+		return false, why
+	end
+	local now = os.clock()
+	if now - (plot.backdropAt or -math.huge) < BACKDROP_COOLDOWN then
+		return false, nil
+	end
+	plot.backdropAt = now
+	plot.backdrop = if plot.backdrop == backdrop then nil else backdrop
+	changed(plot)
+	return true, plot.backdrop
+end
+
 local actions = {}
 
 function actions.visit(player, mode)
@@ -1310,11 +1376,13 @@ function IslandLobby.start()
 
 	StationService.setChangeListener(function(blockX, blockZ)
 		local index = blockX and IslandPlots.indexAtBlock(blockX, blockZ)
-		if index then
-			plots[index].dirty = true
-		else
-			for _, plot in ipairs(plots) do
-				plot.dirty = true
+		local changedPlots = if index then { plots[index] } else plots
+		for _, plot in ipairs(changedPlots) do
+			plot.dirty = true
+			-- The awakened altar was picked up: the plains come back.
+			if plot.backdrop and not hasAltarFor(plot, plot.backdrop) then
+				plot.backdrop = nil
+				publish(plot)
 			end
 		end
 	end)

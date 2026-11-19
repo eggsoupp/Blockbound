@@ -5,6 +5,10 @@
 	Lighting does not replicate, so each player sees their own biome's sky.
 
 	Faces are preloaded before the swap so the sky never flashes blank.
+
+	On an island the sky is the island's backdrop instead (the Backdrop
+	attribute IslandBackdrop.client keeps on this player: "Plains" until an
+	altar there is awakened).
 ]]
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -51,8 +55,12 @@ local function facesFor(biome)
 	return faces
 end
 
+local function lookBiome()
+	return player:GetAttribute("Backdrop") or player:GetAttribute("Biome")
+end
+
 local function apply()
-	local biome = player:GetAttribute("Biome")
+	local biome = lookBiome()
 	local faces = facesFor(biome)
 
 	local preload = Instance.new("Sky")
@@ -63,7 +71,7 @@ local function apply()
 	preload:Destroy()
 
 	-- The player may have walked on during the preload.
-	if player:GetAttribute("Biome") ~= biome then
+	if lookBiome() ~= biome then
 		return
 	end
 
@@ -73,4 +81,5 @@ local function apply()
 end
 
 player:GetAttributeChangedSignal("Biome"):Connect(apply)
+player:GetAttributeChangedSignal("Backdrop"):Connect(apply)
 apply()

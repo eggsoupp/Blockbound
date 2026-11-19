@@ -18,6 +18,10 @@
 	           "door"   opens and shuts (DecorServer swings its Leaf)
 	           "light"  lit when placed; the prompt douses and relights it
 	           "seat"   no prompt: walking into its Seat sits you down
+	           "altar"  islands only (`islandOnly`): the prompt gives the
+	                    island its `backdrop` biome's sky and light, or
+	                    the plains back when it already has it (DecorServer,
+	                    IslandLobby.setBackdrop). `glow` is the globe's colour.
 	  footprint  every piece fills whole 4-stud grid cells (DecorShapes `cells`):
 	             a door is 1x2x1, a sofa 2x1x1, a tent 2x1x2. The placed cell is
 	             its front-left; it reaches right, up and back from there.
@@ -223,21 +227,47 @@ DecorCatalog.Entries = {
 		{ ingredients = { Gel = 8, Dye = 1 }, station = CT }),
 	row("TeddyBear", "Teddy Bear", "Common", "plain", "A big teddy with a red bow.",
 		{ ingredients = { Pelt = 3, Wool = 2, RedCloth = 1 }, station = CT }),
+
+	-- Altars: a pedestal with a glowing globe. Islands only; awakening one
+	-- gives the island that biome's sky. No recipe yet: how a player gets
+	-- one is still to be decided.
+	row("CrimsonAltar", "Crimson Altar", "Epic", "altar", "A crimstone pedestal holding a blood-red globe. Awaken it to turn your island's sky crimson.",
+		nil, { backdrop = "Crimson", islandOnly = true, glow = Color3.fromRGB(255, 74, 61) }),
+	row("CorruptionAltar", "Corruption Altar", "Epic", "altar", "An ebonstone pedestal holding a violet globe. Awaken it to cast your island's sky in corruption.",
+		nil, { backdrop = "Corruption", islandOnly = true, glow = Color3.fromRGB(168, 108, 255) }),
+	row("HallowAltar", "Hallow Altar", "Epic", "altar", "A pearlstone pedestal holding a pastel globe. Awaken it to give your island the Hallow's sky.",
+		nil, { backdrop = "Hallow", islandOnly = true, glow = Color3.fromRGB(255, 122, 214) }),
+	row("SnowAltar", "Snow Altar", "Epic", "altar", "A frosted pedestal holding an icy globe. Awaken it to bring the northern lights over your island.",
+		nil, { backdrop = "Snow", islandOnly = true, glow = Color3.fromRGB(108, 196, 255) }),
+	row("DesertAltar", "Desert Altar", "Epic", "altar", "A sandstone pedestal holding an amber globe. Awaken it to give your island the desert's golden hour.",
+		nil, { backdrop = "Desert", islandOnly = true, glow = Color3.fromRGB(255, 192, 74) }),
 }
 
 DecorCatalog.ById = {}
+-- backdrop biome -> its altar's row
+DecorCatalog.AltarByBackdrop = {}
 for index, entry in ipairs(DecorCatalog.Entries) do
 	entry.order = index
 	DecorCatalog.ById[entry.id] = entry
+	if entry.kind == "altar" then
+		DecorCatalog.AltarByBackdrop[entry.backdrop] = entry
+	end
 end
 
 local ACTION_TEXT = {
 	door = "Open",
 	light = "Douse",
+	altar = "Awaken",
 }
 
 function DecorCatalog.get(id)
 	return DecorCatalog.ById[id]
+end
+
+-- The backdrop a placed piece gives its island, or nil when it is no altar.
+function DecorCatalog.backdropOf(id)
+	local entry = DecorCatalog.ById[id]
+	return entry and entry.backdrop
 end
 
 -- The prompt's verb for a piece, or nil for one that has no prompt at all.

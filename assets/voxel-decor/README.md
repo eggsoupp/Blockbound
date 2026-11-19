@@ -1,6 +1,6 @@
 # Voxel decor
 
-83 placeable furniture and prop pieces, modelled as MagicaVoxel `.vox`
+88 placeable furniture and prop pieces, modelled as MagicaVoxel `.vox`
 files. Each voxel is 0.25 studs, so a 4-stud block is 16 voxels across, and
 one voxel is one pixel of the game's 16×16 block textures. Wood, stone,
 cobblestone and stone bricks reuse the block textures pixel for pixel. Metal,

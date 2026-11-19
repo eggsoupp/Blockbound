@@ -25,6 +25,7 @@
 	    },
 	    stations = { { id = "Workbench", x = 3, y = 38, z = -2 }, ... },
 	    access = { visit = "everyone", builders = { { userId, name }, ... } },
+	    backdrop = "Crimson",   -- optional: the sky an altar gave it (nil = plains)
 	  }
 
 	Positions are relative to the island's own centre, wherever in a server
@@ -363,6 +364,15 @@ function IslandStore.cleanAccess(value)
 	return access
 end
 
+-- The island's backdrop: a biome name or nil. Whether that biome still has
+-- an altar is IslandLobby's question; this only keeps junk out of a save.
+function IslandStore.cleanBackdrop(value)
+	if type(value) == "string" and #value <= 32 and string.match(value, "^%a+$") then
+		return value
+	end
+	return nil
+end
+
 --[[
 	Snapshot -> the table that goes into the DataStore.
 
@@ -447,6 +457,7 @@ function IslandStore.encode(snapshot, floorY, templateVersion)
 		chunks = chunks,
 		stations = stations,
 		access = IslandStore.cleanAccess(snapshot.access),
+		backdrop = IslandStore.cleanBackdrop(snapshot.backdrop),
 		editCount = editCount,
 		savedAt = os.time(),
 	}, skipped
@@ -463,6 +474,7 @@ function IslandStore.decode(record)
 		return snapshot, 0
 	end
 	snapshot.access = IslandStore.cleanAccess(record.access)
+	snapshot.backdrop = IslandStore.cleanBackdrop(record.backdrop)
 
 	local problems = 0
 	local floorY = tonumber(record.floorY)

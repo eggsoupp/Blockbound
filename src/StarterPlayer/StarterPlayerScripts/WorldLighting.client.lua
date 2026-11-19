@@ -247,7 +247,8 @@ RunService.Heartbeat:Connect(function(dt)
 	caveWeight = approach(caveWeight, caveTarget, caveRate, dt)
 	updateGlow(caveWeight)
 
-	local biome = player:GetAttribute("Biome")
+	-- On an island, the island's backdrop (IslandBackdrop.client) is the mood.
+	local biome = player:GetAttribute("Backdrop") or player:GetAttribute("Biome")
 	for name, weight in biomeWeights do
 		local want = if name == biome then 1 else 0
 		biomeWeights[name] = if firstFrame then want else approach(weight, want, RATES.Biome, dt)

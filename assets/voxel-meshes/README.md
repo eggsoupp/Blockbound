@@ -38,6 +38,7 @@ unions they replaced:
 | VillageMeshes | 121020308770861 |
 | WingMeshes | 107425431430490 |
 | DecorMeshes | 100933337975383 |
+| AltarMeshes (the five biome altars, added later to `TerrainAssets.Decor`) | 99990541120564 |
 
 ## Rebuilding after a design change
 

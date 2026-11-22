@@ -121,6 +121,8 @@ local INV_ROUGH_SCALE = 1 / CaveConfig.RoughnessScaleBlocks
 local INV_CAVERN_SCALE = 1 / CaveConfig.CavernRoughnessScaleBlocks
 local CURL = math.rad(TUNNEL.CurlDegrees)
 local MAX_TURN = math.rad(TUNNEL.MaxTurnDegrees)
+local STARTER = CaveConfig.Starter
+local STARTER_R2 = STARTER.RadiusBlocks * STARTER.RadiusBlocks
 
 local CATEGORY_NAMES = CaveConfig.CategoryOrder
 local CATEGORY_COUNT = #CATEGORY_NAMES
@@ -130,6 +132,7 @@ local CATEGORY_INDEX = {}
 local FREQUENCY_FIELD = {}
 local DEPTH_FIELD = {}
 local CELL_CHANCE = {} -- Chance * DensityMultiplier, capped at 1
+local STARTER_BOOST = {} -- CaveConfig.Starter.ChanceMultiplier, by index
 local SMALL, LARGE, NETWORK, COLOSSAL = 1, 2, 3, 4
 
 -- Furthest any primitive can lie from its plan origin: the extent box, plus
@@ -147,6 +150,7 @@ for index, name in ipairs(CATEGORY_NAMES) do
 	FREQUENCY_FIELD[index] = CaveConfig.FrequencyField[name]
 	DEPTH_FIELD[index] = CaveConfig.DepthField[name]
 	CELL_CHANCE[index] = math.min(1, category.Chance * CaveConfig.DensityMultiplier)
+	STARTER_BOOST[index] = STARTER.ChanceMultiplier[name]
 
 	local widest = if name == "Colossal" then CaveConfig.MaxCavernRadius else CaveConfig.MaxChamberRadius
 	PLAN_REACH[index] = category.MaxExtentBlocks + widest * (1 + ROUGH_AMP) + 24
@@ -186,6 +190,8 @@ local stats = {
 	plansRejectedWet = 0,
 	plansRejectedDepth = 0,
 	entrancesPlanned = 0,
+	starterPlans = 0,
+	stairsPlanned = 0,
 	loopsPlanned = 0,
 	pocketsPlanned = 0,
 	shaftsPlanned = 0,
@@ -466,6 +472,7 @@ local function newPlan(site)
 		extent = CATEGORIES[catIndex].MaxExtentBlocks,
 		biome = site.biome,
 		profile = site.profile,
+		starter = site.starter, -- CaveConfig.Starter: origin near spawn
 		prims = {},
 		primCount = 0,
 		-- Content candidate seeds: { kind, x, y, z, radius }. Every path node
@@ -1044,8 +1051,9 @@ local function crossesSpawn(x0, z0, x1, z1)
 	return false
 end
 
--- A bowed, wobbling tunnel from a path node to a fixed point.
-local function tunnelTo(plan, stream, from, tx, ty, tz)
+-- A bowed, wobbling tunnel from a path node to a fixed point. `tag` is the
+-- capsules' tag, "link" unless given.
+local function tunnelTo(plan, stream, from, tx, ty, tz, tag)
 	local dx, dz = tx - from.x, tz - from.z
 	local dist = math.sqrt(dx * dx + dz * dz)
 	local pieces = math.max(2, math.ceil(dist / LINK.SegmentBlocks))
@@ -1082,7 +1090,7 @@ local function tunnelTo(plan, stream, from, tx, ty, tz)
 			end
 		end
 
-		addCapsule(plan, x, y, z, nx, ny, nz, radius, nr, "link")
+		addCapsule(plan, x, y, z, nx, ny, nz, radius, nr, tag or "link")
 		if i < pieces then
 			addPathNode(plan, "tunnel", nx, ny, nz, nr, plan.walks, heading)
 		end
@@ -1188,6 +1196,80 @@ local function interiorNodes(plan, first, last, into)
 		into[#into + 1] = plan.path[index]
 	end
 	return into
+end
+
+-- ---------------------------------------------------------------------------
+-- Starter stairs
+-- ---------------------------------------------------------------------------
+
+--[[
+	A starter cave's own way down (CaveConfig.Starter). Large systems and
+	colossal halls lie deeper than an entrance ramp reaches, so one near spawn
+	that still has no mouth gets a stair.
+
+	The mouth is chosen first, because much of the starting Plains is lake
+	and a tunnel that comes up blind often surfaces where no mouth may open.
+	From the host nearest spawn it looks out, the spawn side first, far
+	enough to climb there at StairSlope, for a site an ordinary entrance may
+	open at (entranceSiteOk). Then a tunnel climbs from the host to the foot
+	of an entrance ramp under that site, and the ramp opens it.
+]]
+local STAIR_DIRECTIONS = 16
+local STAIR_STRETCH = { 1, 1.2, 1.4 }
+local STAIR_RAMP_RUN = 20
+
+local function addDeepStair(plan, stream, hosts)
+	local host, best = nil, math.huge
+	for _, node in ipairs(hosts) do
+		local d2 = node.x * node.x + node.z * node.z
+		if d2 < best then
+			host, best = node, d2
+		end
+	end
+	if not host then
+		return false
+	end
+
+	local slope = STARTER.StairSlope
+	local rampRise = STAIR_RAMP_RUN * ENTRANCE.MaxSlope
+	-- tunnelTo keeps the host's width too.
+	local radius = clampTunnel(plan.profile, host.radius)
+	local climb = sampler(math.floor(host.x), math.floor(host.z)) - host.y
+	local run = climb / slope + STAIR_RAMP_RUN
+	local extent = plan.extent - 4
+	local toSpawn = math.atan2(-host.z, -host.x)
+	local step = math.pi * 2 / STAIR_DIRECTIONS
+
+	for k = 0, STAIR_DIRECTIONS - 1 do
+		-- 0, +1, -1, +2, -2 ... steps away from the way to spawn.
+		local offset = if k % 2 == 1 then (k + 1) // 2 else -(k // 2)
+		local c, s = math.cos(toSpawn + offset * step), math.sin(toSpawn + offset * step)
+		for _, stretch in ipairs(STAIR_STRETCH) do
+			local dist = run * stretch
+			local sx, sz = math.floor(host.x + c * dist), math.floor(host.z + s * dist)
+			if math.abs(sx - plan.originX) > extent or math.abs(sz - plan.originZ) > extent then
+				break -- further out this way is outside the box too
+			end
+			local ok, siteHeight = entranceSiteOk(sx, sz)
+			if ok and not crossesSpawn(host.x, host.z, sx, sz) then
+				-- The ramp's foot, back along the line toward the host. Where
+				-- the ground there is lower the cover pulls it down, and a
+				-- ramp steeper than the entrance slope is no good.
+				local fx, fz = sx + 0.5 - c * STAIR_RAMP_RUN, sz + 0.5 - s * STAIR_RAMP_RUN
+				local fy = math.min(siteHeight + 0.6 - rampRise, ceilingAt(fx, fz, radius))
+				if siteHeight + 0.6 - fy <= rampRise + 0.5
+					and fy - host.y <= (dist - STAIR_RAMP_RUN) * slope
+					and fy > plan.yLow + radius
+					and tunnelTo(plan, stream, host, fx, fy, fz, "tunnel")
+				then
+					addEntranceRamp(plan, stream, sx, sz, siteHeight, fx, fy, fz, radius)
+					stats.stairsPlanned += 1
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 -- ---------------------------------------------------------------------------
@@ -1435,6 +1517,9 @@ local function buildLargePlan(plan, stream, category)
 			end
 		end
 	end
+	if plan.starter and #plan.entrances == 0 then
+		addDeepStair(plan, stream, epic)
+	end
 
 	addShafts(plan, stream, nextInt(stream, category.Shafts))
 	addLinks(plan, stream, category)
@@ -1565,6 +1650,10 @@ local function buildColossalPlan(plan, stream, category)
 			end
 		end
 	end
+	-- Near spawn the hall always has a way in, even when no feeder came out.
+	if plan.starter and #plan.entrances == 0 then
+		addDeepStair(plan, stream, hosts)
+	end
 
 	addShafts(plan, stream, nextInt(stream, category.Shafts))
 	addLinks(plan, stream, category)
@@ -1592,14 +1681,25 @@ local SITE_DRAWS = 8
 	Rejections in cost order: the hash against the ceiling chance (no world
 	sampling at all), then spawn and world-edge distance, then the origin
 	column's biome, wetness and depth of rock.
+
+	A site whose origin is within CaveConfig.Starter.RadiusBlocks of spawn is
+	a starter cave: its chance is multiplied and its profile is the starter
+	one (more mouths, shallower halls). The draws are the same either way, so
+	every cave outside the ring is planned exactly as it was.
 ]]
 local function buildSite(catIndex, gx, gz)
 	local category = CATEGORIES[catIndex]
 	local cell = category.CellBlocks
 	local stream = { gx = gx, gz = gz, salt = catIndex * 1000, n = 0 }
 
+	-- The ceiling allows for the starter boost when any of the cell is in
+	-- the ring; the origin decides below.
+	local nearX = math.clamp(0, gx * cell, gx * cell + cell - 1)
+	local nearZ = math.clamp(0, gz * cell, gz * cell + cell - 1)
+	local cellBoost = if nearX * nearX + nearZ * nearZ <= STARTER_R2 then STARTER_BOOST[catIndex] else 1
+
 	local roll = nextUnit(stream)
-	if roll >= CELL_CHANCE[catIndex] * MAX_FREQUENCY[catIndex] then
+	if roll >= CELL_CHANCE[catIndex] * MAX_FREQUENCY[catIndex] * cellBoost then
 		stats.plansRejectedChance += 1
 		return false
 	end
@@ -1608,6 +1708,7 @@ local function buildSite(catIndex, gx, gz)
 	local originZ = gz * cell + math.floor(nextUnit(stream) * cell)
 	local hubRoll = nextUnit(stream)
 	local reach = math.max(math.abs(originX), math.abs(originZ))
+	local starter = originX * originX + originZ * originZ <= STARTER_R2
 
 	-- A cave starts clear of the protected square round spawn. Its tunnels
 	-- may come up to the square's edge, never into it (nodeOk, carveColumn).
@@ -1628,8 +1729,9 @@ local function buildSite(catIndex, gx, gz)
 		return false
 	end
 
-	local profile = CaveConfig.profileFor(biome)
-	if roll >= CELL_CHANCE[catIndex] * profile[FREQUENCY_FIELD[catIndex]] then
+	local profile = if starter then CaveConfig.starterProfileFor(biome) else CaveConfig.profileFor(biome)
+	local boost = if starter then STARTER_BOOST[catIndex] else 1
+	if roll >= CELL_CHANCE[catIndex] * profile[FREQUENCY_FIELD[catIndex]] * boost then
 		stats.plansRejectedChance += 1
 		return false
 	end
@@ -1656,6 +1758,7 @@ local function buildSite(catIndex, gx, gz)
 		height = height,
 		biome = biome,
 		profile = profile,
+		starter = starter,
 		hubX = originX + 0.5,
 		hubY = hubY,
 		hubZ = originZ + 0.5,
@@ -1720,6 +1823,9 @@ local function getPlan(catIndex, gx, gz)
 			plan = finishPlan(built)
 			stats.plansBuilt += 1
 			stats[PLAN_STAT[catIndex]] += 1
+			if built.starter then
+				stats.starterPlans += 1
+			end
 		end
 	end
 

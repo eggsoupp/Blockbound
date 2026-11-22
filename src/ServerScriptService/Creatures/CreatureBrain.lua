@@ -754,7 +754,7 @@ local function fleeing(entry, brain, mind, pivot: Vector3, toward: Vector3, spee
 		return false
 	end
 	if not brain.fleeUntil then
-		if brain.fled or entry.health / entry.def.health > flee.below then
+		if brain.fled or entry.health / (entry.maxHealth or entry.def.health) > flee.below then
 			return false
 		end
 		brain.fled = true

@@ -46,6 +46,9 @@
         "WorldLighting": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/WorldLighting.client.lua"
         },
+        "WeatherClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WeatherClient.client.lua"
+        },
         "BiomeScroll": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/BiomeScroll.client.lua"
         },
@@ -766,6 +769,13 @@
             "$path": "src/ReplicatedStorage/Shared/Enemies/VoxelRigs"
           }
         },
+        "Weather": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "WeatherConfig": {
+            "$path": "src/ReplicatedStorage/Shared/Weather/WeatherConfig.lua"
+          }
+        },
         "Combat": {
           "$className": "Folder",
           "$ignoreUnknownInstances": true,
@@ -1086,6 +1096,9 @@
       },
       "WorldClock": {
         "$path": "src/ServerScriptService/WorldClock.lua"
+      },
+      "WeatherService": {
+        "$path": "src/ServerScriptService/WeatherService.lua"
       },
       "DebugShowcase": {
         "$path": "src/ServerScriptService/DebugShowcase.server.lua"
@@ -1573,6 +1586,156 @@
         "Gloomrider": {
           "$path": "src/ServerScriptService/Creatures/Gloomrider.lua"
         },
+        "Gorehound": {
+          "$path": "src/ServerScriptService/Creatures/Gorehound.lua"
+        },
+        "CrimsonThrall": {
+          "$path": "src/ServerScriptService/Creatures/CrimsonThrall.lua"
+        },
+        "Heartbeast": {
+          "$path": "src/ServerScriptService/Creatures/Heartbeast.lua"
+        },
+        "RimebackYeti": {
+          "$path": "src/ServerScriptService/Creatures/RimebackYeti.lua"
+        },
+        "BlizzardWraith": {
+          "$path": "src/ServerScriptService/Creatures/BlizzardWraith.lua"
+        },
+        "BileToad": {
+          "$path": "src/ServerScriptService/Creatures/BileToad.lua"
+        },
+        "BlightCultist": {
+          "$path": "src/ServerScriptService/Creatures/BlightCultist.lua"
+        },
+        "StarhornUnicorn": {
+          "$path": "src/ServerScriptService/Creatures/StarhornUnicorn.lua"
+        },
+        "VoltailEel": {
+          "$path": "src/ServerScriptService/Creatures/VoltailEel.lua"
+        },
+        "RockjawMole": {
+          "$path": "src/ServerScriptService/Creatures/RockjawMole.lua"
+        },
+        "Shroomling": {
+          "$path": "src/ServerScriptService/Creatures/Shroomling.lua"
+        },
+        "MagmaSalamander": {
+          "$path": "src/ServerScriptService/Creatures/MagmaSalamander.lua"
+        },
+        "EmberImp": {
+          "$path": "src/ServerScriptService/Creatures/EmberImp.lua"
+        },
+        "GeodeGolem": {
+          "$path": "src/ServerScriptService/Creatures/GeodeGolem.lua"
+        },
+        "PrismBeetle": {
+          "$path": "src/ServerScriptService/Creatures/PrismBeetle.lua"
+        },
+        "AstralStalker": {
+          "$path": "src/ServerScriptService/Creatures/AstralStalker.lua"
+        },
+        "Starseer": {
+          "$path": "src/ServerScriptService/Creatures/Starseer.lua"
+        },
+        "VineLurker": {
+          "$path": "src/ServerScriptService/Creatures/VineLurker.lua"
+        },
+        "MossTortoise": {
+          "$path": "src/ServerScriptService/Creatures/MossTortoise.lua"
+        },
+        "GlacierCrab": {
+          "$path": "src/ServerScriptService/Creatures/GlacierCrab.lua"
+        },
+        "LanternAngler": {
+          "$path": "src/ServerScriptService/Creatures/LanternAngler.lua"
+        },
+        "Scarecrow": {
+          "$path": "src/ServerScriptService/Creatures/Scarecrow.lua"
+        },
+        "ThornbackBoar": {
+          "$path": "src/ServerScriptService/Creatures/ThornbackBoar.lua"
+        },
+        "DuneMummy": {
+          "$path": "src/ServerScriptService/Creatures/DuneMummy.lua"
+        },
+        "ScarabBeetle": {
+          "$path": "src/ServerScriptService/Creatures/ScarabBeetle.lua"
+        },
+        "SandWyrm": {
+          "$path": "src/ServerScriptService/Creatures/SandWyrm.lua"
+        },
+        "FrostfangWolf": {
+          "$path": "src/ServerScriptService/Creatures/FrostfangWolf.lua"
+        },
+        "WoollyTusker": {
+          "$path": "src/ServerScriptService/Creatures/WoollyTusker.lua"
+        },
+        "LumenOwl": {
+          "$path": "src/ServerScriptService/Creatures/LumenOwl.lua"
+        },
+        "RotCentipede": {
+          "$path": "src/ServerScriptService/Creatures/RotCentipede.lua"
+        },
+          "AncientTreant": {
+            "$path": "src/ServerScriptService/Creatures/AncientTreant.lua"
+          },
+          "SandSphinx": {
+            "$path": "src/ServerScriptService/Creatures/SandSphinx.lua"
+          },
+          "FrostTitan": {
+            "$path": "src/ServerScriptService/Creatures/FrostTitan.lua"
+          },
+          "Seraph": {
+            "$path": "src/ServerScriptService/Creatures/Seraph.lua"
+          },
+          "MireHydra": {
+            "$path": "src/ServerScriptService/Creatures/MireHydra.lua"
+          },
+          "CaveTroll": {
+            "$path": "src/ServerScriptService/Creatures/CaveTroll.lua"
+          },
+          "MeadowHare": {
+            "$path": "src/ServerScriptService/Creatures/MeadowHare.lua"
+          },
+          "Bumblebee": {
+            "$path": "src/ServerScriptService/Creatures/Bumblebee.lua"
+          },
+          "BogFrog": {
+            "$path": "src/ServerScriptService/Creatures/BogFrog.lua"
+          },
+          "Mosquito": {
+            "$path": "src/ServerScriptService/Creatures/Mosquito.lua"
+          },
+          "SandScorpion": {
+            "$path": "src/ServerScriptService/Creatures/SandScorpion.lua"
+          },
+          "Penguin": {
+            "$path": "src/ServerScriptService/Creatures/Penguin.lua"
+          },
+          "Pixie": {
+            "$path": "src/ServerScriptService/Creatures/Pixie.lua"
+          },
+          "RotGrub": {
+            "$path": "src/ServerScriptService/Creatures/RotGrub.lua"
+          },
+          "BloodTick": {
+            "$path": "src/ServerScriptService/Creatures/BloodTick.lua"
+          },
+          "PillBug": {
+            "$path": "src/ServerScriptService/Creatures/PillBug.lua"
+          },
+          "GlowMoth": {
+            "$path": "src/ServerScriptService/Creatures/GlowMoth.lua"
+          },
+          "EmberBeetle": {
+            "$path": "src/ServerScriptService/Creatures/EmberBeetle.lua"
+          },
+          "CrystalMite": {
+            "$path": "src/ServerScriptService/Creatures/CrystalMite.lua"
+          },
+          "StarSprite": {
+            "$path": "src/ServerScriptService/Creatures/StarSprite.lua"
+          },
         "TempestDjinn": {
           "$path": "src/ServerScriptService/Creatures/TempestDjinn.lua"
         },

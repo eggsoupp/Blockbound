@@ -23,9 +23,10 @@ CombatConfig.BaseMaxHealth = 100
 CombatConfig.BaseDefense = 0
 
 -- The defense value that halves incoming damage - the single dial deciding how
--- strong armour feels. With armour handing out 5 and 15, 100 means leather
--- shaves ~5% and iron ~13%: noticeable, not decisive.
-CombatConfig.DefenseScale = 100
+-- strong armour feels. Armour is what carries a player into the harder biomes
+-- (BiomeProgression), so it has to be decisive: at 25, Leather (10) takes 29%
+-- off, Iron (25) half, Gold (45) 64% and Mythril (75) three quarters.
+CombatConfig.DefenseScale = 25
 
 -- Belt and braces on top of the curve: nothing becomes unhittable through
 -- arithmetic alone.

@@ -358,7 +358,7 @@ local function refreshNamePlate(entry)
 		return
 	end
 
-	local fraction = math.clamp(entry.health / math.max(1, entry.def.health), 0, 1)
+	local fraction = math.clamp(entry.health / math.max(1, entry.maxHealth or entry.def.health), 0, 1)
 	fill.Size = UDim2.fromScale(fraction, 1)
 
 	fill.BackgroundColor3 = if fraction > 0.5

@@ -76,7 +76,7 @@ end
 
 -- The first time it is hurt below half, it will howl at the next chance.
 function Trait.guard(entry, amount)
-	if not entry.howled and entry.health - amount <= entry.def.health * Tuning.howlAt then
+	if not entry.howled and entry.health - amount <= (entry.maxHealth or entry.def.health) * Tuning.howlAt then
 		entry.howled = true
 		entry.wantsHowl = true
 	end

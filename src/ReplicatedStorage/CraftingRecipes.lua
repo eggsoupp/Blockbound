@@ -91,6 +91,7 @@ local CraftingRecipes = {
 	IronPickaxe = { ingredients = { IronIngot = 3, Stick = 2 }, station = "Anvil" },
 	IronSword   = { ingredients = { IronIngot = 2, Stick = 1 }, station = "Anvil" },
 	IronArmor   = { ingredients = { IronIngot = 8 }, station = "Anvil" },
+	GoldArmor   = { ingredients = { GoldIngot = 8 }, station = "Anvil" },
 	GoldPickaxe = { ingredients = { GoldIngot = 3, Stick = 2 }, station = "Anvil" },
 	GoldSword   = { ingredients = { GoldIngot = 2, Stick = 1 }, station = "Anvil" },
 	ArcaneForge = { ingredients = { Stone = 8, GoldIngot = 2 }, station = "Anvil" },
@@ -121,6 +122,7 @@ local CraftingRecipes = {
 	-- =======================================================================
 	MythrilSword    = { ingredients = { MythrilIngot = 5, Stick = 1 }, station = "ArcaneForge" },
 	MythrilPickaxe  = { ingredients = { MythrilIngot = 4, Stick = 2 }, station = "ArcaneForge" },
+	MythrilArmor    = { ingredients = { MythrilIngot = 10 }, station = "ArcaneForge" },
 	VoidCore        = { ingredients = { VoidCrystal = 4, EssenceShard = 2 }, station = "ArcaneForge" },
 	EnchantingTable = {
 		ingredients = { Stone = 6, MythrilIngot = 2, EssenceShard = 3 },

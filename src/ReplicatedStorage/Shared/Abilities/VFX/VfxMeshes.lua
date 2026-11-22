@@ -45,6 +45,27 @@
 	                is `ground` * scale below the centre.
 	  TidePuddle    a flat irregular blob of radius about 1 with a low rim,
 	                face up. Size (2.2496, 0.035, 2.1135) * scale.
+
+	Creature projectiles (assets/vfx-meshes/EnemyMeshes.blend, 2026-11-20),
+	flat-shaded, no vertex colours (Color tints them whole):
+
+	  EnemyIceSpear   a hexagonal ice crystal with three short shards splayed
+	                  round its base, tip toward -Z (forward). Size (0.6831,
+	                  0.634, 1.35) * scale. Thrown by the Blizzard Wraith.
+	  EnemyRockChunk  a lumpy faceted boulder. Size (0.9853, 0.8933, 0.7361)
+	                  * scale. Thrown by the Rimeback Yeti (snow-white) and
+	                  the Rockjaw Mole.
+	  EnemyFeather    a flat feather dart with a quill, tip toward -Z. Size
+	                  (0.3415, 0.1462, 1.18) * scale. The Lumen Owl's volley and the
+	                  Scarecrow's crows (tinted black).
+	  EnemyThorn      a curved cone, wide base, needle tip toward -Z. Size
+	                  (0.448, 0.448, 1) * scale. The Vine Lurker's spit.
+	  EnemyJavelin    a holy throwing spear: thin shaft, crossguard and leaf
+	                  blade, tip toward -Z. Size (0.2, 0.0866, 1) * scale.
+	                  The Seraph's javelin.
+	  EnemyAcorn      a plump acorn with a scaly cap and a stem, cap up. Size
+	                  (0.86, 1, 0.8179) * scale. The Ancient Treant's seed
+	                  bombs.
 ]]
 local AssetService = game:GetService("AssetService")
 
@@ -58,6 +79,12 @@ VfxMeshes.Ids = {
 	TideCrown = "rbxassetid://122527155977276",
 	TideSpikes = "rbxassetid://109220650698702",
 	TidePuddle = "rbxassetid://109969317224269",
+	EnemyIceSpear = "rbxassetid://109516032611725",
+	EnemyRockChunk = "rbxassetid://93151101851898",
+	EnemyFeather = "rbxassetid://138835480825013",
+	EnemyThorn = "rbxassetid://91229225680414",
+	EnemyJavelin = "rbxassetid://83720347198563",
+	EnemyAcorn = "rbxassetid://114100971007340",
 }
 
 VfxMeshes.Shape = {
@@ -68,6 +95,12 @@ VfxMeshes.Shape = {
 	TideCrown = { size = Vector3.new(2.7324, 1.1225, 2.7196), ground = 0.5612 },
 	TideSpikes = { size = Vector3.new(1.4392, 1.0822, 1.8542), ground = 0.4576 },
 	TidePuddle = { size = Vector3.new(2.2496, 0.035, 2.1135) },
+	EnemyIceSpear = { size = Vector3.new(0.6831, 0.634, 1.35) },
+	EnemyRockChunk = { size = Vector3.new(0.9853, 0.8933, 0.7361) },
+	EnemyFeather = { size = Vector3.new(0.3415, 0.1462, 1.18) },
+	EnemyThorn = { size = Vector3.new(0.448, 0.448, 1) },
+	EnemyJavelin = { size = Vector3.new(0.2, 0.0866, 1) },
+	EnemyAcorn = { size = Vector3.new(0.86, 1, 0.8179) },
 }
 
 local templates = {}

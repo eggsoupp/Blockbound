@@ -87,6 +87,16 @@ function WorldClock.minutes(): number
 end
 
 --[[
+	Seconds along the shared timeline: the same number in every server at
+	the same moment, and minutes() is this modulo the cycle. For anything
+	else that must happen everywhere at once without a message, such as
+	WeatherService's storms (one roll per quarter day, numbered by this).
+]]
+function WorldClock.seconds(): number
+	return now() + offset
+end
+
+--[[
 	Sets the time to `hour` (0-24, fractions are minutes) everywhere. Applies
 	here at once; the broadcast and the save happen in the background, and
 	the second result says whether they could be started at all.

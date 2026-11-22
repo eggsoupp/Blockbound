@@ -85,6 +85,10 @@ biome>]`, its light `BiomeLighting.CaveBiomes`, its scroll
 (`/tp cavebiome [name|count]` in Studio). A cave costs Parts by how
 many layers its walls cross (layers never merge with each other), so keep
 new cave shapes low and level; see `CaveConfig.DensityMultiplier`.
+Within `CaveConfig.Starter.RadiusBlocks` of spawn the deep kinds are
+planned more often, shallower, and always open: a hall or chamber system
+too deep for a ramp gets a stair to a mouth picked on dry ground
+(`CaveMap` addDeepStair). Outside the ring nothing changes.
 
 To add a new public terrain call, write it in the owning module and add
 one line to TerrainManager: `TerrainManager.X = Module.X`, or a short wrapper.
@@ -118,11 +122,38 @@ sight. Where a creature lives is its own `spawnBiomes` (biome, landform,
 cave biome or "Caves"); every number is `EnemyConfig.Spawning`. Wild enemies
 have no give-up timer: the spawner owns them.
 
+When it comes out is data too (EnemyConfig's WHEN): `spawnTime` "Day" /
+"Night", `stormWeight`, and keyed `spawnBiomes` entries giving one place its
+own rule or weight (`Plains = { time = "Night", weight = 0.5 }`, `Snow =
+"Storm"`). Caves ignore time and weather. At a change of hour or weather a
+site whose creature's time is over is put away out of sight and refilled.
+
+How hard a creature is comes from where it lives, not from its definition
+(which holds its Plains numbers): `BiomeProgression.EnemyScale` multiplies
+damage and health, applied once by `EnemyService.setTier` (spawner and
+/spawn; bosses and their summons are never tiered). Read max health as
+`entry.maxHealth`, never `def.health`. Armour defense (Leather 10, Iron 25,
+Gold 45, Mythril 75) against `CombatConfig.DefenseScale` is the other half;
+`recommendedDefense` per biome is the matching step.
+
+### Weather
+
+`ServerScriptService/WeatherService` rolls a storm once per quarter day
+(`WeatherConfig.Chance`) from `WorldClock.seconds()`, so every server and
+island agrees without messaging; it publishes Workspace `Weather` ("Storm")
+and `WeatherWind`. Day/Night Cycle requires it, which starts it.
+`StarterPlayerScripts/WeatherClient` draws the particles (SoulShroud pack
+textures, camera-following boxes, data in `Shared/Weather/WeatherConfig`);
+the kind follows the biome (`WeatherConfig.KindFor`) or island backdrop.
+`/weather [on|off|auto]` forces it in one server; the LocalPlayer attribute
+`WeatherTest` = kind forces the particles on one client.
+
 ### Lighting (client)
 
 `StarterPlayerScripts/WorldLighting` owns Ambient, OutdoorAmbient,
 Brightness, exposure, the Atmosphere and the `BlockboundColor` grade, per
-player: clock, then biome mood, then cave. The looks are data in
+player: clock, then biome mood, then storm (`BiomeLighting.Weather`), then
+cave. The looks are data in
 `Shared/Terrain/BiomeLighting`; tune there. `LightingPreset` (server) only
 sets the static setup once. Underground = the server's `Depth` attribute
 (PlayerBiome) AND rays up hitting `GeneratedTerrain`. A cinematic that needs

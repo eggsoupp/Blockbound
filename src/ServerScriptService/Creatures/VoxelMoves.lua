@@ -469,6 +469,320 @@ function VoxelMoves.trait(spec)
 	return Trait
 end
 
+-- The launch velocity that carries a projectile from `from` to `goal` in
+-- `flight` seconds under `gravity` (studs/s^2): a lob that lands on the spot.
+function VoxelMoves.lob(from: Vector3, goal: Vector3, flight: number, gravity: number): Vector3
+	return (goal - from) / flight + Vector3.new(0, 0.5 * gravity * flight, 0)
+end
+
+-- Where a move's target stands now (updated every tick while the move runs),
+-- else where it stood when the move began.
+function VoxelMoves.aimOf(entry, move): Vector3
+	return move.targetPosition or move.aim or VoxelMoves.ahead(entry, 12)
+end
+
+-- ---------------------------------------------------------------------------
+-- Move builders: the common shapes of a move, as data
+-- ---------------------------------------------------------------------------
+--[[
+	Each returns a move for VoxelMoves.trait. The usual move fields (name,
+	clip, range, cooldown, weight, track, turnRate, opener, when) pass
+	straight through; `cast = { style, socket, seconds }` adds a charge-up
+	glow when the move starts. Everything that hits takes:
+
+	  damage
+	  knock = { speed, lift }        pushed away from the blow
+	  pull = { speed, lift }         hauled toward the creature's front
+	  slow = { multiplier, seconds }
+	  dot = { ticks, damage, interval, style }
+	  hitFx                          a burst on each player hit
+
+	Marks name the clip's own beats (Shared.Enemies.VoxelRigs.<Rig>), so a
+	blow lands on the frame the animation shows it.
+]]
+
+local function moveBase(o)
+	local move = {
+		name = o.name, clip = o.clip, range = o.range, cooldown = o.cooldown, weight = o.weight,
+		track = o.track, turnRate = o.turnRate, opener = o.opener, when = o.when, lunge = o.lunge,
+		events = {},
+	}
+	if o.cast then
+		move.start = function(entry)
+			VoxelMoves.fx("cast", o.cast[1], entry.model, entry.model:GetAttribute("Rig"), o.cast[2], o.cast[3] or 0.6)
+		end
+	end
+	return move
+end
+
+local function blowOpts(entry, o, from: Vector3)
+	return {
+		knock = if o.knock then { from = from, speed = o.knock[1], lift = o.knock[2] or 0 } else nil,
+		pull = if o.pull then { to = VoxelMoves.ahead(entry, 3), speed = o.pull[1], lift = o.pull[2] or 0 } else nil,
+		slow = o.slow, dot = o.dot, hitFx = o.hitFx,
+	}
+end
+
+local function zoneAt(entry, o, at: Vector3, radius: number)
+	local z = o.zone
+	if z then
+		VoxelMoves.zone(entry, at, z.radius or radius, z[1], z[2], z[3], z[4], z[5])
+	end
+end
+
+--[[
+	MELEE: a cone in front at each of `marks` (default { "hit" }).
+	reach, arc (half-angle, default 50), height; arcFx = style draws a cut
+	across the cone; burst = style at the point of the blow.
+]]
+function VoxelMoves.melee(o)
+	local move = moveBase(o)
+	for _, mark in ipairs(o.marks or { "hit" }) do
+		move.events[mark] = function(entry)
+			local feet = CreatureKit.feet(entry)
+			local look = VoxelMoves.look(entry)
+			if o.arcFx then
+				VoxelMoves.fx("arc", o.arcFx, feet + Vector3.yAxis * (o.arcHeight or 3), look, o.reach)
+			end
+			if o.burst then
+				VoxelMoves.fx("burst", o.burst, feet + look * o.reach * 0.6 + Vector3.yAxis * 2, o.burstSize or 1)
+			end
+			VoxelMoves.hit(entry, VoxelMoves.inCone(feet, look, o.reach, o.arc or 50, o.height or 7), o.damage, blowOpts(entry, o, feet))
+		end
+	end
+	return move
+end
+
+--[[
+	SLAM: a circle on the ground at `mark` (default "hit"), `ahead` studs in
+	front (scaled with the model; 0 = round its feet). radius, burst,
+	burstSize, ring (style), shake (strength), spikes = { style, count,
+	size } erupting round the rim, zone = { seconds, interval, damage,
+	style, slow } left burning there.
+]]
+function VoxelMoves.slam(o)
+	local move = moveBase(o)
+	move.events[o.mark or "hit"] = function(entry)
+		local at = if (o.ahead or 0) > 0 then VoxelMoves.ground(VoxelMoves.ahead(entry, o.ahead)) else CreatureKit.feet(entry)
+		if o.burst then
+			VoxelMoves.fx("burst", o.burst, at + Vector3.yAxis * (o.burstHeight or 0), o.burstSize or 1.2)
+		end
+		if o.ring then
+			VoxelMoves.fx("ring", o.ring, at, o.radius)
+		end
+		if o.shake then
+			VoxelMoves.fx("shake", at, o.shake, 40)
+		end
+		if o.spikes then
+			local style, count, size = o.spikes[1], o.spikes[2] or 6, o.spikes[3] or 4
+			for i = 1, count do
+				local a = (i / count) * math.pi * 2
+				local p = VoxelMoves.ground(at + Vector3.new(math.cos(a), 0, math.sin(a)) * o.radius * 0.7)
+				task.delay(i * 0.03, function()
+					VoxelMoves.fx("spike", style, p, size)
+				end)
+			end
+		end
+		VoxelMoves.hit(entry, VoxelMoves.inCircle(at, o.radius, o.height or 7), o.damage, blowOpts(entry, o, at))
+		zoneAt(entry, o, at, o.radius)
+	end
+	return move
+end
+
+--[[
+	SHOT: a projectile at each of `marks` (default { "fire" }) from `from`
+	(a rest-pose voxel point of the rig). Straight at `speed`, or lobbed to
+	land on the target in `flight` seconds under `gravity`. style (an
+	Effects shot style), hitRadius (default 2.2), burst on landing,
+	radius > 0 = splash damage round where it lands (with ring and zone),
+	spread = studs of scatter when there are several marks.
+]]
+function VoxelMoves.shot(o)
+	local move = moveBase(o)
+	local marks = o.marks or { "fire" }
+	for _, mark in ipairs(marks) do
+		move.events[mark] = function(entry, active)
+			local from = VoxelMoves.point(entry, o.from)
+			local aim = VoxelMoves.aimOf(entry, active)
+			if (o.spread or 0) > 0 and #marks > 1 then
+				aim += Vector3.new((math.random() * 2 - 1) * o.spread, 0, (math.random() * 2 - 1) * o.spread)
+			end
+			local velocity, gravity, life
+			if o.flight then
+				gravity = o.gravity or 60
+				velocity = VoxelMoves.lob(from, VoxelMoves.ground(aim), o.flight, gravity)
+				life = o.flight + 0.4
+			else
+				gravity = 0
+				velocity = ((aim + Vector3.new(0, o.aimUp or 1.2, 0)) - from).Unit * o.speed
+				life = o.life or 1.5
+			end
+			VoxelMoves.projectile({
+				origin = from, velocity = velocity, gravity = gravity, radius = o.hitRadius or 2.2,
+				maxLife = life, style = o.style,
+				onHit = function(at, players)
+					if o.burst then
+						VoxelMoves.fx("burst", o.burst, at, o.burstSize or 1)
+					end
+					local caught = players
+					if (o.radius or 0) > 0 then
+						local ground = VoxelMoves.ground(at)
+						if o.ring then
+							VoxelMoves.fx("ring", o.ring, ground, o.radius)
+						end
+						caught = VoxelMoves.inCircle(ground, o.radius, 6)
+						zoneAt(entry, o, ground, o.radius)
+					end
+					VoxelMoves.hit(entry, caught, o.damage, blowOpts(entry, o, at))
+				end,
+			})
+		end
+	end
+	return move
+end
+
+--[[
+	CHARGE: driven straight ahead between marks `go` and `stop` at `speed`,
+	hitting each player in reach of `front` (a rest-pose voxel point) once.
+	trail = { style, socket, seconds }, burst on each hit and on a stop.
+]]
+function VoxelMoves.charge(o)
+	local move = moveBase(o)
+	local go, stop = o.go or "go", o.stop or "stop"
+	move.events[go] = function(entry)
+		if o.trail then
+			VoxelMoves.fx("trail", o.trail[1], entry.model, entry.model:GetAttribute("Rig"), o.trail[2], o.trail[3] or 1.1)
+		end
+	end
+	move.tick = function(entry, active, t, dt)
+		local marks = active.clip.marks
+		if t >= marks[go] and t < marks[stop] and not active.stopped then
+			if not VoxelMoves.rush(entry, o.speed, dt) then
+				active.stopped = true
+				if o.burst then
+					VoxelMoves.fx("burst", o.burst, VoxelMoves.point(entry, o.front), 1)
+				end
+			end
+			local front = VoxelMoves.point(entry, o.front)
+			for _, player in ipairs(VoxelMoves.inCircle(front, o.reach or 5, 8)) do
+				if not active.hitSet[player] then
+					active.hitSet[player] = true
+					if o.burst then
+						VoxelMoves.fx("burst", o.burst, front, 1)
+					end
+					VoxelMoves.hit(entry, { player }, o.damage, blowOpts(entry, o, CreatureKit.feet(entry)))
+				end
+			end
+		end
+	end
+	return move
+end
+
+--[[
+	STREAM: a cone poured out between marks `start` and `stop`, hurting
+	everyone in it every `every` seconds (default 0.25). reach, arc,
+	fx = { style, socket } (an Effects cone style).
+]]
+function VoxelMoves.stream(o)
+	local move = moveBase(o)
+	local startMark, stopMark = o.start or "start", o.stop or "stop"
+	move.events[startMark] = function(entry, active)
+		if o.fx then
+			local marks = active.clip.marks
+			VoxelMoves.fx("cone", o.fx[1], entry.model, entry.model:GetAttribute("Rig"), o.fx[2], o.reach, o.arc or 30, marks[stopMark] - marks[startMark])
+		end
+	end
+	move.tick = function(entry, active, t)
+		local marks = active.clip.marks
+		if t >= marks[startMark] and t < marks[stopMark] and t >= (active.nextTick or 0) then
+			active.nextTick = t + (o.every or 0.25)
+			local feet = CreatureKit.feet(entry)
+			VoxelMoves.hit(entry, VoxelMoves.inCone(feet, VoxelMoves.look(entry), o.reach, o.arc or 30, o.height or 8), o.damage, blowOpts(entry, o, feet))
+		end
+	end
+	return move
+end
+
+--[[
+	BURROW: sinks at `dive`, tunnels toward the target at `speed` (studs/s)
+	with dirt bursting up over it, and erupts at `erupt` under whoever is
+	there. Give the trait `guard = VoxelMoves.burrowGuard` so it cannot be
+	hurt while under. radius, burst (style at the eruption), dust (style
+	of the trail, default "dirtSpray"), ring.
+]]
+function VoxelMoves.burrow(o)
+	local move = moveBase(o)
+	move.burrows = true
+	local dive, erupt = o.dive or "dive", o.erupt or "erupt"
+	move.events[dive] = function(entry)
+		entry.underground = true
+		VoxelMoves.fx("burst", o.burst or "moleErupt", CreatureKit.feet(entry), 0.8)
+	end
+	move.events[erupt] = function(entry)
+		entry.underground = false
+		local feet = CreatureKit.feet(entry)
+		VoxelMoves.fx("burst", o.burst or "moleErupt", feet, 1.4)
+		VoxelMoves.fx("ring", o.ring or "dust", feet, o.radius)
+		VoxelMoves.fx("shake", feet, 0.8, 35)
+		VoxelMoves.hit(entry, VoxelMoves.inCircle(feet, o.radius, 7), o.damage, blowOpts(entry, o, feet))
+	end
+	move.tick = function(entry, active, t, dt)
+		local marks = active.clip.marks
+		if t < marks[dive] + 0.1 or t > marks[erupt] - 0.1 then
+			return
+		end
+		local feet = CreatureKit.feet(entry)
+		local aim = VoxelMoves.aimOf(entry, active)
+		local flat = Vector3.new(aim.X - feet.X, 0, aim.Z - feet.Z)
+		if flat.Magnitude > 1 then
+			local step = math.min(flat.Magnitude, o.speed * dt)
+			CreatureKit.place(entry, VoxelMoves.ground(feet + flat.Unit * step), flat.Unit)
+		end
+		if t >= (active.nextDust or 0) then
+			active.nextDust = t + 0.22
+			VoxelMoves.fx("burst", o.dust or "dirtSpray", CreatureKit.feet(entry), 0.7)
+		end
+	end
+	return move
+end
+
+-- A trait guard for burrowers: nothing lands while a burrow is under way.
+function VoxelMoves.burrowGuard(entry)
+	local move = entry.move
+	if entry.underground and move and move.clip and move.def.burrows then
+		return 0
+	end
+	entry.underground = false
+	return 1
+end
+
+--[[
+	BLINK: vanishes at `vanish`, reappears `behind` studs past the target at
+	`appear`, then strikes a cone at `hit`. vanishFx (burst style), reach,
+	arc, arcFx.
+]]
+function VoxelMoves.blink(o)
+	local move = VoxelMoves.melee(o)
+	move.events[o.vanish or "vanish"] = function(entry)
+		VoxelMoves.fx("burst", o.vanishFx, CreatureKit.feet(entry) + Vector3.yAxis * 3, 1.2)
+	end
+	move.events[o.appear or "appear"] = function(entry, active)
+		local aim = VoxelMoves.aimOf(entry, active)
+		local feet = CreatureKit.feet(entry)
+		local across = CreatureKit.flat(aim - feet)
+		if across.Magnitude < 0.1 then
+			across = VoxelMoves.look(entry)
+		end
+		local spot = VoxelMoves.ground(aim + across * (o.behind or 6))
+		if math.abs(spot.Y - aim.Y) > 10 then
+			spot = VoxelMoves.ground(aim - across * (o.behind or 6))
+		end
+		CreatureKit.place(entry, spot, CreatureKit.flat(aim - spot))
+		VoxelMoves.fx("burst", o.vanishFx, spot + Vector3.yAxis * 3, 1)
+	end
+	return move
+end
+
 --[[
 	Drives the creature straight along its facing at `speed` for a tick (a
 	charge, a rush). False when a wall or a drop stops it.

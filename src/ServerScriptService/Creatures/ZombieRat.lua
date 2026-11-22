@@ -79,7 +79,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		-- Down is down even in the air: no hop, no turning.
 		if now >= move.untilAt then
 			local Service = CreatureKit.service()
-			Service.heal(entry.model, entry.def.health * Tuning.riseShare)
+			Service.heal(entry.model, (entry.maxHealth or entry.def.health) * Tuning.riseShare)
 			entry.move = { kind = "rise", untilAt = now + Tuning.riseSeconds }
 			CreatureKit.pose(entry, "rise")
 			CreatureKit.fx("rise", CreatureKit.feet(entry))

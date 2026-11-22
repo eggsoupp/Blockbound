@@ -549,7 +549,7 @@ local ItemDefinitions = {
 		maxStack = 1,
 		classification = "Armor",
 		value = 40,
-		buffs = { defense = 5 },
+		buffs = { defense = 10 },
 	},
 	IronArmor = {
 		displayName = "Iron Armor",
@@ -560,7 +560,7 @@ local ItemDefinitions = {
 		maxStack = 1,
 		classification = "Armor",
 		value = 120,
-		buffs = { defense = 15 },
+		buffs = { defense = 25 },
 	},
 
 	-- === Accessories ===
@@ -2944,12 +2944,13 @@ ItemDefinitions.GillsPotion = {
 
 ItemDefinitions.GoldArmor = {
 	displayName = "Gold Armor",
-	description = "A suit of gold plates.",
+	description = "A suit of gold plates. Enough to stand in the Hallow, the Crimson or the Corruption.",
 	rarity = "Rare",
 	classification = "Armor",
 	maxStack = 1,
 	sprite = "armor_gold",
-	catalogOnly = true,
+	value = 300,
+	buffs = { defense = 45 },
 }
 
 ItemDefinitions.GoldBoots = {
@@ -3871,12 +3872,13 @@ ItemDefinitions.MushroomGlowing = {
 
 ItemDefinitions.MythrilArmor = {
 	displayName = "Mythril Armor",
-	description = "A suit of mythril plates.",
+	description = "A suit of mythril plates, for the deepest and hottest places.",
 	rarity = "Epic",
 	classification = "Armor",
 	maxStack = 1,
 	sprite = "armor_mythril",
-	catalogOnly = true,
+	value = 600,
+	buffs = { defense = 75 },
 }
 
 ItemDefinitions.MythrilGreaves = {

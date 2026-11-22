@@ -21,7 +21,11 @@
 	  /bbart              what each item draws in its inventory slot: its model,
 	                      a flat image, or nothing at all
 	  /give <item> [n]    put items in your own bag; /give list to see the names
-	  /spawn <enemy> [n]  drop enemies in a ring around you; /spawn list for names
+	  /spawn <enemy> [n]  drop enemies in a ring around you; /spawn list for names.
+	                      They are made as hard as the biome you stand in
+	  /weather [on|off|auto]
+	                      alone, whether a storm is on; on / off forces one in
+	                      THIS server (the others keep rolling), auto goes back
 	  /despawn            remove every spawned enemy
 	  /god                invulnerable, unlimited mana and no ability cooldowns
 	                      or leave. For testing a boss without dying to it
@@ -123,6 +127,7 @@ local CommandFeedback = require(ServerScriptService:WaitForChild("CommandFeedbac
 local TutorialService = require(ServerScriptService:WaitForChild("TutorialService"))
 local AbilityLoadout = require(ServerScriptService:WaitForChild("AbilityLoadout"))
 local WorldClock = require(ServerScriptService:WaitForChild("WorldClock"))
+local WeatherService = require(ServerScriptService:WaitForChild("WeatherService"))
 
 --[[
 	Says the same thing twice: once to the output window and once on the
@@ -709,6 +714,17 @@ local function onChatted(player, message)
 		reply(player, "time", string.format(
 			"Time set to %s in every server%s.", WorldClock.format(hour * 60), if note then " (" .. note .. ")" else ""
 		), "good")
+	elseif command == "/weather" then
+		local argument = words[2]
+		if argument == "on" or argument == "off" or argument == "auto" then
+			WeatherService.setOverride(if argument == "auto" then nil else argument == "on")
+		end
+		reply(player, "weather", string.format(
+			"%s here (%s). Next roll in %d s. /weather on, off or auto.",
+			if WeatherService.isStorm() then "A storm is on" else "Clear skies",
+			if argument == "on" or argument == "off" then "forced in this server only" else "rolled from the world clock",
+			math.floor(WeatherService.secondsLeft())
+		), if argument and argument ~= "" and argument ~= "on" and argument ~= "off" and argument ~= "auto" then "bad" else nil)
 	elseif command == "/god" then
 		--[[
 			Toggled rather than set, and reported either way.

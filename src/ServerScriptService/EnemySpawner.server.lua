@@ -13,7 +13,10 @@
 	    put away when everyone is far and nobody is looking; remembered
 
 	Nothing here names a creature or a biome: each creature's `spawnBiomes`
-	says where it lives.
+	says where it lives, and when (EnemyConfig's WHEN): a site's roll is
+	made among the creatures that may be out at this hour and in this
+	weather (WorldClock, WeatherService), and its creatures are made as
+	hard as the place (EnemyService.setTier, BiomeProgression.EnemyScale).
 
 	WHY SITES. The old spawner rolled a pack near each player every few
 	seconds, wherever the camera was not pointing, and took it away thirty
@@ -53,6 +56,8 @@ local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
 local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
 local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
+local WorldClock = require(ServerScriptService:WaitForChild("WorldClock"))
+local WeatherService = require(ServerScriptService:WaitForChild("WeatherService"))
 
 local DEBUG = false
 local function log(...)
@@ -81,24 +86,86 @@ local COS_HIDDEN = math.cos(math.rad(S.hiddenAngle))
 local DEFAULT_CLEARANCE = Vector3.new(6, 8, 6)
 
 --[[
-	Where -> who lives there, from every creature's `spawnBiomes`. Sorted, so
-	a site's roll names the same creature in every session.
+	Where -> who lives there, from every creature's `spawnBiomes`: one
+	habitant { name, rule, weight } per creature per place. `rule` is "Day",
+	"Night", "Storm" or nil (any time); see EnemyConfig's WHEN. Sorted, so a
+	site's roll names the same creature in every session.
 ]]
-local habitats: { [string]: { string } } = {}
+type Habitant = { name: string, rule: string?, weight: number }
+
+local RULES = { Day = true, Night = true, Storm = true, Any = true }
+local habitats: { [string]: { Habitant } } = {}
+
+local function addHabitant(name: string, where: any, rule: any, weight: any)
+	if type(where) ~= "string" or (rule ~= nil and not RULES[rule]) then
+		warn(string.format("[EnemySpawner] %s: bad spawnBiomes entry %s = %s", name, tostring(where), tostring(rule)))
+		return
+	end
+	local list = habitats[where]
+	if not list then
+		list = {}
+		habitats[where] = list
+	end
+	table.insert(list, {
+		name = name,
+		rule = if rule == "Any" then nil else rule,
+		weight = tonumber(weight) or Definitions[name].spawnWeight or 1,
+	})
+end
+
 for name, def in pairs(Definitions) do
 	if type(def.spawnBiomes) == "table" then
-		for _, where in ipairs(def.spawnBiomes) do
-			local list = habitats[where]
-			if not list then
-				list = {}
-				habitats[where] = list
+		for key, value in pairs(def.spawnBiomes) do
+			if type(key) == "number" then
+				addHabitant(name, value, def.spawnTime, nil)
+			elseif type(value) == "table" then
+				addHabitant(name, key, value.time or def.spawnTime, value.weight)
+			else
+				addHabitant(name, key, value, nil)
 			end
-			table.insert(list, name)
 		end
 	end
 end
 for _, list in pairs(habitats) do
-	table.sort(list)
+	table.sort(list, function(a, b)
+		return a.name < b.name
+	end)
+end
+
+--[[
+	The hour and the sky, read once a pass. Night is EnemyConfig's
+	nightStarts to dayStarts on the world clock; a storm is WeatherService's.
+]]
+local isNight = false
+local isStorm = false
+
+local function readConditions()
+	local hour = WorldClock.minutes() / 60
+	isNight = hour >= S.nightStarts or hour < S.dayStarts
+	isStorm = WeatherService.isStorm()
+end
+
+-- Whether a habitant (or a site's state, which carries the same `rule`) may
+-- be out now. Underground there is no hour and no sky.
+local function inSeason(habitant, cave: boolean): boolean
+	local rule = habitant.rule
+	if rule == nil then
+		return true
+	elseif rule == "Storm" then
+		return isStorm and not cave
+	elseif cave then
+		return true
+	elseif rule == "Night" then
+		return isNight
+	end
+	return not isNight
+end
+
+local function weightOf(habitant: Habitant, cave: boolean): number
+	if isStorm and not cave then
+		return habitant.weight * (Definitions[habitant.name].stormWeight or 1)
+	end
+	return habitant.weight
 end
 
 -- ---------------------------------------------------------------------------
@@ -319,9 +386,13 @@ local function findSpot(site, clearance: Vector3): Vector3?
 	return nil
 end
 
--- Who lives where `spot` is: the cave biome's own, else any cave's; on the
--- surface a landform's own, else the biome's.
-local function habitatAt(site, spot: Vector3): { string }?
+--[[
+	Who lives where `spot` is, and the place's name for EnemyService.setTier:
+	the cave biome's own, else any cave's; on the surface a landform's own,
+	else the biome's. A cave biome with no creatures of its own lends out the
+	Caves' but stays itself for how hard they are.
+]]
+local function habitatAt(site, spot: Vector3): ({ Habitant }?, string?)
 	local bx, bz = math.floor(spot.X / STUD), math.floor(spot.Z / STUD)
 
 	if site.cave then
@@ -329,22 +400,29 @@ local function habitatAt(site, spot: Vector3): { string }?
 		local zone = if ok and type(height) == "number"
 			then CaveBiomeMap.biomeAtPoint(bx, math.floor(spot.Y / STUD), bz, height)
 			else nil
-		return (zone and habitats[zone]) or habitats.Caves
+		return (zone and habitats[zone]) or habitats.Caves, zone or "Caves"
 	end
 
 	local ok, biome, _place, landform = pcall(BiomeMap.describe, bx, bz)
 	if not ok or type(biome) ~= "string" then
-		return nil
+		return nil, nil
 	end
-	return (landform and habitats[landform]) or habitats[biome]
+	if landform and habitats[landform] then
+		return habitats[landform], landform
+	end
+	return habitats[biome], biome
 end
 
--- One of `list` by weight, at the fixed point `at` in [0, 1), leaving out `skip`.
-local function pickFrom(list: { string }, at: number, skip): string?
+--[[
+	One of `list` that may be out now, by weight, at the fixed point `at` in
+	[0, 1), leaving out `skip`. The same site names the same creature for
+	the same hour and sky.
+]]
+local function pickFrom(list: { Habitant }, at: number, skip, cave: boolean): Habitant?
 	local total = 0
-	for _, name in ipairs(list) do
-		if not skip[name] then
-			total += Definitions[name].spawnWeight or 1
+	for _, habitant in ipairs(list) do
+		if not skip[habitant.name] and inSeason(habitant, cave) then
+			total += weightOf(habitant, cave)
 		end
 	end
 	if total <= 0 then
@@ -353,12 +431,12 @@ local function pickFrom(list: { string }, at: number, skip): string?
 
 	local left = at * total
 	local last = nil
-	for _, name in ipairs(list) do
-		if not skip[name] then
-			last = name
-			left -= Definitions[name].spawnWeight or 1
+	for _, habitant in ipairs(list) do
+		if not skip[habitant.name] and inSeason(habitant, cave) then
+			last = habitant
+			left -= weightOf(habitant, cave)
 			if left <= 0 then
-				return name
+				return habitant
 			end
 		end
 	end
@@ -374,18 +452,30 @@ local function planFor(site)
 	local skip = {}
 	for _ = 1, 4 do
 		local spot = findSpot(site, DEFAULT_CLEARANCE)
-		local list = spot and habitatAt(site, spot)
-		local name = list and pickFrom(list, site.pick, skip)
-		if not name then
+		local list, where = nil, nil
+		if spot then
+			list, where = habitatAt(site, spot)
+		end
+		local habitant = list and pickFrom(list, site.pick, skip, site.cave)
+		if not habitant then
 			return nil
 		end
 
+		local name = habitant.name
 		local clearance = clearanceFor(name)
 		if clearance ~= DEFAULT_CLEARANCE then
 			spot = findSpot(site, clearance)
 		end
 		if spot then
-			return { name = name, spot = spot, clearance = clearance }
+			return {
+				name = name,
+				rule = habitant.rule,
+				spot = spot,
+				clearance = clearance,
+				where = where,
+				list = list,
+				skip = skip,
+			}
 		end
 		skip[name] = true
 	end
@@ -634,7 +724,10 @@ local function tryFill(site, views, fresh: boolean, now: number): boolean
 		return searched
 	end
 
-	local count = state.remaining or packCount(def, site.size)
+	-- A thinned pack stays thinned, unless the hour has brought another kind.
+	local count = if state.remaining and state.remainingName == plan.name
+		then state.remaining
+		else packCount(def, site.size)
 	for index = 1, count do
 		local at = if index == 1 then plan.spot else nil
 		-- The rest scatter round the first, each on ground of its own, and
@@ -655,6 +748,7 @@ local function tryFill(site, views, fresh: boolean, now: number): boolean
 
 		local model = at and EnemyService.spawn(plan.name, at + lift, true)
 		if model then
+			EnemyService.setTier(model, plan.where)
 			state.members[model] = true
 			state.count += 1
 		end
@@ -663,7 +757,9 @@ local function tryFill(site, views, fresh: boolean, now: number): boolean
 	if state.count > 0 then
 		log(string.format("%d %s at %.0f,%.0f,%.0f%s", state.count, plan.name, plan.spot.X, plan.spot.Y, plan.spot.Z,
 			if fresh then " (new chunk)" else ""))
-		state.remaining, state.rememberUntil, state.plan = nil, nil, nil
+		-- What it holds, for the out-of-season check in releasePass.
+		state.name, state.rule, state.list, state.skip = plan.name, plan.rule, plan.list, plan.skip
+		state.remaining, state.remainingName, state.rememberUntil, state.plan = nil, nil, nil, nil
 	end
 	return true
 end
@@ -731,11 +827,36 @@ local function anyoneNear(views, position: Vector3, cave: boolean): boolean
 	return false
 end
 
+--[[
+	Whether a surface site's creatures should make way: their time is over
+	(a night creature at dawn, a storm's after it), or the site's roll now
+	names a creature of this hour or this sky. A roll that only moved to
+	another any-hour creature leaves the site alone, so nothing churns.
+]]
+local function outOfSeason(state): boolean
+	if state.site.cave or not state.name or not state.list then
+		return false
+	end
+	if not inSeason(state, false) then
+		return true
+	end
+	local pick = pickFrom(state.list, state.site.pick, state.skip or {}, false)
+	return pick ~= nil and pick.name ~= state.name and pick.rule ~= nil
+end
+
+-- Not busy with anybody: CreatureBrain's Awareness is "calm" or "return"
+-- (heading home), or unset for a creature without a brain.
+local function calm(model): boolean
+	local awareness = model:GetAttribute("Awareness")
+	return awareness == nil or awareness == "calm" or awareness == "return"
+end
+
 local function releasePass(views, now: number)
 	local filled, wild = 0, 0
 
 	for key, state in pairs(states) do
 		local cave = state.site.cave
+		local leaving = state.count > 0 and outOfSeason(state)
 
 		for model in pairs(state.members) do
 			if not EnemyService.isAlive(model) then
@@ -743,6 +864,15 @@ local function releasePass(views, now: number)
 				state.members[model] = nil
 				state.count -= 1
 				state.lost += 1
+			elseif leaving then
+				-- Its time is over: away as soon as nobody is looking, unless
+				-- it is busy with somebody. Not remembered: the site fills
+				-- with the new hour's pick.
+				if calm(model) and not anyoneSees(views, model:GetPivot().Position, 4, cave) then
+					EnemyService.despawn(model, "out of season")
+					state.members[model] = nil
+					state.count -= 1
+				end
 			else
 				local position = model:GetPivot().Position
 				if not anyoneNear(views, position, cave) then
@@ -765,6 +895,7 @@ local function releasePass(views, now: number)
 		else
 			if state.putAway > 0 then
 				state.remaining = state.putAway
+				state.remainingName = state.name
 				state.rememberUntil = now + S.rememberSeconds
 			elseif state.lost > 0 then
 				state.remaining, state.rememberUntil = nil, nil
@@ -786,6 +917,8 @@ local function releasePass(views, now: number)
 	script:SetAttribute("Sites", filled)
 	script:SetAttribute("Wild", wild)
 	script:SetAttribute("Waiting", waiting)
+	script:SetAttribute("Night", isNight)
+	script:SetAttribute("Storm", isStorm)
 end
 
 -- A new world (/seed) is a new layout: everything out there goes with it.
@@ -828,6 +961,7 @@ task.spawn(function()
 			end
 
 			local now = os.clock()
+			readConditions()
 			local views = gatherViewers()
 			fillPass(views, now)
 

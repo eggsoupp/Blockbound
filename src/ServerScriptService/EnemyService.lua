@@ -40,6 +40,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EnemyConfig = require(Shared:WaitForChild("Enemies"):WaitForChild("EnemyConfig"))
+local BiomeProgression = require(Shared:WaitForChild("Combat"):WaitForChild("BiomeProgression"))
 local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
@@ -1281,6 +1282,8 @@ function EnemyService.spawn(name, position, wild: boolean?)
 		height = height,
 		feetOffset = feetOffset,
 		health = def.health,
+		-- def.health until setTier scales it for where the creature lives.
+		maxHealth = def.health,
 		phase = math.random() * 100, -- so a batch does not bob in lockstep
 
 		-- Hopper state. Started grounded with a staggered first wait, so a
@@ -1436,6 +1439,7 @@ function EnemyService.adopt(name, model)
 		height = boundsSize.Y,
 		feetOffset = pivot.Position.Y - (boundsCFrame.Position.Y - boundsSize.Y * 0.5),
 		health = def.health,
+		maxHealth = def.health,
 		phase = 0,
 		state = "Grounded",
 		stateUntil = 0,
@@ -1666,6 +1670,48 @@ function EnemyService.setDamageScale(model, scale: number)
 	end
 end
 
+--[[
+	Makes a freshly spawned creature as hard as the place it lives in:
+	`where` is a habitat as EnemyConfig's `spawnBiomes` names it, and
+	BiomeProgression.EnemyScale says how much harder its hits land and how
+	much more health it has. A boss keeps its own numbers. Called once, by
+	whoever spawned it (EnemySpawner, and /spawn through spawnNear).
+]]
+function EnemyService.setTier(model, where: string?)
+	local entry = entries[model]
+	if not entry or entry.def.boss or not where or entry.tier then
+		return
+	end
+	local damage, health = BiomeProgression.enemyScale(where)
+	entry.tier = where
+	entry.damageScale = (entry.damageScale or 1) * damage
+
+	local fraction = entry.health / math.max(1, entry.maxHealth)
+	entry.maxHealth = math.max(1, math.floor(entry.def.health * health + 0.5))
+	entry.health = entry.maxHealth * fraction
+	if entry.humanoid then
+		entry.humanoid.MaxHealth = entry.maxHealth
+		entry.humanoid.Health = entry.health
+	end
+	model:SetAttribute("Tier", where)
+	refreshNamePlate(entry)
+end
+
+--[[
+	Where a player stands, as a habitat name for setTier: their cave biome or
+	"Caves" underground, else their surface biome (PlayerBiome's attributes).
+	A landform is not published, so a lake reads as its biome.
+]]
+function EnemyService.placeOf(player: Player): string?
+	local depth = player:GetAttribute("Depth")
+	if type(depth) == "number" and depth >= EnemyConfig.Spawning.caveDepth then
+		local zone = player:GetAttribute("CaveBiome")
+		return if type(zone) == "string" and zone ~= "" then zone else "Caves"
+	end
+	local biome = player:GetAttribute("Biome")
+	return if type(biome) == "string" and biome ~= "" then biome else nil
+end
+
 -- Sets a passive creature on a player as if that player had hurt it: a herd
 -- answering for one of its own.
 function EnemyService.provoke(model, player: Player)
@@ -1790,6 +1836,7 @@ function EnemyService.spawnNear(player, name, count, radius)
 
 	local origin = hrp.Position
 	local spawned, lastReason = 0, nil
+	local where = EnemyService.placeOf(player)
 
 	for index = 1, count do
 		local angle = (index / count) * math.pi * 2
@@ -1799,6 +1846,7 @@ function EnemyService.spawnNear(player, name, count, radius)
 
 		local model, reason = EnemyService.spawn(name, Vector3.new(x, y, z))
 		if model then
+			EnemyService.setTier(model, where)
 			spawned += 1
 		else
 			lastReason = reason
@@ -2016,7 +2064,7 @@ function EnemyService.describe(model)
 		return nil
 	end
 
-	return entry.name, entry.health, entry.def.health
+	return entry.name, entry.health, entry.maxHealth
 end
 
 -- Custom movers are anchored; physics impulses cannot push them. Feed the
@@ -2185,7 +2233,7 @@ function EnemyService.heal(model, amount: number)
 	end
 
 	local before = entry.health
-	entry.health = math.min(entry.def.health, entry.health + math.max(0, amount))
+	entry.health = math.min(entry.maxHealth, entry.health + math.max(0, amount))
 
 	local given = entry.health - before
 	if given <= 0 then

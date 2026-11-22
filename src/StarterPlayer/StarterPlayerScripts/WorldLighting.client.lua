@@ -2,9 +2,10 @@
 	WorldLighting
 
 	Lights the world for where this player is: the clock (day, dusk, night),
-	the biome they stand in, and how far underground they are. The looks are
-	data in Shared/Terrain/BiomeLighting. A client write to Lighting does not
-	replicate, so every player sees their own.
+	the biome they stand in, a storm (WeatherService), and how far
+	underground they are. The looks are data in Shared/Terrain/BiomeLighting.
+	A client write to Lighting does not replicate, so every player sees their
+	own.
 
 	The server's LightingPreset sets the static parts (style, shadows, which
 	effects exist) and a plain day look for anyone without this script; from
@@ -33,6 +34,9 @@ local RunService = game:GetService("RunService")
 local BiomeLighting = require(
 	ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Terrain"):WaitForChild("BiomeLighting")
 )
+local WeatherConfig = require(
+	ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Weather"):WaitForChild("WeatherConfig")
+)
 
 local player = Players.LocalPlayer
 
@@ -42,6 +46,7 @@ local DUSK = BiomeLighting.Dusk
 local CAVE = BiomeLighting.Cave
 local BIOMES = BiomeLighting.Biomes
 local CAVE_BIOMES = BiomeLighting.CaveBiomes
+local WEATHER = BiomeLighting.Weather
 local DETECT = BiomeLighting.CaveDetect
 local RATES = BiomeLighting.Rates
 
@@ -155,6 +160,13 @@ for name in CAVE_BIOMES do
 	caveBiomeWeights[name] = 0
 end
 
+-- Storms (WeatherService), by kind: how far each has rolled in here.
+local weatherWeights = {}
+for name in WEATHER do
+	weatherWeights[name] = 0
+end
+local stormWeight = 0
+
 local caveTarget = 0
 local caveWeight = 0
 local coverClock = 0
@@ -254,13 +266,23 @@ RunService.Heartbeat:Connect(function(dt)
 		biomeWeights[name] = if firstFrame then want else approach(weight, want, RATES.Biome, dt)
 	end
 
+	-- The storm, dressed for where the player is (WeatherConfig.KindFor).
+	local storming = workspace:GetAttribute("Weather") ~= nil
+	local stormWant = if storming then 1 else 0
+	stormWeight = if firstFrame then stormWant else approach(stormWeight, stormWant, RATES.Weather, dt)
+	local kind = WeatherConfig.kindFor(biome)
+	for name, weight in weatherWeights do
+		local want = if name == kind then 1 else 0
+		weatherWeights[name] = if firstFrame then want else approach(weight, want, RATES.Biome, dt)
+	end
+
 	local caveBiome = player:GetAttribute("CaveBiome")
 	for name, weight in caveBiomeWeights do
 		local want = if name == caveBiome then 1 else 0
 		caveBiomeWeights[name] = if firstFrame then want else approach(weight, want, RATES.CaveBiome, dt)
 	end
 
-	-- Build the look: clock, then dusk, then biome, then cave.
+	-- Build the look: clock, then dusk, then biome, then weather, then cave.
 	local day = daylight(Lighting.ClockTime)
 	for _, key in FIELDS do
 		target[key] = lerp(NIGHT[key], DAY[key], day)
@@ -271,6 +293,14 @@ RunService.Heartbeat:Connect(function(dt)
 			local mood = BIOMES[name]
 			overlay(target, mood.night, weight * (1 - day))
 			overlay(target, mood.day, weight * day)
+		end
+	end
+	for name, weight in weatherWeights do
+		local share = weight * stormWeight
+		if share > 0.001 then
+			local look = WEATHER[name]
+			overlay(target, look.night, share * (1 - day))
+			overlay(target, look.day, share * day)
 		end
 	end
 	overlay(target, CAVE, caveWeight)

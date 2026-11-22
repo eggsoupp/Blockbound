@@ -708,6 +708,79 @@ for _, profile in pairs(CaveConfig.Biomes) do
 end
 
 -- ===========================================================================
+-- THE STARTER RING
+-- ===========================================================================
+
+--[[
+	A new player should walk out of the village and find a way down that
+	goes somewhere. Without this ring the starting Plains had thirty or forty
+	mouths within 600 blocks, nearly all of them small caves 15 to 30 blocks
+	deep, and none of the colossal halls there ever opened to the surface.
+
+	A cave whose ORIGIN lies within RadiusBlocks of spawn is a starter cave:
+
+	  ChanceMultiplier   multiplies its category's cell chance (capped at 1).
+	                     Small caves are already plentiful; the deep kinds
+	                     are what the start was missing.
+	  EntranceChance     every kind of cave tries for a mouth at least this
+	                     often (replaces entranceChance, networkEntranceChance
+	                     and largeEntranceChance when higher).
+	  ExitChance         the same for branch ends that come near the surface.
+	  Depth              replaces the profile's depth bands for starter caves.
+	                     Large systems start shallow enough for an ordinary
+	                     entrance ramp to reach their top chamber, and halls
+	                     sit a minute's walk down; the deepest ores and cave
+	                     biomes stay further out, past the beginner biome.
+	  StairSlope         a large system or hall that still has no mouth gets
+	                     a stair: a mouth picked on dry ground, the spawn side
+	                     first, and a tunnel climbing to it at no more than
+	                     this rise over run. Keep it at or under
+	                     Entrance.MaxSlope: a walker climbs it a jump at a
+	                     time. See CaveMap addDeepStair.
+
+	Everything outside the ring is planned exactly as before. COST: more of
+	the ground near spawn holds cave, which is Parts every new player draws;
+	see DensityMultiplier for what a cave chunk costs.
+]]
+CaveConfig.Starter = {
+	RadiusBlocks = 600,
+	ChanceMultiplier = { Small = 1, Network = 3, Large = 2, Colossal = 3 },
+	EntranceChance = 1,
+	ExitChance = 0.5,
+	Depth = {
+		large = { min = 34, max = 64 },
+		colossal = { min = 55, max = 100 },
+	},
+	StairSlope = 0.45,
+}
+
+-- A starter cave's profile: its biome's, with the starter doors. Built once
+-- here so CaveMap's builders read it like any other profile.
+local function starterProfile(profile)
+	local starter = CaveConfig.Starter
+	local out = table.clone(profile)
+	out.entranceChance = math.max(profile.entranceChance, starter.EntranceChance)
+	out.networkEntranceChance = math.max(profile.networkEntranceChance, starter.EntranceChance)
+	out.largeEntranceChance = math.max(profile.largeEntranceChance, starter.EntranceChance)
+	out.exitChance = math.max(profile.exitChance, starter.ExitChance)
+	out.depth = table.clone(profile.depth)
+	for band, range in pairs(starter.Depth) do
+		out.depth[band] = range
+	end
+	return out
+end
+
+local STARTER_DEFAULT = starterProfile(CaveConfig.Default)
+local STARTER_BIOMES = {}
+for name, profile in pairs(CaveConfig.Biomes) do
+	STARTER_BIOMES[name] = starterProfile(profile)
+end
+
+function CaveConfig.starterProfileFor(biomeName)
+	return STARTER_BIOMES[biomeName] or STARTER_DEFAULT
+end
+
+-- ===========================================================================
 -- CACHES
 -- ===========================================================================
 
@@ -923,6 +996,23 @@ function CaveConfig.validate()
 		shallowestSurface - CaveConfig.MinSurfaceCoverBlocks - floorLimit >= 2 * CaveConfig.MaxChamberRadius,
 		"[CaveConfig] the world is not deep enough between MinHeight and WorldFloorY for MaxChamberRadius"
 	)
+
+	local starter = CaveConfig.Starter
+	assert(starter.RadiusBlocks > CaveConfig.EntranceSafeDistanceBlocks,
+		"[CaveConfig] Starter.RadiusBlocks must reach past EntranceSafeDistanceBlocks or no starter cave can open")
+	for _, name in ipairs(CaveConfig.CategoryOrder) do
+		local multiplier = starter.ChanceMultiplier[name]
+		assert(type(multiplier) == "number" and multiplier >= 1,
+			"[CaveConfig] Starter.ChanceMultiplier." .. name .. " must be a number of at least 1")
+	end
+	assertUnit(starter.EntranceChance, "[CaveConfig] Starter.EntranceChance")
+	assertUnit(starter.ExitChance, "[CaveConfig] Starter.ExitChance")
+	assert(starter.StairSlope > 0 and starter.StairSlope <= entrance.MaxSlope,
+		"[CaveConfig] Starter.StairSlope must be positive and no steeper than Entrance.MaxSlope")
+	validateProfile("Starter Default", STARTER_DEFAULT)
+	for name, profile in pairs(STARTER_BIOMES) do
+		validateProfile("Starter " .. name, profile)
+	end
 
 	validateProfile("Default", CaveConfig.Default)
 	for name, profile in pairs(CaveConfig.Biomes) do

@@ -18,7 +18,7 @@ use Exporter 'import';
 
 our @EXPORT = qw(
 	model color part use_part mirror both side
-	box ell cap chain prism cyl
+	box rbox ell cap chain prism cyl
 	painting cutting masked
 	noise cellnoise tone
 	outline translate_all finish
@@ -113,6 +113,14 @@ sub box {
 			for my $z (ceil($z0 - 1e-9) .. floor($z1 + 1e-9)) { setv($x, $y, $z, $c) }
 		}
 	}
+}
+
+# box with its corners rounded to whole voxels (a one-voxel box at a
+# fractional spot would otherwise be empty).
+sub rbox {
+	my (@v) = @_;
+	$v[$_] = floor($v[$_] + 0.5) for 0 .. 5;
+	box(@v);
 }
 
 sub ell {

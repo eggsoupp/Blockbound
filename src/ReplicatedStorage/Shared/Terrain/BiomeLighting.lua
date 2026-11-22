@@ -390,6 +390,99 @@ BiomeLighting.Rates = {
 	CaveIn = 0.9,
 	CaveOut = 1.4, -- coming out to daylight is quicker than going dark
 	Look = 4, -- absorbs /time jumps
+	Weather = 0.3, -- a storm rolls in (and clears) over about ten seconds
+}
+
+--[[
+	Storms (WeatherService; the kind per biome is WeatherConfig.KindFor),
+	laid over the biome's mood and under Cave, by how far the storm has
+	rolled in. Partial looks with `day` and `night` like a biome's. Rain
+	greys and dims the sky; the tinted rains leave the infected biomes'
+	colour alone and only darken; a blizzard is a white-out and a sandstorm
+	is mostly haze. Nights stay readable (the night rule above).
+]]
+local darkRain = {
+	day = {
+		Brightness = 1.3,
+		AirDensity = 0.4,
+		AirHaze = 2.2,
+		AirGlare = 0,
+		Saturation = -0.2,
+		Contrast = 0.04,
+	},
+	night = {
+		AirDensity = 0.3,
+		AirHaze = 1.3,
+		AirGlare = 0,
+	},
+}
+
+BiomeLighting.Weather = {
+	Rain = {
+		day = {
+			OutdoorAmbient = rgb(138, 144, 156),
+			Brightness = 1.2,
+			AirColor = rgb(158, 168, 182),
+			AirDecay = rgb(96, 106, 122),
+			AirDensity = 0.38,
+			AirHaze = 2.1,
+			AirGlare = 0,
+			Tint = rgb(228, 234, 242),
+			Saturation = -0.28,
+		},
+		night = {
+			OutdoorAmbient = rgb(96, 106, 138),
+			AirColor = rgb(92, 104, 132),
+			AirDecay = rgb(52, 60, 84),
+			AirDensity = 0.28,
+			AirHaze = 1.2,
+			AirGlare = 0,
+			Saturation = -0.3,
+		},
+	},
+	PrismRain = darkRain,
+	BloodRain = darkRain,
+	BlightRain = darkRain,
+
+	Blizzard = {
+		day = {
+			OutdoorAmbient = rgb(176, 184, 200),
+			Brightness = 1.4,
+			AirColor = rgb(226, 234, 248),
+			AirDecay = rgb(186, 200, 226),
+			AirDensity = 0.5,
+			AirHaze = 2.8,
+			AirGlare = 0,
+			Saturation = -0.3,
+		},
+		night = {
+			AirColor = rgb(118, 140, 168),
+			AirDecay = rgb(70, 90, 118),
+			AirDensity = 0.36,
+			AirHaze = 1.8,
+			AirGlare = 0,
+		},
+	},
+
+	Sandstorm = {
+		day = {
+			OutdoorAmbient = rgb(184, 154, 118),
+			Brightness = 1.7,
+			AirColor = rgb(232, 192, 134),
+			AirDecay = rgb(178, 118, 66),
+			AirDensity = 0.52,
+			AirHaze = 3,
+			AirGlare = 0.15,
+			Tint = rgb(255, 236, 204),
+			Saturation = -0.08,
+		},
+		night = {
+			AirColor = rgb(118, 98, 78),
+			AirDecay = rgb(66, 52, 40),
+			AirDensity = 0.36,
+			AirHaze = 1.8,
+		},
+	},
 }
 
 return BiomeLighting

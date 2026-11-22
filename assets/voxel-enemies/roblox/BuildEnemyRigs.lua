@@ -61,6 +61,10 @@ local function union(parts, name)
 	warn("[BuildEnemyRigs] " .. name .. " stays in two pieces: " .. tostring(joined))
 	right.Name = name .. "Extra"
 	right.Parent = left
+	-- Unanchored with the rest later (only the named parts are), or it pins
+	-- its whole limb in place and the joint above it never moves.
+	right.Anchored = false
+	right.Massless = true
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0, weld.Part1 = left, right
 	weld.Parent = right

@@ -438,6 +438,63 @@ local function newSelectionMarker(row: Instance)
 end
 
 -- ---------------------------------------------------------------------------
+-- Shared with the windows drawn over the bag
+-- ---------------------------------------------------------------------------
+
+--[[
+	The bag's measurements, for a window that draws the bag again in the same
+	place (ChestClient): same tiles, same rows, same panel, so opening a chest
+	looks like the inventory with the chest beside it.
+]]
+InventoryLayout.Metrics = table.freeze({
+	slot = SLOT,
+	pitch = PITCH,
+	gap = GAP,
+	rowGap = ROW_GAP,
+	rowPitch = ROW_PITCH,
+	columns = COLUMNS,
+	bagRows = BAG_ROWS,
+	bagTop = BAG_TOP,
+	gridWidth = GRID_WIDTH,
+	framePad = FRAME_PAD,
+	icon = ICON,
+	iconInset = ICON_INSET,
+	countHeight = COUNT_HEIGHT,
+	countInset = COUNT_INSET,
+	titleHeight = TITLE_HEIGHT,
+})
+
+--[[
+	Where the bag group goes and at what scale: its top-left corner under
+	Roblox's top bar, the panel's FRAME_PAD clear of the edges. `fallback` is
+	the scale to keep while the screen has no size yet.
+]]
+function InventoryLayout.placeBag(fallback: number): (number, UDim2)
+	local scale = fallback
+	local screenSize = Responsive.viewport()
+	local top = Responsive.topbarBottom()
+	local safe = Responsive.safe()
+	if screenSize.X > 0 and screenSize.Y > 0 then
+		-- The height the open bag has, as a scale.
+		local room = screenSize.Y - safe.bottom - top - TOPBAR_CLEARANCE - Theme.Spacing.Edge
+		local fitRoom = room / (BAG_HEIGHT + FRAME_PAD * 2)
+		if Responsive.isTouch() and screenSize.X >= screenSize.Y then
+			--[[
+				Sideways, TouchControls' Bag/Craft/Menu row goes beside
+				the hotbar, and the hotbar gives way to it: under it, the
+				row would sit among the buttons round the jump button.
+			]]
+			local beside = screenSize.X - safe.left - safe.right - Theme.Spacing.Edge
+				- Responsive.MenuRow.X - MENU_ROW_MARGIN * 2
+			fitRoom = math.min(fitRoom, beside / (GRID_WIDTH + FRAME_PAD))
+		end
+		scale = scaleFor(screenSize, fitRoom)
+	end
+	local hang = FRAME_PAD * scale
+	return scale, UDim2.fromOffset(safe.left + Theme.Spacing.Edge + hang, top + TOPBAR_CLEARANCE + hang)
+end
+
+-- ---------------------------------------------------------------------------
 -- Build
 -- ---------------------------------------------------------------------------
 
@@ -540,34 +597,19 @@ function InventoryLayout.build(playerGui: Instance)
 		so how far they hang out is FRAME_PAD at the group's scale.
 	]]
 	local function fit()
-		local scale = bagScale.Scale
+		local scale, bagPosition = InventoryLayout.placeBag(bagScale.Scale)
 		local gearFit = scale
 		local screenSize = Responsive.viewport()
 		local top = Responsive.topbarBottom()
 		local safe = Responsive.safe()
 		if screenSize.X > 0 and screenSize.Y > 0 then
-			-- The height the open bag and the gear column each have, as a scale.
-			local room = screenSize.Y - safe.bottom - top - TOPBAR_CLEARANCE - Theme.Spacing.Edge
-			local fitRoom = room / (BAG_HEIGHT + FRAME_PAD * 2)
-			if Responsive.isTouch() and screenSize.X >= screenSize.Y then
-				--[[
-					Sideways, TouchControls' Bag/Craft/Menu row goes beside
-					the hotbar, and the hotbar gives way to it: under it, the
-					row would sit among the buttons round the jump button.
-				]]
-				local beside = screenSize.X - safe.left - safe.right - Theme.Spacing.Edge
-					- Responsive.MenuRow.X - MENU_ROW_MARGIN * 2
-				fitRoom = math.min(fitRoom, beside / (GRID_WIDTH + FRAME_PAD))
-			end
-			scale = scaleFor(screenSize, fitRoom)
 			gearFit = math.min(scale, (screenSize.Y - safe.bottom - top - Theme.Spacing.Edge * 2) / (gearHeight + FRAME_PAD * 2))
 			bagScale.Scale = scale
 			gearScale.Scale = gearFit
 		end
 
-		local hang = FRAME_PAD * scale
 		local gearHang = FRAME_PAD * gearFit
-		bag.Position = UDim2.fromOffset(safe.left + Theme.Spacing.Edge + hang, top + TOPBAR_CLEARANCE + hang)
+		bag.Position = bagPosition
 		gear.Position = UDim2.new(
 			1, -(safe.right + Theme.Spacing.Edge + gearHang),
 			1, -(safe.bottom + Theme.Spacing.Edge + gearHang)

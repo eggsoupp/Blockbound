@@ -55,6 +55,8 @@ local CaveDecorConfig = require(Shared.Terrain:WaitForChild("CaveDecorConfig"))
 local BlockConfig = require(Shared:WaitForChild("Blocks"):WaitForChild("BlockConfig"))
 -- Registers the placeholder surface blocks (break time, drop) on this side too.
 require(Shared.Terrain:WaitForChild("SurfaceBlockConfig"))
+-- And the built structures' blocks (and how each sounds).
+require(Shared.Terrain:WaitForChild("Landmarks"):WaitForChild("LandmarkBlocks"))
 local BreakOverlay = require(Shared.Blocks:WaitForChild("BreakOverlay"))
 local ToolConfig = require(Shared:WaitForChild("Tools"):WaitForChild("ToolConfig"))
 local ToolAnimation = require(Shared.Tools:WaitForChild("ToolAnimation"))

@@ -775,6 +775,12 @@ function ContentAudit.run()
 			end
 		end
 	end
+	local ChestLoot = load(report, ServerScriptService:FindFirstChild("Landmarks"), "ChestLoot", "ServerScriptService.Landmarks.ChestLoot")
+	if ChestLoot and type(ChestLoot.itemSources) == "function" then
+		for item, where in pairs(ChestLoot.itemSources()) do
+			addSource(item, "found in " .. where)
+		end
+	end
 	if EnemyDrops and EnemyDrops.Tables then
 		for enemy, lines in pairs(EnemyDrops.Tables) do
 			for _, line in ipairs(lines) do

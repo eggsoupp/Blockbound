@@ -43,8 +43,10 @@ local DIR_Z = TerrainGrid.DIR_Z
 
 local chunks = ChunkData.chunks
 local reservedCells = ChunkData.reservedCells
+local occupiedCells = ChunkData.occupiedCells
 local isPresentInData = ChunkData.isPresentInData
 local isBlockPresent = ChunkData.isBlockPresent
+local isObstacle = ChunkData.isObstacle
 local markDisturbed = ChunkData.markDisturbed
 local blockNameFor = ChunkData.blockNameFor
 local markRemoved = ChunkData.markRemoved
@@ -590,7 +592,9 @@ function BlockEdits:PlaceBlock(player, blockX, by, blockZ, blockName)
 		end
 	end
 
-	if reservedCells[key..":"..cell..":"..by] then return finish(false,"A block is moving here") end
+	local cellId = key..":"..cell..":"..by
+	if reservedCells[cellId] then return finish(false,"A block is moving here") end
+	if occupiedCells[cellId] then return finish(false, occupiedCells[cellId]) end
 	if isPresentInData(data, cell, by) then
 		return finish(false, "Cell occupied")
 	end
@@ -643,6 +647,18 @@ function BlockEdits:IsSolidAt(blockX, by, blockZ)
 end
 
 --[[
+	Is there something here a body cannot pass? IsSolidAt is "is the cell
+	taken" (mining, placing, stations); this is what movement, standing and
+	falling ask. They differ on walk-through blocks.
+]]
+function BlockEdits:IsObstacleAt(blockX, by, blockZ)
+	if by < FLOOR_Y or by > MAX_BLOCK_Y or not isBlockInWorld(blockX, blockZ) then
+		return false
+	end
+	return isObstacle(blockX // CHUNK_SIZE, blockZ // CHUNK_SIZE, blockX % CHUNK_SIZE, blockZ % CHUNK_SIZE, by)
+end
+
+--[[
 	May something be built into this grid cell, as far as the spawn zones are
 	concerned? Returns ok, reason. For builders that are not terrain blocks
 	(StationService), so stations obey the same zones as blocks do.
@@ -655,12 +671,19 @@ function BlockEdits:CheckBuildZone(blockX, by, blockZ, player)
 		end
 	end
 
+	local cx, cz, bx, bz = normalizeCell(blockX // CHUNK_SIZE, blockZ // CHUNK_SIZE,
+		blockX % CHUNK_SIZE, blockZ % CHUNK_SIZE)
+
+	if next(occupiedCells) then
+		local taken = occupiedCells[chunkKey(cx, cz)..":"..cellOf(bx, bz)..":"..by]
+		if taken then
+			return false, taken
+		end
+	end
+
 	if not isStarter(blockX, blockZ) then
 		return true
 	end
-
-	local cx, cz, bx, bz = normalizeCell(blockX // CHUNK_SIZE, blockZ // CHUNK_SIZE,
-		blockX % CHUNK_SIZE, blockZ % CHUNK_SIZE)
 	local data = chunks[chunkKey(cx, cz)]
 	if not data then
 		return false, "Area not loaded"
@@ -668,6 +691,15 @@ function BlockEdits:CheckBuildZone(blockX, by, blockZ, player)
 
 	local refusal = buildRefusal(data, cellOf(bx, bz), blockX, by, blockZ)
 	return refusal == nil, refusal
+end
+
+--[[
+	Marks an open cell as taken by something that is not a block (a world
+	chest): `reason` is what a player building there is told, nil frees it.
+]]
+function BlockEdits:SetOccupied(blockX, by, blockZ, reason)
+	local key = chunkKey(blockX // CHUNK_SIZE, blockZ // CHUNK_SIZE)
+	occupiedCells[key..":"..cellOf(blockX % CHUNK_SIZE, blockZ % CHUNK_SIZE)..":"..by] = reason
 end
 
 BlockEdits.removeResolvedBlock = removeResolvedBlock

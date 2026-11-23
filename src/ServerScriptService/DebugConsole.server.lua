@@ -53,6 +53,18 @@
 	  /tp place <name>    ... of that place: /tp place ice basin, /tp place lake
 	  /tp <x> <z>         teleport to block coordinates
 	  /where              this world's seed, your block coordinates, biome and place
+	  /tp structure [small|large|<name>] [inside]
+	                      to the front of the nearest structure (farmhold,
+	                      camp, observatory...); `inside` to its middle.
+	                      Underground: cavesmall, cavemid, mine, a kind id
+	                      (prospectorcamp, shrinelush...) or a design
+	                      (mineshaft, minersoutpost, sunkenshrine,
+	                      smugglersden); onto the cave floor, or for a
+	                      mineshaft without `inside` to its headframe
+	  /bbstructures       audit the structure generator round you: how many,
+	                      how far apart, determinism, build cost. LandmarkAudit
+	  /bbstructures missing
+	                      the structure blocks that are still placeholders
 	  /tp cave [small|network|large|colossal] [inside]
 	                      teleport to the nearest cave mouth (or above the
 	                      nearest cave's origin when it has no mouth). With
@@ -112,6 +124,8 @@ local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"
 -- BenchTelemetry remote, and the client half waits for that remote as it loads.
 local TerrainBench = require(ServerScriptService:WaitForChild("TerrainBench"))
 local CaveAudit = require(ServerScriptService:WaitForChild("CaveAudit"))
+local LandmarkAudit = require(ServerScriptService:WaitForChild("LandmarkAudit"))
+local Landmarks = require(Shared:WaitForChild("Terrain"):WaitForChild("Landmarks"):WaitForChild("Landmarks"))
 local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
 local BiomeConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("BiomeConfig"))
 local BiomeMap = require(Shared:WaitForChild("Terrain"):WaitForChild("BiomeMap"))
@@ -969,6 +983,50 @@ local function onChatted(player, message)
 					if plan.entrance then "at its mouth" else "above its origin (no mouth; dig down)"
 				), "good")
 			end
+		elseif argument == "structure" or argument == "structures" then
+			if not Landmarks.isReady() then
+				reply(player, "tp", "There are no structures in this place.", "bad")
+				return
+			end
+			local inside = words[3] == "inside" or words[4] == "inside"
+			local wanted = if words[3] ~= "inside" then words[3] else nil
+			reply(player, "tp", "Searching for " .. (wanted or "a structure") .. "...")
+			task.spawn(function()
+				local fromX = math.floor(root.Position.X / studs)
+				local fromZ = math.floor(root.Position.Z / studs)
+				local steps = 0
+				local site = Landmarks.findNearest(fromX, fromZ, wanted, 5000, function()
+					steps += 1
+					if steps % 80 == 0 then
+						task.wait()
+					end
+				end)
+				if not site then
+					reply(player, "tp", "None found. /tp structure [small|large|farmhold|camp|observatory|caravan|frostwatch|expedition|conservatory|pearlcircle|reliquary|marrowpit|cloister|waystone|cavesmall|cavemid|mine|mineshaft|minersoutpost|sunkenshrine|smugglersden] [inside]", "bad")
+				elseif root.Parent and site.cave then
+					if site.headframe and not inside then
+						local frame = site.headframe
+						teleportToBlock(root, frame.wx + 4, frame.wz)
+						reply(player, "tp", string.format("Teleported to the headframe of %s (%s) at X %d, Z %d.", site.kind.name, site.kind.biome, frame.wx, frame.wz), "good")
+					else
+						teleportUnderground(root, site.x + 0.5, site.floor, site.z + 0.5)
+						reply(player, "tp", string.format(
+							"Teleported into %s (%s) at X %d, Z %d, %d blocks down.", site.kind.name, site.kind.biome,
+							site.x, site.z, math.floor(BiomeMap.sampleColumn(site.x, site.z) - site.floor)
+						), "good")
+					end
+				elseif root.Parent then
+					local x, z = site.x, site.z
+					if not inside then
+						-- The design's front is +Z, turned with the site.
+						local angle = site.turn * math.pi / 2
+						x += math.floor(math.sin(angle) * site.radius + 0.5)
+						z += math.floor(math.cos(angle) * site.radius + 0.5)
+					end
+					teleportToBlock(root, x, z)
+					reply(player, "tp", string.format("Teleported to %s at X %d, Z %d.", site.kind.name, site.x, site.z), "good")
+				end
+			end)
 		elseif argument == "cavebiome" or argument == "cavebiomes" then
 			local wanted = words[3] and CAVE_BIOME_ALIASES[placeKey(words[3])]
 			if not (TerrainManager:CavesEnabled() and CaveBiomeMap.isReady()) then
@@ -1129,6 +1187,24 @@ local function onChatted(player, message)
 				if ok then tostring(biome) else "?", if ok then tostring(place) else "?",
 				if caveBiome then ", in the " .. caveBiome else ""
 			))
+		end
+	elseif command == "/bbstructures" then
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not Landmarks.isReady() then
+			reply(player, "bbstructures", "There are no structures in this place.", "bad")
+		elseif words[2] == "missing" then
+			reply(player, "bbstructures", string.format("%d structure blocks still to make (Output has the list).", LandmarkAudit.missing()))
+		elseif root then
+			reply(player, "bbstructures", "Auditing structures...")
+			task.spawn(function()
+				local studs = TerrainConfig.StudSize
+				local report = LandmarkAudit.run(math.floor(root.Position.X / studs), math.floor(root.Position.Z / studs))
+				reply(player, "bbstructures", string.format(
+					"%d large and %d small nearby, %d problem(s). Output has the report.",
+					report.large, report.small, report.problems
+				), if report.problems == 0 then "good" else "bad")
+			end)
 		end
 	elseif command == "/bbcaves" then
 		local argument = words[2]

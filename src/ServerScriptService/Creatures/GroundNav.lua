@@ -34,7 +34,7 @@
 	calmly (`drop`) and how fast it turns (`turn`) are its temperament
 	(Creatures.Temperaments).
 
-	COST. Everything is asked of the voxel data (TerrainManager:IsSolidAt),
+	COST. Everything is asked of the voxel data (TerrainManager:IsObstacleAt),
 	a few lookups per step. Paths are rare (only when the straight line is
 	blocked), capped at MAX_EXPAND nodes, and share a budget of about ten a
 	second across every creature; a creature waiting for budget keeps walking
@@ -59,7 +59,7 @@ local TICK = 1 / 30
 local floor = math.floor
 local sqrt = math.sqrt
 local abs = math.abs
-local IsSolidAt = TerrainManager.IsSolidAt
+local IsObstacleAt = TerrainManager.IsObstacleAt
 local place = CreatureKit.place
 
 local GroundNav = {}
@@ -67,7 +67,7 @@ local GroundNav = {}
 local EMPTY = {}
 
 local function solid(bx: number, by: number, bz: number): boolean
-	return IsSolidAt(TerrainManager, bx, by, bz)
+	return IsObstacleAt(TerrainManager, bx, by, bz)
 end
 
 -- ---------------------------------------------------------------------------

@@ -273,6 +273,11 @@ SoundConfig.Sounds["loot.pickup"] = {
     id = Imported.ui_tab, volume = .65, pitch = 1.2, pitchVary = .035,
     clipLength = .16, throttle = .12,
 }
+-- A world chest's lid: a clack with a small chime over it.
+SoundConfig.Sounds["chest.open"] = {
+    id = Palette.Clack, volume = .5, pitch = .8, pitchVary = .03, range = 70,
+    layer = {id = Palette.Chime, volume = .28, pitch = .9, pitchVary = .03},
+}
 SoundConfig.Sounds["place.denied"] = {
     id = Imported.ui_open, volume = .14, pitch = .48, pitchVary = .015,
     throttle = .7, tone = {low = 1, mid = -6, high = -16},

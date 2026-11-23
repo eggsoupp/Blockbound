@@ -241,6 +241,57 @@ local function buildStandIn(def)
 	return model
 end
 
+--[[
+	A storage chest's stand-in, until its voxel model is in
+	TerrainAssets.Stations: a body, a lid, corner bands and a latch in the
+	tier's `appearance` colours, front +Z, pivot at the middle of the bottom.
+	`open` stands the lid up behind, hinged on the back edge, which is what
+	ChestServer swaps in while somebody has the chest open. Plain and
+	unlit on purpose: the open world's loot chests shine and wear a biome
+	stripe, and a storage chest should never be mistaken for one.
+]]
+local function buildChestStandIn(def, open)
+	local appearance = def.appearance or {}
+	local wood = appearance.color or Color3.fromRGB(122, 84, 46)
+	local trim = appearance.topColor or wood
+	local material = appearance.material or Enum.Material.WoodPlanks
+	local width, height, depth, lid = 3.2, 1.9, 2.3, 0.8
+
+	local model = Instance.new("Model")
+	model.Name = def.id .. (if open then "Open" else "")
+	local function part(name, size, cframe, color, partMaterial)
+		local piece = Instance.new("Part")
+		piece.Name = name
+		piece.Size = size
+		piece.CFrame = cframe
+		piece.Color = color
+		piece.Material = partMaterial or material
+		piece.Anchored = true
+		piece.TopSurface = Enum.SurfaceType.Smooth
+		piece.BottomSurface = Enum.SurfaceType.Smooth
+		piece.Parent = model
+		return piece
+	end
+
+	part("Body", Vector3.new(width, height, depth), CFrame.new(0, height / 2, 0), wood)
+	-- The lid about its back edge: shut it lies on the body, open it stands
+	-- up 100 degrees back.
+	local hinge = CFrame.new(0, height, -depth / 2) * CFrame.Angles(if open then -math.rad(100) else 0, 0, 0)
+	part("Lid", Vector3.new(width, lid, depth), hinge * CFrame.new(0, lid / 2, depth / 2), wood:Lerp(trim, 0.35))
+	for _, side in ipairs({ -1, 1 }) do
+		local x = side * (width / 2 - 0.3)
+		part("Band", Vector3.new(0.25, height + 0.02, depth + 0.1), CFrame.new(x, height / 2, 0), trim, Enum.Material.Metal)
+		part("LidBand", Vector3.new(0.25, lid + 0.1, depth + 0.1), hinge * CFrame.new(x, lid / 2, depth / 2), trim, Enum.Material.Metal)
+	end
+	part("Latch", Vector3.new(0.5, 0.55, 0.15), hinge * CFrame.new(0, 0.05, depth + 0.07), trim, Enum.Material.Metal)
+	if open then
+		-- The inside, so an open chest is not a box with a lid on its back.
+		part("Inside", Vector3.new(width - 0.3, 0.1, depth - 0.3), CFrame.new(0, height - 0.12, 0), wood:Lerp(Color3.new(0, 0, 0), 0.45))
+	end
+	model.WorldPivot = CFrame.identity
+	return model
+end
+
 local function getTemplate(def)
 	local cached = templateCache[def.id]
 	if cached ~= nil then
@@ -257,7 +308,7 @@ local function getTemplate(def)
 		end
 	end
 
-	local template = authored or buildStandIn(def)
+	local template = authored or (if def.storage then buildChestStandIn(def, false) else buildStandIn(def))
 	templateCache[def.id] = template
 	return template
 end
@@ -659,6 +710,16 @@ end
 local function buildStorage(def, blockX, by, blockZ, facing, key)
 	local closed = asModel(getTemplate(def):Clone())
 	local openTemplate = getAuthored(def.openModel)
+	if not openTemplate and not getAuthored(def.modelSource or def.id) then
+		-- No models at all: the stand-in's own open look. (An authored closed
+		-- model with no open one keeps its lid shut rather than pairing with
+		-- a stand-in.)
+		openTemplate = templateCache[def.openModel or (def.id .. "Open")]
+		if not openTemplate then
+			openTemplate = buildChestStandIn(def, true)
+			templateCache[def.openModel or (def.id .. "Open")] = openTemplate
+		end
+	end
 	local open = openTemplate and asModel(openTemplate:Clone()) or nil
 
 	local turn = CFrame.Angles(0, (facing or 0) * math.pi / 2, 0)

@@ -278,7 +278,7 @@ function CreatureKit.wings(entry, mode: string)
 end
 
 function CreatureKit.solidAt(point: Vector3): boolean
-	return TerrainManager:IsSolidAt(
+	return TerrainManager:IsObstacleAt(
 		math.floor(point.X / STUD_SIZE), math.floor(point.Y / STUD_SIZE), math.floor(point.Z / STUD_SIZE)
 	)
 end

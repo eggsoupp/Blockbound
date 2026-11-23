@@ -16,6 +16,7 @@
 	  Terrain.BiomeMap           position -> height + biome
 	  Terrain.IslandShape        the same, for the Island place (see PlaceConfig)
 	  Terrain.StructureRegistry  position -> what gets built there
+	  Terrain.Landmarks          seed -> the big built structures
 	  Terrain.OreRegistry        position -> which ore, if any
 	  Terrain.CaveConfig         how caves occur and how each biome shapes them
 	  Terrain.CaveMap            position -> cave air, plans, content candidates
@@ -37,6 +38,7 @@
 	                     (isPresentInData, blockNameFor...), edit primitives
 	                     (markRemoved, applyPlacement) and the structure writer
 	  BlockParts         block templates, face variants, part pools, partRect
+	  PlaceholderArt     the look of prop blocks that have no art yet
 	  FaceCulling        which faces of a drawn Part show their images
 	  ChunkMesher        visible blocks -> merged Parts, layer plans, flushes
 	  ColumnVisibility   which blocks of a column are drawn; edit/border refresh
@@ -59,7 +61,8 @@
 	  TerrainManager:InspectBlock(part | x, y, z, initiator) -> name, item, reason
 	  TerrainManager:BreakBlock(part | x, y, z, initiator) -> ok, itemName, reason
 	  TerrainManager:PlaceBlock(player, blockX, by, blockZ, name) -> ok, reason
-	  TerrainManager:IsSolidAt(blockX, by, blockZ) -> boolean
+	  TerrainManager:IsSolidAt(blockX, by, blockZ) -> boolean      the cell is taken
+	  TerrainManager:IsObstacleAt(blockX, by, blockZ) -> boolean   a body cannot pass
 	  TerrainManager:GetSupportY / :GetStandY(worldX, worldZ, y, climb, drop) -> studs?
 	  TerrainManager:CheckBuildZone(blockX, by, blockZ) -> ok, reason
 	  TerrainManager:NoteChange(blockX, blockZ) / :OnChunkReset(listener)
@@ -90,6 +93,7 @@ local StructureRegistry = require(TerrainShared:WaitForChild("StructureRegistry"
 local OreRegistry = require(TerrainShared:WaitForChild("OreRegistry"))
 local ChunkEdits = require(TerrainShared:WaitForChild("ChunkEdits"))
 local CaveMap = require(TerrainShared:WaitForChild("CaveMap"))
+local Landmarks = require(TerrainShared:WaitForChild("Landmarks"):WaitForChild("Landmarks"))
 
 local Modules = script.Parent:WaitForChild("Terrain")
 local GeneratedColumns = require(Modules:WaitForChild("GeneratedColumns"))
@@ -120,7 +124,7 @@ local getGeneratedColumn = GeneratedColumns.get
 local chunks = ChunkData.chunks
 local generatingChunks = ChunkData.generating
 local pendingUnload = ChunkData.pendingUnload
-local isBlockPresent = ChunkData.isBlockPresent
+local isObstacle = ChunkData.isObstacle
 local chunkKey = TerrainGrid.chunkKey
 local isBlockInWorld = TerrainGrid.isBlockInWorld
 local cellOf = TerrainGrid.cellOf
@@ -139,6 +143,19 @@ local caveOptions = {
 }
 local structureOptions = nil
 
+-- The built structures: open world only, and an island never hears of them.
+local function initLandmarks(seed)
+	Landmarks.init(if PlaceConfig.isIsland() then nil else {
+		seed = seed,
+		getColumn = getGeneratedColumn,
+		isInWorld = isBlockInWorld,
+		airBelow = if CAVES_ENABLED then CaveMap.hasAirBelowSurface else nil,
+		prepareAir = if CAVES_ENABLED then CaveMap.prepareRecord else nil,
+		-- The underground structures stand in the caves (Landmarks/CaveSites).
+		caves = if CAVES_ENABLED then CaveMap else nil,
+	})
+end
+
 -- ---------------------------------------------------------------------------
 -- Edits (BlockEdits, TerrainExcavation)
 -- ---------------------------------------------------------------------------
@@ -148,7 +165,9 @@ TerrainManager.BreakBlock = BlockEdits.BreakBlock
 TerrainManager.OpenEditZone = BlockEdits.OpenEditZone
 TerrainManager.PlaceBlock = BlockEdits.PlaceBlock
 TerrainManager.IsSolidAt = BlockEdits.IsSolidAt
+TerrainManager.IsObstacleAt = BlockEdits.IsObstacleAt
 TerrainManager.CheckBuildZone = BlockEdits.CheckBuildZone
+TerrainManager.SetOccupied = BlockEdits.SetOccupied
 
 TerrainManager.MineMeteorCrater = TerrainExcavation.MineMeteorCrater
 TerrainManager.MineAbilityCrater = TerrainExcavation.MineAbilityCrater
@@ -204,6 +223,7 @@ function TerrainManager:Init()
 	if CAVES_ENABLED then
 		CaveMap.init(baseSeed, caveOptions)
 	end
+	initLandmarks(baseSeed)
 
 	BlockParts.ensureGeneratedTemplates()
 	TerrainWater.applyLook()
@@ -454,7 +474,7 @@ function TerrainManager:GetSupportY(worldX, worldZ, referenceY, climbBlocks, dro
 	end
 
 	for by = from, to, -1 do
-		if isBlockPresent(cx, cz, bx, bz, by) then
+		if isObstacle(cx, cz, bx, bz, by) then
 			-- The TOP of that block: what something standing on it rests on.
 			return (by + 1) * STUD_SIZE
 		end
@@ -492,9 +512,9 @@ function TerrainManager:GetStandY(worldX, worldZ, feetY, climbBlocks, dropBlocks
 	-- above it rather than inside it.
 	local feetBlock = math.floor(feetY / STUD_SIZE + 0.001)
 
-	if isBlockPresent(cx, cz, bx, bz, feetBlock) then
+	if isObstacle(cx, cz, bx, bz, feetBlock) then
 		for by = feetBlock + 1, math.min(feetBlock + math.max(1, climbBlocks or 2), MAX_BLOCK_Y + 1) do
-			if not isBlockPresent(cx, cz, bx, bz, by) then
+			if not isObstacle(cx, cz, bx, bz, by) then
 				return by * STUD_SIZE
 			end
 		end
@@ -502,7 +522,7 @@ function TerrainManager:GetStandY(worldX, worldZ, feetY, climbBlocks, dropBlocks
 	end
 
 	for by = feetBlock - 1, math.max(feetBlock - math.max(1, dropBlocks or 8), FLOOR_Y), -1 do
-		if isBlockPresent(cx, cz, bx, bz, by) then
+		if isObstacle(cx, cz, bx, bz, by) then
 			return (by + 1) * STUD_SIZE
 		end
 	end
@@ -768,6 +788,7 @@ function TerrainManager:Reseed(seed)
 	if CAVES_ENABLED then
 		CaveMap.init(seed, caveOptions)
 	end
+	initLandmarks(seed)
 	structureOptions.seed = seed
 	StructureRegistry.init(structureOptions)
 

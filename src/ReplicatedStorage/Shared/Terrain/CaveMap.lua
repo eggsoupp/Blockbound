@@ -15,6 +15,7 @@
 	  CaveMap.surfaceAt(blockX, blockZ)    -> height?    lowered by an entrance
 	  CaveMap.describeAt(blockX, by, blockZ) -> info?    cave, kind, biome ...
 	  CaveMap.getPlansIntersectingChunk(cx, cz) -> { plan }
+	  CaveMap.plansInBox(minX, minZ, maxX, maxZ, onSlice?) -> { plan }  no records
 	  CaveMap.getCandidates(plan)          -> { candidate }  future content
 	  CaveMap.getCandidatesInChunk(cx, cz) -> { candidate }
 	  CaveMap.findNearestPlan(blockX, blockZ, radius, category?) -> plan?
@@ -1842,11 +1843,7 @@ end
 -- built rather than read from the cache, and may yield: walking into new
 -- country means a dozen plans at once, and the longest are a few
 -- milliseconds each.
-local function collectPlans(cx, cz, out, onSlice)
-	local minX = cx * CHUNK_SIZE - 1
-	local minZ = cz * CHUNK_SIZE - 1
-	local maxX = minX + CHUNK_SIZE + 1
-	local maxZ = minZ + CHUNK_SIZE + 1
+local function collectPlansInBox(minX, minZ, maxX, maxZ, out, onSlice)
 	local count = 0
 
 	for catIndex = 1, CATEGORY_COUNT do
@@ -1876,6 +1873,12 @@ local function collectPlans(cx, cz, out, onSlice)
 		table.sort(out, byKey)
 	end
 	return count
+end
+
+local function collectPlans(cx, cz, out, onSlice)
+	local minX = cx * CHUNK_SIZE - 1
+	local minZ = cz * CHUNK_SIZE - 1
+	return collectPlansInBox(minX, minZ, minX + CHUNK_SIZE + 1, minZ + CHUNK_SIZE + 1, out, onSlice)
 end
 
 -- ---------------------------------------------------------------------------
@@ -2405,6 +2408,20 @@ end
 
 function CaveMap.getPlansIntersectingChunk(cx, cz)
 	return CaveMap.getRecord(cx, cz).plans
+end
+
+--[[
+	Every plan whose box touches the block rectangle, in a fixed order,
+	without building a single record: cave structures pick their spots from
+	plan nodes this way. `onSlice` as for the chunk records (may yield).
+]]
+function CaveMap.plansInBox(minX, minZ, maxX, maxZ, onSlice)
+	local out = {}
+	if not isReady then
+		return out
+	end
+	collectPlansInBox(minX, minZ, maxX, maxZ, out, onSlice)
+	return out
 end
 
 --[[

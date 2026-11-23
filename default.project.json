@@ -274,6 +274,12 @@
             "Disabled": false
           }
         },
+        "WorldChestClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WorldChestClient.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
         "GroundDropClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/GroundDropClient.client.lua",
           "$properties": {
@@ -417,6 +423,56 @@
           },
           "BiomeLayout": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeLayout.lua"
+          },
+          "Landmarks": {
+            "$className": "Folder",
+            "$ignoreUnknownInstances": true,
+            "LandmarkConfig": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/LandmarkConfig.lua"
+            },
+            "LandmarkBlocks": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/LandmarkBlocks.lua"
+            },
+            "LandmarkKit": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/LandmarkKit.lua"
+            },
+            "Landmarks": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Landmarks.lua"
+            },
+            "CaveSites": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/CaveSites.lua"
+            },
+            "Designs": {
+              "$className": "Folder",
+              "$ignoreUnknownInstances": true,
+              "Plains": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Plains.lua"
+              },
+              "Desert": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Desert.lua"
+              },
+              "Snow": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Snow.lua"
+              },
+              "Hallow": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Hallow.lua"
+              },
+              "Crimson": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Crimson.lua"
+              },
+              "Corruption": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Corruption.lua"
+              },
+              "CaveCamps": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/CaveCamps.lua"
+              },
+              "CaveHalls": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/CaveHalls.lua"
+              },
+              "Mineshaft": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Mineshaft.lua"
+              }
+            }
           },
           "SurfaceBlockConfig": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/SurfaceBlockConfig.lua"
@@ -1136,6 +1192,9 @@
         "ChunkData": {
           "$path": "src/ServerScriptService/Terrain/ChunkData.lua"
         },
+        "PlaceholderArt": {
+          "$path": "src/ServerScriptService/Terrain/PlaceholderArt.lua"
+        },
         "BlockParts": {
           "$path": "src/ServerScriptService/Terrain/BlockParts.lua"
         },
@@ -1422,6 +1481,28 @@
       },
       "ManaService": {
         "$path": "src/ServerScriptService/ManaService.lua"
+      },
+      "Landmarks": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "ChestLoot": {
+          "$path": "src/ServerScriptService/Landmarks/ChestLoot.lua"
+        },
+        "ChestModels": {
+          "$path": "src/ServerScriptService/Landmarks/ChestModels.lua"
+        },
+        "LandmarkGarrison": {
+          "$path": "src/ServerScriptService/Landmarks/LandmarkGarrison.lua"
+        }
+      },
+      "WorldChests": {
+        "$path": "src/ServerScriptService/WorldChests.server.lua",
+        "$properties": {
+          "Disabled": false
+        }
+      },
+      "LandmarkAudit": {
+        "$path": "src/ServerScriptService/LandmarkAudit.lua"
       },
       "EnemySpawner": {
         "$path": "src/ServerScriptService/EnemySpawner.server.lua",

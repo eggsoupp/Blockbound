@@ -13,6 +13,7 @@ local TerrainShared = Shared:WaitForChild("Terrain")
 local TerrainConfig = require(TerrainShared:WaitForChild("TerrainConfig"))
 local TerrainGrid = require(TerrainShared:WaitForChild("TerrainGrid"))
 local StructureRegistry = require(TerrainShared:WaitForChild("StructureRegistry"))
+local Landmarks = require(TerrainShared:WaitForChild("Landmarks"):WaitForChild("Landmarks"))
 local StrataConfig = require(TerrainShared:WaitForChild("StrataConfig"))
 local BiomeConfig = require(TerrainShared:WaitForChild("BiomeConfig"))
 local ChunkEdits = require(TerrainShared:WaitForChild("ChunkEdits"))
@@ -462,6 +463,10 @@ local function structureHasSupport(blockX, blockZ, radius)
 	if ColumnSource.allowStructureAt and not ColumnSource.allowStructureAt(blockX, blockZ, radius) then
 		return false
 	end
+	-- Nothing grows through a built structure.
+	if Landmarks.blocksFootprint(blockX, blockZ, radius) then
+		return false
+	end
 	if not CAVES_ENABLED then
 		return true
 	end
@@ -602,6 +607,14 @@ local function generateChunk(cx, cz, job)
 		instead; applyBlocks and applyModels then read the cached answer.
 	]]
 	phaseStart = chunkCpuSpent(ctx)
+	-- The built structures first: the registry asks where they stand.
+	local landmarks = Landmarks.prepare(cx, cz, slice)
+	Profiler.sample("Terrain.gen.1e_landmarkPlan", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
+	if not isChunkWanted(key) then
+		return
+	end
+
+	phaseStart = chunkCpuSpent(ctx)
 	StructureRegistry.prepare(cx, cz, slice)
 	Profiler.sample("Terrain.gen.1d_structurePlan", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 
@@ -707,6 +720,12 @@ local function generateChunk(cx, cz, job)
 		yieldIfOverBudget(ctx)
 	end
 
+	if landmarks then
+		local applyStart = chunkCpuSpent(ctx)
+		Landmarks.apply(landmarks, cx, cz, writer)
+		Profiler.sample("Terrain.gen.2a_landmarks", (chunkCpuSpent(ctx) - applyStart) * 1000, "ms")
+		yieldIfOverBudget(ctx)
+	end
 	StructureRegistry.applyBlocks(cx, cz, writer)
 	Profiler.sample("Terrain.gen.2structures", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 	yieldIfOverBudget(ctx)

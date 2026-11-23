@@ -640,7 +640,7 @@ local function supportAt(entry, x, z, referenceY)
 	if stand then
 		return stand
 	end
-	if TerrainManager:IsSolidAt(
+	if TerrainManager:IsObstacleAt(
 		math.floor(x / STUD_SIZE),
 		math.floor(feetY / STUD_SIZE + 0.001),
 		math.floor(z / STUD_SIZE)
@@ -661,7 +661,7 @@ local function headroomAt(entry, x, z, headY, limit)
 	local first = math.floor(headY / STUD_SIZE)
 	local last = math.floor((headY + limit) / STUD_SIZE)
 	for by = first, last do
-		if TerrainManager:IsSolidAt(blockX, by, blockZ) then
+		if TerrainManager:IsObstacleAt(blockX, by, blockZ) then
 			return math.max(0, by * STUD_SIZE - headY)
 		end
 	end
@@ -676,7 +676,7 @@ end
 	column scan could not tell that apart from running into it.
 ]]
 local function blockedAt(x, y, z)
-	return TerrainManager:IsSolidAt(
+	return TerrainManager:IsObstacleAt(
 		math.floor(x / STUD_SIZE),
 		math.floor(y / STUD_SIZE),
 		math.floor(z / STUD_SIZE)
@@ -1181,7 +1181,7 @@ end
 	Every enemy remembers `home`, where it was put; an idle flyer drifts back
 	to it.
 ]]
-function EnemyService.spawn(name, position, wild: boolean?)
+function EnemyService.spawn(name, position, wild: boolean?, scale: number?)
 	local def = EnemyConfig.Definitions[name]
 	if not def then
 		return nil, string.format("no enemy called '%s'", tostring(name))
@@ -1254,6 +1254,11 @@ function EnemyService.spawn(name, position, wild: boolean?)
 		-- the artist's sizing away and shrink every enemy back to its import
 		-- size. The authored size is what the variation happens around.
 		model:ScaleTo(model:GetScale() * (1 + (math.random() * 2 - 1) * sizeVariance))
+	end
+	-- A promoted creature's bigger body (EnemyService.promote), before its
+	-- feet are measured just below.
+	if scale and scale ~= 1 then
+		model:ScaleTo(model:GetScale() * scale)
 	end
 
 	--[[
@@ -1533,7 +1538,7 @@ function EnemyService.findStandingSpot(x: number, z: number, nearY: number, band
 	local room = math.max(STANDING_ROOM, math.ceil(box.Y / studs))
 
 	local function solid(by)
-		return TerrainManager:IsSolidAt(blockX, by, blockZ)
+		return TerrainManager:IsObstacleAt(blockX, by, blockZ)
 	end
 
 	-- Nearest to nearY first: 0, +1, -1, +2, -2, ...
@@ -1694,6 +1699,31 @@ function EnemyService.setTier(model, where: string?)
 		entry.humanoid.Health = entry.health
 	end
 	model:SetAttribute("Tier", where)
+	refreshNamePlate(entry)
+end
+
+--[[
+	Makes a freshly spawned creature a mini boss or a champion: `rank` is a
+	LandmarkConfig.Ranks entry (health and damage on top of its tier, so call
+	this after setTier) and `title` the format its name goes into. Its size
+	is spawn's `scale`, which has to come before it is measured.
+]]
+function EnemyService.promote(model, rank, title: string)
+	local entry = entries[model]
+	if not entry or entry.rank or entry.def.boss then
+		return
+	end
+	entry.rank = rank
+	entry.damageScale = (entry.damageScale or 1) * rank.damage
+	entry.maxHealth = math.max(1, math.floor(entry.maxHealth * rank.health + 0.5))
+	entry.health = entry.maxHealth
+	if entry.humanoid then
+		entry.humanoid.MaxHealth = entry.maxHealth
+		entry.humanoid.Health = entry.health
+	end
+	local text = string.format(title, entry.def.displayName or entry.name)
+	model:SetAttribute("Rank", (string.gsub(text, "\n", ", ")))
+	EnemyFeedback.setRank(entry, text, rank.color)
 	refreshNamePlate(entry)
 end
 

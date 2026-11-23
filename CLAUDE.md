@@ -93,6 +93,55 @@ too deep for a ramp gets a stair to a mouth picked on dry ground
 To add a new public terrain call, write it in the owning module and add
 one line to TerrainManager: `TerrainManager.X = Module.X`, or a short wrapper.
 
+### Structures ("landmarks")
+
+The open world's built structures are "landmarks" in code (StructureRegistry
+is trees and ground cover). Pure functions of the seed, in
+`ReplicatedStorage/Shared/Terrain/Landmarks`:
+
+| Module | Owns |
+| --- | --- |
+| `LandmarkConfig` | the kinds (one large, one small per biome), placement per layer, ranks, garrisons |
+| `LandmarkBlocks` | each kind's palette: block ids (never rename), placeholders, the no-drop rule |
+| `Landmarks` | the seed planner (grid cell -> candidate -> stands), layout cache, per-chunk operations |
+| `LandmarkKit` | what designs draw with: pads (levelled ground), walls, roofs, chest spots, guard posts; underground `hollow` (carved room, levelled floor), `naturalAir`, `surface` |
+| `CaveSites` | where the underground layers' sites stand: cave plan nodes (`CaveMap.plansInBox`), cave area -> kind, the floor probe, the mineshaft headframe |
+| `Designs/<module>` | one function per design; random only through the kit; yields only through `K:breathe()` |
+
+ChunkBuilder calls `Landmarks.prepare` (sliced) before StructureRegistry
+and `apply` before the visibility pass. The planner reads generated columns
+and caves and never changes them: levelling is block operations, so
+GeneratedColumns and CaveMap must never ask Landmarks (that is a cycle).
+Islands never init it. A structure block drops what it is made of by its name (`LandmarkBlocks`
+`drop`: base block, decor item, material); do not add per-cell drop state.
+
+Server side: `WorldChests` (walk-up chests, per player once per world, not
+blocks: occupied cells, fall and climb), `Landmarks/ChestLoot` (tables;
+never Scroll Chests or anything granting an aspect), `Landmarks/ChestModels`,
+`Landmarks/LandmarkGarrison` (posts -> EnemySpawner guard sites; mini bosses
+are `EnemyService.promote`, after setTier). `Terrain/PlaceholderArt` dresses
+prop blocks that have no art yet.
+
+A new kind is a Kinds row, a palette and a design of the same id. Check it
+with `/bbstructures` (determinism, spacing, cost) and
+`/tp structure <name> [inside]`.
+
+Underground structures are three more layers (`cave = true`): `CaveSmall`
+(a camp per cave area: Designs/CaveCamps), `CaveMid` (Miner's Outpost,
+Sunken Shrine, Smugglers' Den: Designs/CaveHalls) and `Mine` (the
+Abandoned Mineshaft: Designs/Mineshaft, one design for all six areas).
+A cave kind's `biome` is its cave area ("Caves" or a cave biome); kinds
+sharing a design name it with `module` / `design`, and palettes share
+blocks through `base` (CaveKit). Sites sit on cave plan nodes and carve
+their own room, so they never depend on the cave's exact shape; site ids
+are L, S, M, H, K by layer. `avoid` lists the layers a site keeps clear of.
+Chests use the site's `loot` table (ChestLoot: a cave biome's own, else
+Caves / DeepCaves / Mineshaft); guards keep guard reach but the cave
+vertical band (EnemySpawner). A mineshaft costs Parts by tunnel length:
+measured 166 Parts per chunk over its ~49 chunks against 60 elsewhere;
+`Mineshaft` NODE_TARGET is the dial. `/tp structure mineshaft` (or
+cavesmall, cavemid, minersoutpost, sunkenshrine, smugglersden, a kind id).
+
 ### Enemies (server)
 
 `EnemyService` spawns, moves, damages and kills enemies. What a hit looks
@@ -170,7 +219,7 @@ awakened there; IslandLobby keeps and saves it as the plot's `Backdrop`.
 ## Dependency rules
 
 - Dependencies point one way. Terrain modules form a DAG, roughly:
-  OreDepletion -> GeneratedColumns -> ChunkData -> BlockParts / FaceCulling -> ChunkMesher
+  OreDepletion -> GeneratedColumns -> ChunkData -> PlaceholderArt -> BlockParts / FaceCulling -> ChunkMesher
   -> ColumnVisibility -> EditZones -> ChunkQueue -> GenerationBudget ->
   ChunkBuilder -> ChunkStreaming / ChunkRegeneration, plus BlockEdits ->
   TerrainExcavation.

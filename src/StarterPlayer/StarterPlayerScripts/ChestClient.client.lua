@@ -17,9 +17,11 @@
 
 	THE BAG HERE IS THE BAG. Its slots are drawn from InventoryMirror, the same
 	copy of the inventory the hotbar draws from, and they are the inventory's
-	own slot numbers: the hotbar along the bottom, the three bag rows above
-	it. Gear and the bin are not here; nothing can be put straight into them
-	from a chest.
+	own slot numbers, drawn the way the inventory draws them and in the same
+	place (InventoryLayout.Metrics / placeBag): the hotbar on top, the three
+	bag rows under it, on the same parchment. The chest is a matching panel
+	to its right. Gear and the bin are not here; nothing can be put straight
+	into them from a chest.
 
 	It is a modal menu (MenuState), so the ordinary inventory closes while it
 	is up and movement is held. Prompts are switched off on this client while
@@ -40,6 +42,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(Shared:WaitForChild("UI"):WaitForChild("Theme"))
 local PixelUI = require(Shared.UI:WaitForChild("PixelUI"))
 local SlotArt = require(Shared.UI:WaitForChild("SlotArt"))
+local InventoryLayout = require(Shared.UI:WaitForChild("InventoryLayout"))
 local MenuState = require(Shared.UI:WaitForChild("MenuState"))
 local ItemPreview = require(Shared.UI:WaitForChild("ItemPreview"))
 local ItemThumbnails = require(Shared.UI:WaitForChild("ItemThumbnails"))
@@ -56,26 +59,34 @@ local P = Theme.PixelColor
 local MENU_NAME = "Chest"
 
 -- ---------------------------------------------------------------------------
--- Layout, in pixels on a 1080p screen; a UIScale fits it to the real one
+-- Layout: the inventory's own measurements (InventoryLayout.Metrics), in
+-- pixels on a 1080p screen, so the bag here is the bag there
 -- ---------------------------------------------------------------------------
 
-local COLUMNS = InventoryConstants.HotbarSlots
-local SLOT = Theme.SlotSize
-local PITCH = Theme.SlotPitch
-local ICON = math.round(SLOT * 0.75)
-local ICON_INSET = (SLOT - ICON) / 2
+local M = InventoryLayout.Metrics
+local COLUMNS = M.columns
+local SLOT = M.slot
+local ROW_PITCH = M.rowPitch
+local PITCH = M.pitch
+local ICON = M.icon
+local ICON_INSET = M.iconInset
+local GRID_WIDTH = M.gridWidth
+local FRAME_PAD = M.framePad
+local TITLE_HEIGHT = 24
 
-local GRID_WIDTH = COLUMNS * PITCH - (PITCH - SLOT)
-local PAD = (PixelUI.border("frame_parchment")) + 14
-local TITLE_HEIGHT = 26
-local SECTION_GAP = 10
-local HOTBAR_GAP = 8
-
--- The bag's three rows and the hotbar under them: inventory slots 10..36,
--- then 1..9.
+-- The hotbar and the three bag rows under it, as the inventory draws them:
+-- inventory slots 1..9 on top, then 10..36. No bin and no gear: nothing
+-- goes straight into those from a chest.
 local BAG_FIRST = COLUMNS + 1
-local BAG_ROWS = 3
+local BAG_ROWS = M.bagRows
 local BAG_LAST = BAG_FIRST + BAG_ROWS * COLUMNS - 1
+local BAG_HEIGHT = M.bagTop + BAG_ROWS * ROW_PITCH - M.rowGap
+
+-- Between the bag's panel and the chest's, and the room over the chest's
+-- panel for its banner, which hangs over its top edge.
+local PANEL_GAP = 16
+local BANNER_ROOM = 24
+local EDGE = Theme.Spacing.Edge
 
 -- Pixels the pointer has to travel with the button down before a press is a
 -- drag rather than a click.
@@ -86,70 +97,88 @@ local DRAG_THRESHOLD = 6
 local PROMPT_REST = 0.3
 
 -- ---------------------------------------------------------------------------
--- The window
+-- The window: the bag where the inventory puts it, the chest beside it
 -- ---------------------------------------------------------------------------
 
 local screen = Instance.new("ScreenGui")
 screen.Name = "ChestUI"
 screen.ResetOnSpawn = false
 screen.IgnoreGuiInset = true
+-- Over the inventory's own (5), whose always-on hotbar is under this bag.
 screen.DisplayOrder = 10
 screen.Enabled = false
 screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screen.Parent = playerGui
 
--- Modal dim. Active so a click outside the window is sunk rather than
--- swinging whatever is in hand at the world.
+-- Not dimmed, like the inventory; Active so a click beside the panels is
+-- sunk rather than swinging whatever is in hand at the world.
 local backdrop = Instance.new("Frame")
 backdrop.Name = "Backdrop"
 backdrop.Size = UDim2.fromScale(1, 1)
-backdrop.BackgroundColor3 = Theme.Color.Backdrop
-backdrop.BackgroundTransparency = 0.55
+backdrop.BackgroundTransparency = 1
 backdrop.BorderSizePixel = 0
 backdrop.Active = true
 backdrop.Parent = screen
 
-local window = PixelUI.image(screen, "frame_parchment")
-window.Name = "Window"
-window.AnchorPoint = Vector2.new(0.5, 0.5)
-window.Position = UDim2.fromScale(0.5, 0.5)
-window.Active = true
+-- A group of tiles with the inventory's parchment panel hanging FRAME_PAD
+-- outside it, scaled about its top-left corner.
+local function newGroup(name: string, height: number): (Frame, UIScale)
+	local group = Instance.new("Frame")
+	group.Name = name
+	group.BackgroundTransparency = 1
+	group.BorderSizePixel = 0
+	group.Size = UDim2.fromOffset(GRID_WIDTH, height)
+	group.Active = true
+	group.Parent = screen
+	local scale = Instance.new("UIScale")
+	scale.Parent = group
+	local panel = PixelUI.image(group, "frame_parchment")
+	panel.Name = "Panel"
+	panel.Position = UDim2.fromOffset(-FRAME_PAD, -FRAME_PAD)
+	panel.Size = UDim2.new(1, FRAME_PAD * 2, 1, FRAME_PAD * 2)
+	panel.ZIndex = 0
+	return group, scale
+end
 
-local windowScale = Instance.new("UIScale")
-windowScale.Parent = window
+local bagGroup, bagScale = newGroup("Bag", BAG_HEIGHT)
+local window, windowScale = newGroup("Window", TITLE_HEIGHT + SLOT)
 
 local banner, titleLabel = PixelUI.header(window, "CHEST")
-banner.Position = UDim2.new(0.5, 0, 0, 0)
+banner.Position = UDim2.new(0.5, 0, 0, -FRAME_PAD)
 banner.ZIndex = 5
 titleLabel.ZIndex = 6
 
-local function sectionTitle(text: string, top: number): TextLabel
+local function topLabel(name: string, alignment: Enum.TextXAlignment): TextLabel
 	local label = Instance.new("TextLabel")
-	label.Name = "Title"
+	label.Name = name
 	label.BackgroundTransparency = 1
-	label.Position = UDim2.fromOffset(PAD, top)
-	label.Size = UDim2.fromOffset(GRID_WIDTH, TITLE_HEIGHT)
-	label.FontFace = Theme.Fonts.Heading
-	label.TextSize = Theme.TextSize.Subheading
-	label.TextColor3 = P.Heading
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.Text = text
+	label.Position = UDim2.fromOffset(0, 0)
+	label.Size = UDim2.fromOffset(GRID_WIDTH, TITLE_HEIGHT - 4)
+	label.FontFace = Theme.Fonts.BodyBold
+	label.TextSize = Theme.TextSize.Small
+	label.TextColor3 = P.InkSoft
+	label.TextXAlignment = alignment
+	label.Text = ""
+	label.ZIndex = 2
 	label.Parent = window
 	return label
 end
 
--- One square. The chest's are the wooden slot and the bag's the parchment
--- one, so which side a stack is on is never in doubt.
-local function newTile(top: number, column: number, variant: string?): ImageButton
+-- How full it is on the left, what is under the pointer on the right.
+local chestTitle = topLabel("Title", Enum.TextXAlignment.Left)
+local hoverLabel = topLabel("Hover", Enum.TextXAlignment.Right)
+
+-- One square, the inventory's tile: frame art, picture, count bottom right.
+local function newTile(parent: Instance, x: number, y: number): ImageButton
 	local tile = Instance.new("ImageButton")
 	tile.AutoButtonColor = false
 	tile.BackgroundTransparency = 1
 	tile.BorderSizePixel = 0
 	tile.Size = UDim2.fromOffset(SLOT, SLOT)
-	tile.Position = UDim2.fromOffset(PAD + (column - 1) * PITCH, top)
+	tile.Position = UDim2.fromOffset(x, y)
 	tile.ZIndex = 2
-	tile.Parent = window
-	SlotArt.apply(tile, variant)
+	tile.Parent = parent
+	SlotArt.apply(tile)
 
 	local icon = Instance.new("ImageLabel")
 	icon.Name = "icon"
@@ -178,8 +207,8 @@ local function newTile(top: number, column: number, variant: string?): ImageButt
 	local count = Instance.new("TextLabel")
 	count.Name = "num"
 	count.BackgroundTransparency = 1
-	count.Size = UDim2.fromOffset(SLOT - 5, 20)
-	count.Position = UDim2.fromOffset(0, SLOT - 23)
+	count.Size = UDim2.fromOffset(SLOT - M.countInset, M.countHeight)
+	count.Position = UDim2.fromOffset(0, SLOT - M.countHeight - M.countInset + 2)
 	count.FontFace = Theme.Fonts.Number
 	count.TextSize = Theme.TextSize.Count
 	count.TextColor3 = Color3.new(1, 1, 1)
@@ -196,34 +225,34 @@ end
 local tiles = { chest = {}, bag = {} }
 local allTiles = {}
 
-local chestTitle = sectionTitle("Chest", PAD + 10)
-local chestTop = PAD + 10 + TITLE_HEIGHT
-local chestRows = 0
-local bagTitle
-local bagTop, hotbarTop, windowHeight = 0, 0, 0
+local closeButton = PixelUI.closeButton(window, function()
+	ChestRequest:FireServer("close")
+	-- Shut at once; the server's answer would only say the same.
+	task.defer(function()
+		if screen.Enabled then
+			MenuState.setOpen(MENU_NAME, false)
+		end
+	end)
+end)
+closeButton.Position = UDim2.new(1, FRAME_PAD - 10, 0, -FRAME_PAD + 10)
+closeButton.ZIndex = 6
 
-local hoverLabel = Instance.new("TextLabel")
-hoverLabel.Name = "Hover"
-hoverLabel.BackgroundTransparency = 1
-hoverLabel.FontFace = Theme.Fonts.BodyBold
-hoverLabel.TextSize = Theme.TextSize.Small
-hoverLabel.TextColor3 = P.InkSoft
-hoverLabel.TextXAlignment = Enum.TextXAlignment.Right
-hoverLabel.Size = UDim2.fromOffset(GRID_WIDTH, TITLE_HEIGHT)
-hoverLabel.Text = ""
-hoverLabel.Parent = window
-
-local closeButton
-
-local function addTile(side: string, index: number, top: number, column: number)
-	local tile = newTile(top, column, if side == "chest" then "dark" else nil)
-	local record = { tile = tile, side = side, index = index, shown = nil }
+local function addTile(side: string, index: number, parent: Instance, x: number, y: number)
+	local record = { tile = newTile(parent, x, y), side = side, index = index, shown = nil }
 	tiles[side][index] = record
 	table.insert(allTiles, record)
 	return record
 end
 
--- The window's shape depends on how big the chest is; built once per size.
+-- The bag never changes shape; the chest's panel depends on its size.
+for slot = 1, COLUMNS do
+	addTile("bag", slot, bagGroup, (slot - 1) * PITCH, 0)
+end
+for slot = BAG_FIRST, BAG_LAST do
+	local offset = slot - BAG_FIRST
+	addTile("bag", slot, bagGroup, (offset % COLUMNS) * PITCH, M.bagTop + (offset // COLUMNS) * ROW_PITCH)
+end
+
 local builtFor = nil
 
 local function build(size: number)
@@ -232,64 +261,50 @@ local function build(size: number)
 	end
 	builtFor = size
 
-	for _, record in ipairs(allTiles) do
+	for slot, record in pairs(tiles.chest) do
 		ItemPreview.releaseSlot(record.tile.icon)
 		record.tile:Destroy()
+		table.remove(allTiles, table.find(allTiles, record))
+		tiles.chest[slot] = nil
 	end
-	table.clear(allTiles)
-	tiles = { chest = {}, bag = {} }
 
-	chestRows = math.ceil(size / COLUMNS)
 	for slot = 1, size do
 		local row = (slot - 1) // COLUMNS
-		addTile("chest", slot, chestTop + row * PITCH, (slot - 1) % COLUMNS + 1)
+		addTile("chest", slot, window, ((slot - 1) % COLUMNS) * PITCH, TITLE_HEIGHT + row * ROW_PITCH)
 	end
-
-	local chestBottom = chestTop + chestRows * PITCH - (PITCH - SLOT)
-	if not bagTitle then
-		bagTitle = sectionTitle("Bag", 0)
-	end
-	bagTitle.Position = UDim2.fromOffset(PAD, chestBottom + SECTION_GAP)
-	bagTop = chestBottom + SECTION_GAP + TITLE_HEIGHT
-
-	for slot = BAG_FIRST, BAG_LAST do
-		local offset = slot - BAG_FIRST
-		addTile("bag", slot, bagTop + (offset // COLUMNS) * PITCH, offset % COLUMNS + 1)
-	end
-
-	hotbarTop = bagTop + BAG_ROWS * PITCH - (PITCH - SLOT) + HOTBAR_GAP
-	for slot = 1, COLUMNS do
-		addTile("bag", slot, hotbarTop, slot)
-	end
-
-	windowHeight = hotbarTop + SLOT + PAD + 6
-	window.Size = UDim2.fromOffset(GRID_WIDTH + PAD * 2, windowHeight)
-	hoverLabel.Position = UDim2.fromOffset(PAD, chestTop - TITLE_HEIGHT)
-
-	if not closeButton then
-		closeButton = PixelUI.closeButton(window, function()
-			ChestRequest:FireServer("close")
-			-- Shut at once; the server's answer would only say the same.
-			task.defer(function()
-				if screen.Enabled then
-					MenuState.setOpen(MENU_NAME, false)
-				end
-			end)
-		end)
-		closeButton.Position = UDim2.new(1, -10, 0, 10)
-		closeButton.ZIndex = 6
-	end
+	local rows = math.ceil(size / COLUMNS)
+	window.Size = UDim2.fromOffset(GRID_WIDTH, TITLE_HEIGHT + rows * ROW_PITCH - M.rowGap)
 end
 
--- Fits the window inside the screen, never above its 1080p size.
+--[[
+	The bag exactly where the inventory puts it, at its scale. The chest to
+	its right, its top under its banner; shrunk to fit the screen's width if
+	it has to be, and under the bag when that would make it too small.
+]]
 local function fit()
 	local size = screen.AbsoluteSize
-	if size.X <= 0 or size.Y <= 0 or windowHeight <= 0 then
+	if size.X <= 0 or size.Y <= 0 then
 		return
 	end
-	local wide = (GRID_WIDTH + PAD * 2) / (size.X * 0.92)
-	local tall = windowHeight / (size.Y * 0.9)
-	windowScale.Scale = math.min(1, 1 / math.max(wide, tall))
+	local scale, position = InventoryLayout.placeBag(bagScale.Scale)
+	bagScale.Scale = scale
+	bagGroup.Position = position
+
+	local bagRight = position.X.Offset + (GRID_WIDTH + FRAME_PAD) * scale
+	local width = GRID_WIDTH + FRAME_PAD * 2
+	local room = size.X - bagRight - PANEL_GAP - EDGE
+	local chestScale = math.min(scale, room / width)
+	local top = position.Y.Offset + BANNER_ROOM * scale
+	if chestScale >= scale * 0.7 then
+		window.Position = UDim2.fromOffset(bagRight + PANEL_GAP + FRAME_PAD * chestScale, top)
+	else
+		chestScale = scale
+		window.Position = UDim2.fromOffset(
+			position.X.Offset,
+			position.Y.Offset + (BAG_HEIGHT + FRAME_PAD * 2 + BANNER_ROOM) * scale + PANEL_GAP
+		)
+	end
+	windowScale.Scale = chestScale
 end
 screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 
@@ -554,7 +569,11 @@ end
 local function showWindow(state)
 	build(state.size)
 	titleLabel.Text = string.upper(tostring(state.title or "Chest"))
-	chestTitle.Text = tostring(state.title or "Chest")
+	local used = 0
+	for _ in pairs(chestSlots) do
+		used += 1
+	end
+	chestTitle.Text = string.format("%d / %d slots used", used, state.size)
 
 	if not isOpen then
 		isOpen = true

@@ -41,7 +41,7 @@ local usageCounts = ChunkData.usage
 local pendingUnload = ChunkData.pendingUnload
 local playerChunk = ChunkData.playerChunk
 local isChunkWanted = ChunkData.isWanted
-local isPresentInData = ChunkData.isPresentInData
+local isObstacleInData = ChunkData.isObstacleInData
 local chunkKey = TerrainGrid.chunkKey
 local isChunkInBounds = TerrainGrid.isChunkInBounds
 local normalizeCell = TerrainGrid.normalizeCell
@@ -400,14 +400,15 @@ local function rescueBuriedPlayer(player)
 	end
 
 	local cell = cellOf(bx, bz)
-	if by < FLOOR_Y or by > MAX_BLOCK_Y or not isPresentInData(data, cell, by) then
+	-- Buried is inside something solid, not standing in a weed.
+	if by < FLOOR_Y or by > MAX_BLOCK_Y or not isObstacleInData(data, cell, by) then
 		return
 	end
 
 	-- The first gap above them two blocks tall: room to stand, with ground
 	-- under it, since everything scanned past on the way was solid.
 	local feet = by + 1
-	while feet <= MAX_BLOCK_Y and (isPresentInData(data, cell, feet) or isPresentInData(data, cell, feet + 1)) do
+	while feet <= MAX_BLOCK_Y and (isObstacleInData(data, cell, feet) or isObstacleInData(data, cell, feet + 1)) do
 		feet += 1
 	end
 	if feet > MAX_BLOCK_Y then

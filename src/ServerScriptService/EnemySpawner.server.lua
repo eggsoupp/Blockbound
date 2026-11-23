@@ -12,6 +12,10 @@
 	         |
 	    put away when everyone is far and nobody is looking; remembered
 
+	Structures add sites of their own (Landmarks.LandmarkGarrison): fixed
+	posts with a named guard, some promoted to mini bosses. The same rules
+	fill and empty them.
+
 	Nothing here names a creature or a biome: each creature's `spawnBiomes`
 	says where it lives, and when (EnemyConfig's WHEN): a site's roll is
 	made among the creatures that may be out at this hour and in this
@@ -58,6 +62,8 @@ local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
 local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
 local WorldClock = require(ServerScriptService:WaitForChild("WorldClock"))
 local WeatherService = require(ServerScriptService:WaitForChild("WeatherService"))
+local LandmarkGarrison = require(ServerScriptService:WaitForChild("Landmarks"):WaitForChild("LandmarkGarrison"))
+local Landmarks = require(TerrainShared:WaitForChild("Landmarks"):WaitForChild("Landmarks"))
 
 local DEBUG = false
 local function log(...)
@@ -318,8 +324,8 @@ local function liftOf(def): number
 	return if def.movement == "Fly" then (def.hoverHeight or 2) + S.flyerLift else 0
 end
 
-local function clearanceFor(name: string): Vector3
-	local size = sizeOf(name)
+local function clearanceFor(name: string, scale: number?): Vector3
+	local size = sizeOf(name) * (scale or 1)
 	local wide = math.max(DEFAULT_CLEARANCE.X, math.max(size.X, size.Z) + 1)
 	local tall = math.max(DEFAULT_CLEARANCE.Y, size.Y + 1 + liftOf(Definitions[name]))
 	return Vector3.new(wide, tall, wide)
@@ -336,6 +342,10 @@ local function surfaceSpot(site, clearance: Vector3, try: number): Vector3?
 	local x = site.cx * CHUNK_STUDS + S.edgeMargin + roll(site.cx, site.cz, 30 + try) * span
 	local z = site.cz * CHUNK_STUDS + S.edgeMargin + roll(site.cx, site.cz, 60 + try) * span
 	if not outsideClearing(x, z) then
+		return nil
+	end
+	-- A structure's ground is its garrison's.
+	if Landmarks.blocksFootprint(math.floor(x / STUD), math.floor(z / STUD)) then
 		return nil
 	end
 
@@ -443,12 +453,54 @@ local function pickFrom(list: { Habitant }, at: number, skip, cave: boolean): Ha
 	return last
 end
 
+-- The post, then outward round it, for a creature that does not fit on it.
+local GUARD_STEPS = { { 0, 0 } }
+for ring = 1, 4 do
+	for dx = -ring, ring do
+		for dz = -ring, ring do
+			if math.max(math.abs(dx), math.abs(dz)) == ring then
+				table.insert(GUARD_STEPS, { dx, dz })
+			end
+		end
+	end
+end
+
+--[[
+	A post's creature and where it stands: the one it wants, else the next
+	of its list that has room there.
+]]
+local function guardPlan(site)
+	local guard = site.guard
+	local scale = if guard.rank then guard.rank.scale else 1
+	for _, name in ipairs(guard.names) do
+		local clearance = clearanceFor(name, scale)
+		for _, step in ipairs(GUARD_STEPS) do
+			local x, z = (guard.bx + step[1] + 0.5) * STUD, (guard.bz + step[2] + 0.5) * STUD
+			local y = EnemyService.findStandingSpot(x, z, guard.by * STUD, 3, clearance)
+			if y then
+				return {
+					name = name,
+					spot = Vector3.new(x, y, z),
+					clearance = clearance,
+					where = guard.where,
+					scale = scale,
+					range = guard.ranges[name],
+				}
+			end
+		end
+	end
+	return nil
+end
+
 --[[
 	What this site holds and where it stands, or nil when nothing that lives
 	here has room. A creature too big for every spot gives way to the next
 	pick that fits: a Kraken's site in a narrow cove holds crabs.
 ]]
 local function planFor(site)
+	if site.guard then
+		return guardPlan(site)
+	end
 	local skip = {}
 	for _ = 1, 4 do
 		local spot = findSpot(site, DEFAULT_CLEARANCE)
@@ -715,7 +767,7 @@ local function tryFill(site, views, fresh: boolean, now: number): boolean
 	local plan = state.plan
 	local def = Definitions[plan.name]
 	local lift = Vector3.new(0, liftOf(def), 0)
-	local tall = sizeOf(plan.name).Y
+	local tall = sizeOf(plan.name).Y * (plan.scale or 1)
 
 	-- Already on somebody's screen (or, in a new chunk, right beside them):
 	-- wait for them to look away or move off.
@@ -727,12 +779,17 @@ local function tryFill(site, views, fresh: boolean, now: number): boolean
 	-- A thinned pack stays thinned, unless the hour has brought another kind.
 	local count = if state.remaining and state.remainingName == plan.name
 		then state.remaining
+		elseif plan.range then plan.range[1] + math.floor(site.size * (plan.range[2] - plan.range[1] + 1))
 		else packCount(def, site.size)
+	if plan.range then
+		count = math.min(count, plan.range[2])
+	end
 	for index = 1, count do
 		local at = if index == 1 then plan.spot else nil
 		-- The rest scatter round the first, each on ground of its own, and
 		-- out of sight too unless the chunk is new.
-		local tries = if index == 1 then 0 else 4
+		-- A post is hemmed in by walls, so its pack looks harder for room.
+		local tries = if index == 1 then 0 elseif site.guard then 12 else 4
 		for _ = 1, tries do
 			local x = plan.spot.X + random:NextNumber(-1, 1) * S.packSpread
 			local z = plan.spot.Z + random:NextNumber(-1, 1) * S.packSpread
@@ -746,9 +803,12 @@ local function tryFill(site, views, fresh: boolean, now: number): boolean
 			end
 		end
 
-		local model = at and EnemyService.spawn(plan.name, at + lift, true)
+		local model = at and EnemyService.spawn(plan.name, at + lift, true, plan.scale)
 		if model then
 			EnemyService.setTier(model, plan.where)
+			if site.guard and site.guard.rank then
+				EnemyService.promote(model, site.guard.rank, site.guard.title)
+			end
 			state.members[model] = true
 			state.count += 1
 		end
@@ -774,7 +834,6 @@ end
 
 local function fillPass(views, now: number)
 	local budget = S.perPass
-	waiting = 0
 
 	for _, view in ipairs(views) do
 		if view.alive and crowdAround(view.position) < S.perPlayerCap then
@@ -812,11 +871,66 @@ local function fillPass(views, now: number)
 	end
 end
 
+--[[
+	When the ground a post's pack spreads over was last drawn, or nil while
+	any of it has not been: a guard never stands on a wall still to come.
+]]
+local function postShownAt(guard): number?
+	local x, z = (guard.bx + 0.5) * STUD, (guard.bz + 0.5) * STUD
+	local spread, latest = S.packSpread, 0
+	for dx = -1, 1 do
+		for dz = -1, 1 do
+			local cx = math.floor((x + dx * spread) / CHUNK_STUDS)
+			local cz = math.floor((z + dz * spread) / CHUNK_STUDS)
+			local shownAt = chunkShownAt(cx, cz)
+			if not shownAt then
+				return nil
+			end
+			latest = math.max(latest, shownAt)
+		end
+	end
+	return latest
+end
+
+--[[
+	The structures' posts. Their own budget and reach, and no crowd cap: a
+	garrison is meant to be more than the land would hold.
+]]
+local function guardPass(views, now: number)
+	local budget = S.guardPerPass
+	local reach = S.guardChunks * TerrainConfig.ChunkSize
+	local asked = {}
+
+	for _, view in ipairs(views) do
+		if view.alive then
+			local bx, bz = math.floor(view.position.X / STUD), math.floor(view.position.Z / STUD)
+			for _, site in ipairs(LandmarkGarrison.near(bx, bz, reach)) do
+				if budget <= 0 then
+					return
+				end
+				local guard = site.guard
+				-- An underground post (a cave structure's) fills only for
+				-- players near its own depth, not for one walking overhead.
+				local band = if site.cave then S.caveBand else S.guardBand
+				if not asked[site.key] and math.abs(guard.by * STUD - view.position.Y) <= band then
+					asked[site.key] = true
+					local shownAt = postShownAt(guard)
+					if shownAt and tryFill(site, views, now - shownAt <= S.freshSeconds, now) then
+						budget -= 1
+					end
+				end
+			end
+		end
+	end
+end
+
 -- Whether any player is within a site's release distance of `position`.
-local function anyoneNear(views, position: Vector3, cave: boolean): boolean
+local function anyoneNear(views, position: Vector3, cave: boolean, guarding: boolean?): boolean
 	local cx, cz = math.floor(position.X / CHUNK_STUDS), math.floor(position.Z / CHUNK_STUDS)
-	local reach = if cave then S.caveReleaseChunks else S.releaseChunks
-	local band = 1.5 * (if cave then S.caveBand else S.surfaceBand)
+	-- A guard keeps its own reach underground too: it fills from guardChunks
+	-- away, and must not be put away again inside that.
+	local reach = if guarding then S.guardReleaseChunks elseif cave then S.caveReleaseChunks else S.releaseChunks
+	local band = 1.5 * (if cave then S.caveBand elseif guarding then S.guardBand else S.surfaceBand)
 	for _, view in ipairs(views) do
 		if math.max(math.abs(view.cx - cx), math.abs(view.cz - cz)) <= reach
 			and math.abs(view.position.Y - position.Y) <= band
@@ -875,7 +989,7 @@ local function releasePass(views, now: number)
 				end
 			else
 				local position = model:GetPivot().Position
-				if not anyoneNear(views, position, cave) then
+				if not anyoneNear(views, position, cave, state.site.guard ~= nil) then
 					local cx = math.floor(position.X / CHUNK_STUDS)
 					local cz = math.floor(position.Z / CHUNK_STUDS)
 					-- With its chunk, or when nobody is looking.
@@ -899,7 +1013,7 @@ local function releasePass(views, now: number)
 				state.rememberUntil = now + S.rememberSeconds
 			elseif state.lost > 0 then
 				state.remaining, state.rememberUntil = nil, nil
-				state.cooldownUntil = now + S.respawnSeconds
+				state.cooldownUntil = now + (if state.site.guard then state.site.guard.respawn else S.respawnSeconds)
 				log("cleared", key)
 			end
 			state.putAway, state.lost = 0, 0
@@ -963,6 +1077,8 @@ task.spawn(function()
 			local now = os.clock()
 			readConditions()
 			local views = gatherViewers()
+			waiting = 0
+			guardPass(views, now)
 			fillPass(views, now)
 
 			passes += 1

@@ -84,7 +84,7 @@ EnemyConfig.TickInterval = 1 / 30
 -- the server down. Refused spawns say so rather than failing quietly. Sized
 -- for spawn sites around several players at once (about 20 each at the
 -- default view distance; see Spawning).
-EnemyConfig.MaxAlive = 100
+EnemyConfig.MaxAlive = 150
 
 -- Anchored enemies with collision on would shove a player through the ground
 -- when they move, since the server sets their position outright rather than
@@ -232,6 +232,17 @@ EnemyConfig.Spawning = {
 	countRadius = 150,
 	perPass = 3,
 	flyerLift = 4,
+
+	--[[
+		STRUCTURE GUARDS (LandmarkGarrison). A site filled by a structure
+		rather than by the land. Filled further out than the land's, with
+		their chunk, so a mini boss is standing in its yard when the yard
+		comes into sight instead of waiting for you to look away from it.
+	]]
+	guardChunks = 8,
+	guardReleaseChunks = 9,
+	guardPerPass = 4,
+	guardBand = 150,
 
 	-- Game hours (WorldClock). Night creatures come out as the light goes
 	-- (WorldLighting's dusk runs 17:00-20:00) and are gone by dawn.

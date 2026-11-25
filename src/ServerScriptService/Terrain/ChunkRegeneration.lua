@@ -103,14 +103,18 @@ local function resetChunk(key, cx, cz)
 	end
 
 	if chunks[key] then
-		ChunkBuilder.unloadChunk(cx, cz)
 		rebuiltCount += 1
 
-		-- Still in somebody's view: build it again. Queued last and marked
-		-- stale, so the next Heartbeat gives it its real priority.
+		-- Still in somebody's view: build it again in place, the old ground
+		-- standing until the new is in (ChunkBuilder.replaceChunk), so it
+		-- regrows without blinking out. Queued last and marked stale, so the
+		-- next Heartbeat gives it its real priority.
 		if ChunkData.isWanted(key) then
+			ChunkBuilder.replaceChunk(cx, cz)
 			ChunkQueue.enqueue(cx, cz, ChunkQueue.MAX_PRIORITY)
 			ChunkQueue.stale = true
+		else
+			ChunkBuilder.unloadChunk(cx, cz)
 		end
 	end
 end
@@ -207,11 +211,14 @@ function ChunkRegeneration.rebuild(cx, cz)
 	end
 
 	if chunks[key] then
-		ChunkBuilder.unloadChunk(cx, cz)
 		rebuiltCount += 1
 		if ChunkData.isWanted(key) then
-			-- First in line: somebody is probably standing on it.
+			-- In place, the old ground underfoot until the new is in; first
+			-- in line: somebody is probably standing on it.
+			ChunkBuilder.replaceChunk(cx, cz)
 			ChunkQueue.enqueue(cx, cz, 0)
+		else
+			ChunkBuilder.unloadChunk(cx, cz)
 		end
 	end
 	return true

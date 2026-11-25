@@ -25,6 +25,7 @@ local ChunkBuilder = require(script.Parent:WaitForChild("ChunkBuilder"))
 local BlockParts = require(script.Parent:WaitForChild("BlockParts"))
 local EditZones = require(script.Parent:WaitForChild("EditZones"))
 local FaceCulling = require(script.Parent:WaitForChild("FaceCulling"))
+local CaveReveal = require(script.Parent:WaitForChild("CaveReveal"))
 
 local ChunkStreaming = {}
 
@@ -96,7 +97,9 @@ local function releaseChunkUse(key, cx, cz)
 	usageCounts[key] = count
 
 	if count <= 0 then
-		if chunks[key] then
+		-- An old copy standing in for a rebuild (ChunkBuilder.replaceChunk)
+		-- leaves the same way.
+		if chunks[key] or ChunkData.replacing[key] then
 			-- Grace period instead of a wider unload radius: walking back and
 			-- forth over a chunk border costs nothing, and the loaded set stays
 			-- bounded by the view distance.
@@ -156,6 +159,36 @@ local function refreshPlayerChunks(player, newCX, newCZ)
 	playerChunk[player] = { x = newCX, z = newCZ, active = active }
 end
 
+--[[
+	The player attribute TerrainLoaded: how much of the ground they want is
+	built, 0..1, in steps of 0.05 (and exactly 1 when all of it is). The
+	loading screen waits on it; nothing else reads it. Written only when the
+	step changes, so a player standing in a finished world costs one count a
+	movement check and no replication.
+]]
+local LOADED_STEPS = 20
+
+local function publishLoaded(player)
+	local info = playerChunk[player]
+	if not info then
+		return
+	end
+	local total, built = 0, 0
+	for key in pairs(info.active) do
+		total += 1
+		if chunks[key] and not generatingChunks[key] then
+			built += 1
+		end
+	end
+	local fraction = if total > 0 then built / total else 1
+	if fraction < 1 then
+		fraction = math.floor(fraction * LOADED_STEPS) / LOADED_STEPS
+	end
+	if player:GetAttribute("TerrainLoaded") ~= fraction then
+		player:SetAttribute("TerrainLoaded", fraction)
+	end
+end
+
 local function onPlayerMoved(player)
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
@@ -189,6 +222,9 @@ local function onPlayerMoved(player)
 	if not previous or previous.x ~= cx or previous.z ~= cz then
 		refreshPlayerChunks(player, cx, cz)
 	end
+
+	CaveReveal.notePlayer(player, position, cx, cz, viewDistanceFor(player))
+	publishLoaded(player)
 end
 
 local function onPlayerRemoving(player)
@@ -200,6 +236,7 @@ local function onPlayerRemoving(player)
 	end
 	playerChunk[player] = nil
 	playerViewDistance[player] = nil
+	CaveReveal.forgetPlayer(player)
 end
 
 --[[
@@ -358,6 +395,10 @@ local function onHeartbeatGenerate(dt)
 	-- Unloads first: they are charged to this frame's allowance (see
 	-- processPendingUnloads), and the pump should see what is left.
 	processPendingUnloads()
+
+	-- Caves drawn in or out as players go underground (CaveReveal), before
+	-- the pump: also charged to this frame's allowance.
+	CaveReveal.step()
 
 	pumpGeneration()
 

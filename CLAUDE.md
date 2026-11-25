@@ -27,13 +27,14 @@ The work lives in `ServerScriptService/Terrain/`:
 | `EditZones` | per-block drawing around recent edits |
 | `TerrainWater` | water as Terrain voxels |
 | `ChunkQueue` | generation queue, priorities, re-ordering by player heading |
-| `GenerationBudget` | shared adaptive frame budget, slices, urgency |
+| `GenerationBudget` | shared adaptive frame budget, slices, urgency (distant chunks keep a small share while urgent ones build) |
+| `CaveReveal` | which chunks draw their caves: under the surface band only near a mouth (`data.mouthNear`), within `NearChunks` of a player, or within `UndergroundChunks` of an underground one (`data.hideDeep`); `/bbreveal all\|auto` |
 | `ChunkBuilder` | building and unloading one chunk |
 | `ChunkStreaming` | view distances, active sets, unload grace, pump, Heartbeat work, buried-player rescue |
 | `BlockEdits` | click resolution, inspect / break / place |
 | `TerrainExcavation` | craters, boss bites, block walls, boss displacement |
 | `OreDepletion` | harvested ore cells (regrown rock does not carry its ore again); `data.oreGone` |
-| `ChunkRegeneration` | abandoned open-world chunks back to as generated; inactivity timers; reset listeners |
+| `ChunkRegeneration` | abandoned open-world chunks back to as generated; inactivity timers; reset listeners. A chunk still in view is rebuilt in place (`ChunkBuilder.replaceChunk`: the old Parts stay until the new build is parented, `ChunkData.replacing`), never unloaded and re-queued |
 
 `ReplicatedStorage/Shared/Terrain/WorldZones.lua` says which columns are the
 protected spawn or the starter area (`TerrainConfig.SpawnZones`). Anything
@@ -84,7 +85,11 @@ biome>]`, its light `BiomeLighting.CaveBiomes`, its scroll
 `BiomeProgression`; PlayerBiome publishes the `CaveBiome` attribute
 (`/tp cavebiome [name|count]` in Studio). A cave costs Parts by how
 many layers its walls cross (layers never merge with each other), so keep
-new cave shapes low and level; see `CaveConfig.DensityMultiplier`.
+new cave shapes low and level; see `CaveConfig.DensityMultiplier`. Caves
+nobody can see are not drawn at all (`Terrain/CaveReveal`,
+`TerrainConfig.CaveReveal`): only the data exists, so anything that needs
+a cave's Parts (physics, raycasts against terrain) must not assume a
+hidden cave has them. Check visual changes with `/bbreveal all` vs `auto`.
 Within `CaveConfig.Starter.RadiusBlocks` of spawn the deep kinds are
 planned more often, shallower, and always open: a hall or chamber system
 too deep for a ramp gets a stair to a mouth picked on dry ground
@@ -235,8 +240,8 @@ awakened there; IslandLobby keeps and saves it as the plot's `Backdrop`.
 - Dependencies point one way. Terrain modules form a DAG, roughly:
   OreDepletion -> GeneratedColumns -> ChunkData -> PlaceholderArt -> BlockParts / FaceCulling -> ChunkMesher
   -> ColumnVisibility -> EditZones -> ChunkQueue -> GenerationBudget ->
-  ChunkBuilder -> ChunkStreaming / ChunkRegeneration, plus BlockEdits ->
-  TerrainExcavation.
+  CaveReveal -> ChunkBuilder -> ChunkStreaming / ChunkRegeneration, plus
+  BlockEdits -> TerrainExcavation.
   Never require upward. If two modules both need some state, it belongs in
   the lower module (usually ChunkData), not in a cycle.
 - Shared tables (`ChunkData.chunks`, `.generating`, `.usage`...) keep their

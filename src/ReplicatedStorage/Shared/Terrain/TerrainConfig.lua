@@ -436,6 +436,44 @@ TerrainConfig.ConvertDecalsToTextures = true
 ]]
 TerrainConfig.CullHiddenFaces = true
 
+--[[
+	Deep caves nobody can see are not drawn (ServerScriptService.Terrain.
+	CaveReveal). A cave below the ground is sealed in rock: from the surface
+	it shows only through a mouth. So the cave blocks under a column's surface
+	band are drawn only where one of these holds:
+
+	  * the column is within MouthReachBlocks (square) of an opening: a
+	    mouth on top or a side opening on a slope, in its chunk or the
+	    next. What shows through a mouth is always there
+	  * a player stands within NearChunks of the chunk (Chebyshev):
+	    whatever they dig into or fall through is already drawn
+	  * a player at least UndergroundDepth blocks under the generated
+	    ground is within UndergroundChunks of the chunk (capped by their
+	    view distance)
+
+	Everything else - the ground, structures, what can be mined - is
+	unchanged; the blocks are only not drawn. Measured above a colossal hall
+	at view distance 7, same spot both ways (/bbreveal all|auto): see
+	CaveReveal for the numbers.
+
+	  HideDelaySeconds  a chunk keeps its caves drawn this long after the
+	                    last reason went, so walking in and out of a cave
+	                    does not redraw it every time
+	  BudgetSeconds     server time per frame for drawing caves in or out
+	                    (at least one step a frame while any is waiting),
+	                    charged to the generation allowance
+	  Enabled = false   draws every cave, as before, for ruling it out
+]]
+TerrainConfig.CaveReveal = {
+	Enabled = true,
+	MouthReachBlocks = 10,
+	NearChunks = 1,
+	UndergroundChunks = 4,
+	UndergroundDepth = 3,
+	HideDelaySeconds = 15,
+	BudgetSeconds = 0.003,
+}
+
 TerrainConfig.CastTerrainShadows = false
 -- Trees and ground cover cast no shadows either: shadows are for characters
 -- and creatures only.

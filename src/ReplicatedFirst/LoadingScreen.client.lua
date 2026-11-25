@@ -5,14 +5,19 @@
 	falling stars over voxel hills, a little floating island turning in the
 	middle (plain Parts in a ViewportFrame: nothing to download), the title,
 	and one slim progress bar. It preloads what the first minute of play
-	needs, holds until the spot the player spawns on is really there, and gets
-	out of the way: GONE WITHIN SIX AND A HALF SECONDS of this script starting,
-	on any device, whatever the network is doing.
+	needs, holds until the world the player spawns into is really there, and
+	gets out of the way: GONE WITHIN FIFTEEN AND A HALF SECONDS of this script
+	starting, on any device, whatever the network is doing - and as soon as
+	everything below is in, which on a good join is much sooner.
 
-	WHAT IT WAITS FOR (each one up to the deadline)
+	WHAT IT WAITS FOR (each one up to the deadline), in the order it loads
 	  assets      the interface art, fonts, the player's clips and hotbar
 	              tools (Shared.Loading.PreloadPlan, tier 1)
+	  the biome   the spawn biome's ground blocks, trees and ground cover
+	              (tier 1) and its creatures (tier 2): PreloadPlan:biome
 	  character   the player's character, with its avatar appearance loaded
+	  terrain     the server's build of the player's view, TERRAIN_TARGET of
+	              it (player attribute TerrainLoaded, nearest chunks first)
 	  the world   the area round the spawn point streamed in
 	              (RequestStreamAroundAsync), then every mesh and texture in it
 	              fetched. The village, its decor and the wings are MeshParts
@@ -21,17 +26,18 @@
 	              there would pop in after the screen again
 	  wings       when wings are worn, that pair's template, then the server's
 	              WornWings model on the character (WingService)
-	  your own    the equipped abilities' effects (tier 2): waited for at
-	              most ownGrace seconds once the rest is in
+	  your own    the equipped abilities' effects, the rest of the bag's
+	              tools (tier 2): waited for at most ownGrace seconds once
+	              the rest is in
 
 	THE CLOCK
 	  0.0     the screen is up, plain-coloured (nothing has to download for it)
 	  ~0.1    the pixel art is in: the bar re-skins itself with PixelUI
 	  ...     everything above in -> it continues on its own
-	  5.5     DEADLINE: it continues regardless of what is still loading
+	  14      DEADLINE: it continues regardless of what is still loading
 	  +0.15   the bar runs to full
-	  +0.35   the fade; at worst gone at 6.0
-	  6.5     HARD CAP: the gui is destroyed even if a tween never finished
+	  +0.35   the fade; at worst gone at 14.5
+	  15.5    HARD CAP: the gui is destroyed even if a tween never finished
 
 	Extras (every tool, the weapon shot library on a computer: tier 3) start
 	once the essentials are in, and never hold the screen. Whatever is unfinished when the
@@ -74,23 +80,39 @@ local player = Players.LocalPlayer
 
 local TEST_HOLD = script:GetAttribute("TestHold") == true
 
+--[[
+	Longer than it used to be (5.5 s), on purpose: a join that hit the old
+	deadline dropped the player into a half-streamed world with its trees,
+	creatures and bag still downloading. It still continues the moment
+	everything is in; the deadline only bounds a slow join.
+]]
 local TIMING = {
 	minimum = 0.9, -- never a flash: the title is up at least this long
-	deadline = if TEST_HOLD then math.huge else 5.5, -- continue whatever is still loading
+	deadline = if TEST_HOLD then math.huge else 14, -- continue whatever is still loading
 	fill = 0.15, -- the bar's run to full once continuing
 	fade = 0.35,
-	hardCap = if TEST_HOLD then math.huge else 6.5, -- destroyed now even if something above went wrong
-	waitInventory = 2.0, -- the hotbar is essential, but the server is not
+	hardCap = if TEST_HOLD then math.huge else 15.5, -- destroyed now even if something above went wrong
+	waitInventory = 4.0, -- the hotbar is essential, but the server is not
 	-- Nor an essential running longer than this. At join even a cached image
 	-- can take ~2.5 s to come back.
-	slowEssential = 3.0,
-	slowJob = 1.0, -- a tier-2 job running longer is not waited for
-	ownGrace = 0.4, -- tier 2 is waited for at most this long after the rest
+	slowEssential = 6.0,
+	slowJob = 3.0, -- a tier-2 job running longer is not waited for
+	ownGrace = 2.5, -- tier 2 is waited for at most this long after the rest
 	settle = 0.12, -- after the world is in: a few frames to draw it once
 }
 
--- How far round the spawn point the world has to be in, studs.
-local WORLD_RADIUS = 90
+-- How far round the spawn point the world has to be in, studs: the chunk
+-- the player stands in and the ring round it.
+local WORLD_RADIUS = 160
+
+-- How much of the player's view the server must have built (the player
+-- attribute TerrainLoaded, ChunkStreaming) before the screen goes. Nearest
+-- first, so 0.8 is the ground they can see well and most of the horizon.
+local TERRAIN_TARGET = 0.8
+
+-- The biome a player starts in when the server has not said yet: the open
+-- world's spawn (TerrainConfig.SpawnBiome), and an island's look.
+local SPAWN_BIOME = "Plains"
 
 -- The bar's time floor tops out here; the last stretch is the run to full.
 local FLOOR_MAX = 0.9
@@ -164,6 +186,10 @@ local STATUS = {
 	["weapon effects"] = "Loading weapon effects",
 	["your character"] = "Dressing your character",
 	["the world"] = "Building the village",
+	["your inventory"] = "Unpacking your inventory",
+	["the ground"] = "Laying the ground",
+	["its plants"] = "Growing the trees",
+	["its creatures"] = "Waking the creatures",
 }
 
 -- ---------------------------------------------------------------------------
@@ -865,6 +891,22 @@ local function wingsOn(character: Model): Instance?
 	return nil
 end
 
+-- How far the server's build of the player's view has got, 0..1. Not
+-- published yet: the server gets a moment after the character arrives
+-- (ChunkStreaming writes it within half a second), then it is not waited on.
+local function terrainLoaded(): number
+	local value = player:GetAttribute("TerrainLoaded")
+	if type(value) == "number" then
+		return value
+	end
+	local since = marks.character
+	return if since and elapsed() - since > 2 then 1 else 0
+end
+
+local function terrainReady(): boolean
+	return terrainLoaded() >= TERRAIN_TARGET
+end
+
 -- Streams the area the character stands in, then hands its contents to the
 -- plan. Runs once per character.
 local function prepareWorld(character: Model)
@@ -919,7 +961,9 @@ local function prepareWorld(character: Model)
 	local last = -1
 	while elapsed() < TIMING.deadline and world.character == character do
 		local count = #workspace:GetPartBoundsInRadius(position, WORLD_RADIUS, params)
-		if count == last and count > 0 then
+		-- Stable only counts once the server has built the ground round the
+		-- player: before that a quiet moment is just the next chunk building.
+		if count == last and count > 0 and terrainReady() then
 			break
 		end
 		last = count
@@ -946,6 +990,10 @@ local function stepWorld()
 	end
 	if not plan then
 		return
+	end
+
+	if terrainReady() then
+		mark("terrain")
 	end
 
 	if world.streamed and not world.nearbyQueued then
@@ -978,6 +1026,8 @@ local function worldSteps(): (number, number)
 	if player.Character then
 		done += 1
 	end
+	-- The terrain counts as a step and a half, in proportion.
+	done += math.min(terrainLoaded() / TERRAIN_TARGET, 1) * 1.5
 	if world.streamed then
 		done += 1
 	end
@@ -987,12 +1037,12 @@ local function worldSteps(): (number, number)
 	if not world.wingsWanted or world.wingsQueued then
 		done += 1
 	end
-	return done, 4
+	return done, 5.5
 end
 
 local function worldReady(): boolean
 	local done, total = worldSteps()
-	if done < total or not world.nearbyQueued then
+	if done < total or not world.nearbyQueued or not terrainReady() then
 		world.readyAt = nil
 		return false
 	end
@@ -1048,6 +1098,9 @@ local function statusText(): string
 	if queue and planned and queue:remaining(1) == 0 then
 		if not player.Character then
 			return "Finding your spawn"
+		end
+		if not terrainReady() then
+			return string.format("Building the world %d%%", math.floor(terrainLoaded() * 100 + 0.5))
 		end
 		if not world.streamed then
 			return "Building the village"
@@ -1125,19 +1178,20 @@ local function report(): string
 		extrasDone, extras = d3 - d, j3 - j
 	end
 	local markParts = {}
-	for _, name in ipairs({ "inventory", "loadout", "character", "hub", "streamed", "appearance", "wings" }) do
+	for _, name in ipairs({ "inventory", "loadout", "biome", "character", "hub", "terrain", "streamed", "appearance", "wings" }) do
 		if marks[name] then
 			table.insert(markParts, string.format("%s %.2fs", name, marks[name]))
 		end
 	end
 	return string.format(
-		"device=%s join=%.2fs ready=%s finish=%.2fs(%s) gone=%.2fs screenJobs=%d/%d extras=%d/%d nearbyParts=%s nearbyAssets=%s wingsWanted=%s assetsOk=%d failed=%d engineQueuePeak=%d gameLoaded=%s frames=%d longestFrame=%.0fms marks=[%s] slowest=[%s]",
+		"device=%s join=%.2fs ready=%s finish=%.2fs(%s) gone=%.2fs terrain=%.2f screenJobs=%d/%d extras=%d/%d nearbyParts=%s nearbyAssets=%s wingsWanted=%s assetsOk=%d failed=%d engineQueuePeak=%d gameLoaded=%s frames=%d longestFrame=%.0fms marks=[%s] slowest=[%s]",
 		device,
 		JOIN_TIME,
 		if essentialsAt then string.format("%.2fs", essentialsAt) else "never",
 		finishedAt or -1,
 		tostring(finishReason),
 		elapsed(),
+		terrainLoaded(),
 		doneJobs,
 		jobs,
 		extrasDone,
@@ -1421,6 +1475,28 @@ local function boot()
 	end
 	table.insert(connections, queue.Progressed:Connect(check))
 	check()
+
+	-- The biome the player starts in: its ground and plants with the
+	-- essentials, its creatures with their own things. Again if the server
+	-- names a different one while the screen is up.
+	local biomesQueued = {}
+	local function queueBiome(name)
+		if type(name) ~= "string" or name == "" or biomesQueued[name] then
+			return
+		end
+		biomesQueued[name] = true
+		mark("biome")
+		local ok, err = pcall(plan.biome, plan, name)
+		if not ok then
+			warn("[LoadingScreen] could not plan the " .. name .. " preload:", err)
+		end
+	end
+	queueBiome(player:GetAttribute("Biome") or SPAWN_BIOME)
+	table.insert(connections, player:GetAttributeChangedSignal("Biome"):Connect(function()
+		if phase == "loading" then
+			queueBiome(player:GetAttribute("Biome"))
+		end
+	end))
 
 	task.spawn(watchInventory, Shared)
 	task.spawn(watchAbilities)

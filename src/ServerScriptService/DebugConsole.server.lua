@@ -10,6 +10,8 @@
 	  /bbprof off         stop measuring
 	  /bbprof             print what has been measured since it was turned on
 	  /bbprof reset       clear the accumulators, keep measuring
+	  /bbreveal all|auto  draw every cave (as before) / only caves somebody
+	                      can see (Terrain/CaveReveal)
 	  /bbregen            what world regeneration is tracking (changed chunks,
 	                      resets, depleted ores)
 	  /bbregen <seconds>  set both regeneration timers for this server, to
@@ -872,6 +874,10 @@ local function onChatted(player, message)
 				applied, (2 * applied + 1) ^ 2
 			), "good")
 		end
+	elseif command == "/bbreveal" then
+		-- all: draw every cave as before; auto: only those somebody can see.
+		local mode = TerrainManager:SetCaveRevealMode(if words[2] == "all" then "all" else "auto")
+		reply(player, "bbreveal", "Caves drawn: " .. mode .. ".", "good")
 	elseif command == "/bbregen" then
 		-- /bbregen            what regeneration is tracking
 		-- /bbregen <seconds>  both timers for this server, to watch it happen

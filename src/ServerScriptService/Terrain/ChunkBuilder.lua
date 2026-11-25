@@ -33,6 +33,7 @@ local ChunkMesher = require(script.Parent:WaitForChild("ChunkMesher"))
 local ColumnVisibility = require(script.Parent:WaitForChild("ColumnVisibility"))
 local TerrainWater = require(script.Parent:WaitForChild("TerrainWater"))
 local GenerationBudget = require(script.Parent:WaitForChild("GenerationBudget"))
+local CaveReveal = require(script.Parent:WaitForChild("CaveReveal"))
 
 local ChunkBuilder = {}
 
@@ -61,6 +62,7 @@ local chunks = ChunkData.chunks
 local generatingChunks = ChunkData.generating
 local pendingUnload = ChunkData.pendingUnload
 local pinnedChunks = ChunkData.pinnedChunks
+local replacing = ChunkData.replacing
 local isChunkWanted = ChunkData.isWanted
 local markRemoved = ChunkData.markRemoved
 local markDisturbed = ChunkData.markDisturbed
@@ -493,6 +495,52 @@ local function structureHasSupport(blockX, blockZ, radius)
 	return true
 end
 
+--[[
+	A chunk's Parts back to the pool and its container destroyed: out of the
+	world FIRST, as one piece. Taking the Parts out of a chunk that is still
+	in the world is a separate removal for every Part - a hundred or so per
+	chunk, each one something the engine's streaming has to account for and
+	send to every client. Detached, the whole chunk leaves as a single
+	removal, and the Parts go back to the pool from a folder nothing is
+	watching. Returns how many Parts went back.
+]]
+local function releaseChunkParts(data)
+	local startedAt = os.clock()
+	local released = 0
+
+	if data.model then
+		data.model.Parent = nil
+	end
+	local detachedAt = os.clock()
+	Profiler.sample("Terrain.unload.detachMs", (detachedAt - startedAt) * 1000, "ms")
+
+	for by, bucket in pairs(data.layerParts) do
+		for i = #bucket, 1, -1 do
+			releasePart(bucket[i])
+			bucket[i] = nil
+			released += 1
+		end
+		data.layerParts[by] = nil
+	end
+
+	-- Parts on their way off screen go now, before the folder they are in is
+	-- destroyed - their timers would otherwise hand a destroyed Part back to
+	-- the pool.
+	for part in pairs(data.retiring) do
+		releasePart(part)
+	end
+	table.clear(data.retiring)
+	local releasedAt = os.clock()
+	Profiler.sample("Terrain.unload.releaseMs", (releasedAt - detachedAt) * 1000, "ms")
+
+	if data.model then
+		data.model:Destroy()
+	end
+	Profiler.sample("Terrain.unload.destroyMs", (os.clock() - releasedAt) * 1000, "ms")
+
+	return released
+end
+
 local function generateChunk(cx, cz, job)
 	if not isChunkInBounds(cx, cz) then
 		return
@@ -611,6 +659,13 @@ local function generateChunk(cx, cz, job)
 		if not isChunkWanted(key) then
 			return
 		end
+	end
+
+	-- The columns near a cave mouth, in this chunk or the next: their caves
+	-- are always drawn (see CaveReveal). From the records just prepared.
+	local mouthNear = nil
+	if caveRecord and not caveRecord.empty then
+		mouthNear = CaveReveal.mouthCells(cx, cz, slice)
 	end
 
 	--[[
@@ -762,6 +817,14 @@ local function generateChunk(cx, cz, job)
 	-- change to a cell has to reach them. See HIDDEN FACES.
 	data.trackFaces = true
 
+	-- Its caves drawn or not (CaveReveal), decided now from where players
+	-- are; CaveReveal follows them from here on.
+	if caveRecord and not caveRecord.empty then
+		data.mouthNear = mouthNear
+		data.hideDeep = not CaveReveal.wantsShown(cx, cz, data)
+		CaveReveal.track(key, data)
+	end
+
 	-- Neighbours that finished before this point are read in full below.
 	data.bordersStale = nil
 	for index = 0, CHUNK_AREA - 1 do
@@ -794,7 +857,12 @@ local function generateChunk(cx, cz, job)
 	flushChunkMeshSliced(data, slice)
 
 	-- Water last, once every edit has been replayed: a block a player put in a
-	-- lake has to be in place before the water around it is written.
+	-- lake has to be in place before the water around it is written. A chunk
+	-- built again in place takes its old water away first, in the same step.
+	local old = replacing[key]
+	if old then
+		clearChunkWater(old)
+	end
 	syncChunkWater(data)
 	Profiler.sample("Terrain.gen.4render", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 
@@ -822,6 +890,12 @@ local function generateChunk(cx, cz, job)
 	-- them never shows.
 	phaseStart = chunkCpuSpent(ctx)
 	model.Parent = TerrainRoot
+	-- The copy it replaces leaves in the same frame (see replaceChunk).
+	old = replacing[key]
+	if old then
+		replacing[key] = nil
+		releaseChunkParts(old)
+	end
 	Profiler.sample("Terrain.gen.6aParentMs", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 	-- When players could first see it: EnemySpawner fills a new chunk's spawn
 	-- site at once, so its creatures arrive with the ground.
@@ -847,6 +921,14 @@ local function unloadChunk(cx, cz)
 		return
 	end
 
+	-- An old copy still standing in for a rebuild that will not happen now.
+	local old = replacing[key]
+	if old then
+		replacing[key] = nil
+		releaseChunkParts(old)
+		clearChunkWater(old)
+	end
+
 	local data = chunks[key]
 	if not data then
 		return
@@ -856,48 +938,11 @@ local function unloadChunk(cx, cz)
 	ChunkData.loadedCount -= 1
 	ChunkMesher.forgetVisible(data.visibleCount)
 	pendingUnload[key] = nil
+	CaveReveal.forget(key)
 
 	local startedAt = os.clock()
-	local released = 0
-
-	--[[
-		Out of the world FIRST, as one piece. Taking the Parts out of a chunk
-		that is still in the world is a separate removal for every Part - a
-		hundred or so per chunk, each one something the engine's streaming has
-		to account for and send to every client. Detached, the whole chunk
-		leaves as a single removal, and the Parts go back to the pool from a
-		folder nothing is watching.
-	]]
-	if data.model then
-		data.model.Parent = nil
-	end
-	local detachedAt = os.clock()
-	Profiler.sample("Terrain.unload.detachMs", (detachedAt - startedAt) * 1000, "ms")
-
-	for by, bucket in pairs(data.layerParts) do
-		for i = #bucket, 1, -1 do
-			releasePart(bucket[i])
-			bucket[i] = nil
-			released += 1
-		end
-		data.layerParts[by] = nil
-	end
-
-	-- Parts on their way off screen go now, before the folder they are in is
-	-- destroyed - their timers would otherwise hand a destroyed Part back to
-	-- the pool.
-	for part in pairs(data.retiring) do
-		releasePart(part)
-	end
-	table.clear(data.retiring)
-	local releasedAt = os.clock()
-	Profiler.sample("Terrain.unload.releaseMs", (releasedAt - detachedAt) * 1000, "ms")
-
-	if data.model then
-		data.model:Destroy()
-	end
+	local released = releaseChunkParts(data)
 	local destroyedAt = os.clock()
-	Profiler.sample("Terrain.unload.destroyMs", (destroyedAt - releasedAt) * 1000, "ms")
 
 	clearChunkWater(data)
 	Profiler.sample("Terrain.unload.waterMs", (os.clock() - destroyedAt) * 1000, "ms")
@@ -914,8 +959,50 @@ local function unloadChunk(cx, cz)
 	Profiler.count("Terrain.chunkUnloaded")
 end
 
+--[[
+	Takes a loaded chunk out of `chunks` so it can be built again from its
+	ChunkEdits as they are now, WITHOUT taking it off screen: its Parts (and
+	water) stay where they are, solid underfoot, until the new build is
+	parented, and leave in that same frame. Unloading it instead - what
+	regeneration used to do - blinked the chunk out of every view it was in
+	until its rebuild came round, which with the rebuild queued last was
+	seconds of hole in front of a player who had not moved.
+
+	The caller queues the rebuild. If nobody wants the chunk any more by
+	then, unloadChunk takes the old copy away. false when it cannot be
+	touched now (mid-build or pinned): ask again.
+]]
+local function replaceChunk(cx, cz)
+	local key = chunkKey(cx, cz)
+	if pinnedChunks[key] or generatingChunks[key] then
+		return false
+	end
+	local data = chunks[key]
+	if not data then
+		return true
+	end
+
+	chunks[key] = nil
+	ChunkData.loadedCount -= 1
+	ChunkMesher.forgetVisible(data.visibleCount)
+	pendingUnload[key] = nil
+	CaveReveal.forget(key)
+
+	-- One replaced again before its first rebuild landed: the older copy
+	-- goes, the newer one stands in.
+	local older = replacing[key]
+	if older then
+		releaseChunkParts(older)
+		clearChunkWater(older)
+	end
+	replacing[key] = data
+	Profiler.count("Terrain.chunkReplaced")
+	return true
+end
+
 ChunkBuilder.generateChunk = generateChunk
 ChunkBuilder.unloadChunk = unloadChunk
+ChunkBuilder.replaceChunk = replaceChunk
 ChunkBuilder.structureHasSupport = structureHasSupport
 
 return ChunkBuilder

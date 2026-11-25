@@ -15,7 +15,8 @@
       "$className": "Workspace",
       "$ignoreUnknownInstances": true,
       "$properties": {
-        "StreamingTargetRadius": 896
+        "StreamingTargetRadius": 896,
+        "StreamingMinRadius": 192
       },
       "ToDo": {
         "$path": "src/Workspace/ToDo.server.lua",
@@ -1221,6 +1222,9 @@
         },
         "GenerationBudget": {
           "$path": "src/ServerScriptService/Terrain/GenerationBudget.lua"
+        },
+        "CaveReveal": {
+          "$path": "src/ServerScriptService/Terrain/CaveReveal.lua"
         },
         "ChunkBuilder": {
           "$path": "src/ServerScriptService/Terrain/ChunkBuilder.lua"

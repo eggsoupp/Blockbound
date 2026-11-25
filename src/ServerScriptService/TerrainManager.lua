@@ -46,6 +46,7 @@
 	  TerrainWater       water as Terrain voxels
 	  ChunkQueue         the generation queue and its re-ordering
 	  GenerationBudget   the shared adaptive frame budget and urgency
+	  CaveReveal         which chunks draw their caves (none nobody can see)
 	  ChunkBuilder       building and unloading one chunk
 	  ChunkStreaming     view distances, active sets, unloads, Heartbeat work
 	  BlockEdits         click resolution, inspect / break / place
@@ -103,6 +104,7 @@ local ChunkMesher = require(Modules:WaitForChild("ChunkMesher"))
 local TerrainWater = require(Modules:WaitForChild("TerrainWater"))
 local ChunkQueue = require(Modules:WaitForChild("ChunkQueue"))
 local GenerationBudget = require(Modules:WaitForChild("GenerationBudget"))
+local CaveReveal = require(Modules:WaitForChild("CaveReveal"))
 local ChunkBuilder = require(Modules:WaitForChild("ChunkBuilder"))
 local ChunkStreaming = require(Modules:WaitForChild("ChunkStreaming"))
 local BlockEdits = require(Modules:WaitForChild("BlockEdits"))
@@ -636,6 +638,7 @@ function TerrainManager:GetStats()
 		regeneration = ChunkRegeneration.getStats(),
 		oreDepletion = OreDepletion.getStats(),
 		caves = if CAVES_ENABLED then CaveMap.getStats() else { enabled = false },
+		caveReveal = CaveReveal.getStats(),
 	}
 end
 
@@ -668,6 +671,11 @@ end
 	MAX_PRIORITY is no longer re-derived here - it is fixed at what the largest
 	permitted distance needs, because a player may sit above the default.
 ]]
+-- "all" draws every cave, "auto" only the ones somebody can see (CaveReveal).
+function TerrainManager:SetCaveRevealMode(mode)
+	return CaveReveal.setMode(mode)
+end
+
 function TerrainManager:SetViewDistance(distance)
 	return ChunkStreaming.setViewDistance(distance)
 end
@@ -721,6 +729,11 @@ function TerrainManager:_FlushAll(alsoDropPools)
 	end
 
 	for key, data in pairs(chunks) do
+		if not generatingChunks[key] then
+			ChunkBuilder.unloadChunk(data.cx, data.cz)
+		end
+	end
+	for key, data in pairs(ChunkData.replacing) do
 		if not generatingChunks[key] then
 			ChunkBuilder.unloadChunk(data.cx, data.cz)
 		end

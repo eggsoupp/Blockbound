@@ -300,11 +300,24 @@ local function updateColumnVisibility(cx, cz, bx, bz)
 		if lowB < FLOOR_Y then
 			lowB = FLOOR_Y
 		end
+		-- DEEP CAVES HIDDEN (CaveReveal): nothing under the surface band is
+		-- drawn. Below the lowest open ground round the column a block can
+		-- only be seen from inside a cave, and nobody is in one near here.
+		-- Never in an edit zone, which draws everything it covers, nor near
+		-- a cave mouth, which shows what is inside.
+		if data.hideDeep and not zoned and lowB < surfaceLow then
+			local mouth = data.mouthNear
+			if not (mouth and mouth[cell]) then
+				lowB = surfaceLow
+			end
+		end
 		if highB > scanTop - 1 then
 			highB = scanTop - 1
 		end
 
-		if highB >= lowA - 1 then
+		if highB < lowB then
+			lowB, highB = 1, 0
+		elseif highB >= lowA - 1 then
 			-- The bands touch; treat them as one so nothing is tested twice.
 			if lowB < lowA then
 				lowA = lowB

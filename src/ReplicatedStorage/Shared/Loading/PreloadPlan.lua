@@ -6,8 +6,9 @@
 
 		local plan = PreloadPlan.new(queue, "mobile")
 		plan:essentials()            -- UI art, fonts, the player's own clips
-		plan:inventory(snapshot)     -- the hotbar's tools, worn wings, shots
+		plan:inventory(snapshot)     -- the hotbar's tools, the bag's, wings, shots
 		plan:abilities({ "Fireball" })
+		plan:biome("Plains")         -- its ground, plants and creatures
 		plan:firstPass()             -- extras the device has time for
 		plan:nearby(position, 90)    -- what is around the spawn point
 		plan:character(character)    -- the avatar, its accessories, wings
@@ -17,13 +18,15 @@
 	  1 essential   Theme's pixel atlas and item atlas, the font, every
 	                locomotion / weapon / tool / flight clip (small, and the
 	                player's own body), the swing trail, the hotbar's tools,
-	                the character as it stands (avatar, worn wings) and the
-	                meshes and textures around the spawn point. The screen
+	                the character as it stands (avatar, worn wings), the
+	                meshes and textures around the spawn point, and the spawn
+	                biome's ground blocks, trees and ground cover. The screen
 	                waits for these, up to its deadline.
 	  2 your own    The equipped abilities' effects, the worn wings' model,
-	                the weapon shots of a legendary on the hotbar. The screen
-	                waits a moment for these. Capped by the device's ownWeight;
-	                what does not fit drops to 4.
+	                the weapon shots of a legendary on the hotbar, the rest of
+	                the bag's tools, the spawn biome's creatures. The screen
+	                waits a while for these. Capped by the device's
+	                ownWeight; what does not fit drops to 4.
 	  3 extras      On a computer, the rest of the tools and the weapon shot
 	                library: loaded while the screen is up, never waited for.
 	                Capped by extraWeight.
@@ -60,8 +63,8 @@ local PreloadPlan = {}
 	much at once halved the frame rate the screen animates at.
 ]]
 PreloadPlan.Budgets = {
-	desktop = { workers = 4, backgroundWorkers = 3, ownWeight = 400, extraWeight = 1200 },
-	mobile = { workers = 4, backgroundWorkers = 2, ownWeight = 160, extraWeight = 0 },
+	desktop = { workers = 4, backgroundWorkers = 3, ownWeight = 900, extraWeight = 1200 },
+	mobile = { workers = 4, backgroundWorkers = 2, ownWeight = 320, extraWeight = 0 },
 }
 
 --[[
@@ -484,14 +487,16 @@ function Plan:inventory(snapshot): string?
 	local wingsFolder = ReplicatedStorage:FindFirstChild("WingAssets")
 	local WeaponShots = load(Shared:WaitForChild("Combat"):FindFirstChild("WeaponShots"))
 
-	local tools, wings = {}, {}
+	local tools, bagTools, wings = {}, {}, {}
 	local shotsOnHotbar = false
 	for index, slot in pairs(snapshot) do
 		local name = type(slot) == "table" and slot.name
 		if type(name) == "string" and name ~= "" then
-			local tool = index <= hotbar and toolsFolder and toolsFolder:FindFirstChild(name)
+			-- The hotbar's are in hand the moment the screen goes; the rest of
+			-- the bag is a key press away.
+			local tool = toolsFolder and toolsFolder:FindFirstChild(name)
 			if tool then
-				table.insert(tools, tool)
+				table.insert(if index <= hotbar then tools else bagTools, tool)
 			end
 			if index <= hotbar and WeaponShots and type(WeaponShots.profileFor) == "function" and WeaponShots.profileFor(name) then
 				shotsOnHotbar = true
@@ -510,6 +515,7 @@ function Plan:inventory(snapshot): string?
 	end
 
 	self:instances(tools, "your hotbar", 1)
+	self:instances(bagTools, "your inventory", 2)
 	self:instances(wings, "your wings", 2)
 	if shotsOnHotbar then
 		self:folder(ReplicatedStorage:FindFirstChild("WeaponShotLibrary"), "weapon effects", 2)
@@ -626,6 +632,155 @@ function Plan:abilities(names: { string })
 			end
 		end
 	end
+end
+
+-- ---------------------------------------------------------------------------
+-- The biome the player starts in
+-- ---------------------------------------------------------------------------
+
+-- Blocks every biome shows somewhere near the surface: lake beds, cliffs.
+local COMMON_BLOCKS = { "Stone", "Sand", "Gravel", "Dirt", "Grass" }
+
+-- Every string under a key ending in "Block" (topBlock, underBlock,
+-- stoneBlock, a landform's own...), however deep in the definition.
+local function blockNames(value: any, out: { [string]: boolean }, depth: number)
+	if type(value) ~= "table" or depth > 4 then
+		return
+	end
+	for key, child in pairs(value) do
+		if type(child) == "string" and type(key) == "string" and string.match(key, "Block$") then
+			out[child] = true
+		elseif type(child) == "table" then
+			blockNames(child, out, depth + 1)
+		end
+	end
+end
+
+-- Does a creature's spawnBiomes ({ "Plains", Snow = "Night" ...}) name it?
+local function livesIn(spawnBiomes: any, biome: string): boolean
+	if type(spawnBiomes) ~= "table" then
+		return false
+	end
+	if spawnBiomes[biome] ~= nil then
+		return true
+	end
+	for _, name in ipairs(spawnBiomes) do
+		if name == biome then
+			return true
+		end
+	end
+	return false
+end
+
+--[[
+	What the player's first biome is made of, in the order it shows:
+
+	  the ground    (tier 1) the block templates its surface uses: its own
+	                top, under and stone blocks and the few every biome has
+	  its plants    (tier 1) its trees (StructureConfig.TreeKeywords, plus
+	                the shared pool) and its ground cover and props
+	                (StructureConfig.GroundCover / Definitions `biomes`)
+	  its creatures (tier 2) everything whose spawnBiomes names it
+
+	`nearby` covers what has already streamed in round the spawn point; this
+	covers the rest of the biome the player walks into next. Returns how
+	many things it queued.
+]]
+function Plan:biome(biome: string): number
+	local Terrain = Shared:FindFirstChild("Terrain")
+	local assets = ReplicatedStorage:FindFirstChild("TerrainAssets")
+	if not (Terrain and assets) then
+		return 0
+	end
+	local queued = 0
+
+	-- The ground.
+	local blocksFolder = assets:FindFirstChild("Blocks")
+	local BiomeConfig = load(Terrain:FindFirstChild("BiomeConfig"))
+	if blocksFolder and BiomeConfig and type(BiomeConfig.Definitions) == "table" then
+		local names = {}
+		for _, name in ipairs(COMMON_BLOCKS) do
+			names[name] = true
+		end
+		blockNames(BiomeConfig.Definitions[biome], names, 0)
+		local blocks = {}
+		for name in pairs(names) do
+			local template = blocksFolder:FindFirstChild(name)
+			if template then
+				table.insert(blocks, template)
+			end
+		end
+		self:instances(blocks, "the ground", 1)
+		queued += #blocks
+	end
+
+	-- Its plants: trees by keyword, ground cover and props by `biomes`.
+	local StructureConfig = load(Terrain:FindFirstChild("StructureConfig"))
+	if StructureConfig then
+		local plants = {}
+		local trees = assets:FindFirstChild("Trees")
+		if trees and type(StructureConfig.TreeKeywords) == "table" then
+			for _, model in ipairs(trees:GetChildren()) do
+				local lower = string.lower(model.Name)
+				local home = nil
+				for _, rule in ipairs(StructureConfig.TreeKeywords) do
+					for _, word in ipairs(rule.match or {}) do
+						if string.find(lower, word, 1, true) then
+							home = rule.biome
+							break
+						end
+					end
+					if home then
+						break
+					end
+				end
+				-- Unmatched trees are every biome's shared pool.
+				if home == nil or home == biome then
+					table.insert(plants, model)
+				end
+			end
+		end
+		local seen = {}
+		for _, list in ipairs({ StructureConfig.GroundCover or {}, StructureConfig.Definitions or {} }) do
+			for _, definition in ipairs(list) do
+				local source = definition.modelSource
+				local wanted = type(definition.biomes) == "table" and (definition.biomes[biome] or 0) > 0
+				if wanted and type(source) == "string" and not seen[source] then
+					seen[source] = true
+					local folder = assets:FindFirstChild(source)
+					if folder then
+						for _, model in ipairs(folder:GetChildren()) do
+							table.insert(plants, model)
+						end
+					end
+				end
+			end
+		end
+		self:instances(plants, "its plants", 1)
+		queued += #plants
+	end
+
+	-- Its creatures.
+	local Enemies = Shared:FindFirstChild("Enemies")
+	local EnemyConfig = load(Enemies and Enemies:FindFirstChild("EnemyConfig"))
+	local enemyAssets = ReplicatedStorage:FindFirstChild("EnemyAssets")
+	if EnemyConfig and enemyAssets and type(EnemyConfig.Definitions) == "table" then
+		local creatures = {}
+		for _, definition in pairs(EnemyConfig.Definitions) do
+			if type(definition) == "table" and type(definition.asset) == "string" and livesIn(definition.spawnBiomes, biome) then
+				local model = if type(EnemyConfig.findAsset) == "function"
+					then EnemyConfig.findAsset(enemyAssets, definition.asset)
+					else enemyAssets:FindFirstChild(definition.asset)
+				if model then
+					table.insert(creatures, model)
+				end
+			end
+		end
+		self:instances(creatures, "its creatures", 2)
+		queued += #creatures
+	end
+
+	return queued
 end
 
 -- ---------------------------------------------------------------------------

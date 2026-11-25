@@ -86,6 +86,11 @@ ChunkData.occupiedCells = {}
 -- their grace period is up (see ChunkStreaming).
 ChunkData.pendingUnload = {}
 
+-- chunkKey -> the OLD data of a chunk being built again in place (see
+-- ChunkBuilder.replaceChunk). Out of `chunks`, but its Parts stay in the
+-- world until the new build is, so a regrowing chunk never blinks out.
+ChunkData.replacing = {}
+
 -- chunkKey -> how many players want it
 local usageCounts = {}
 ChunkData.usage = usageCounts

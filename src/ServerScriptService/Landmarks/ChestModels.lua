@@ -10,8 +10,13 @@
 	"Lid..." swing about a part named "Hinge", whose X axis is the hinge line
 	(WorldChestClient); a model without a Hinge just does not swing.
 
-	Until then: a plain box chest, sized and coloured by tier, banded in the
-	biome's colour.
+	Parts with the attribute BiomeAccent (an authored model's Accent and
+	LidAccent unions, UsePartColor on) are painted the biome's colour, so one
+	model per tier serves every biome. The voxel models are in
+	assets/voxel-stations.
+
+	Without a model: a plain box chest, sized and coloured by tier, banded in
+	the biome's colour.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -140,6 +145,11 @@ function ChestModels.build(id: string, biome: string, tierName: string): Model
 	for _, part in ipairs(model:GetDescendants()) do
 		if part:IsA("BasePart") then
 			part.Anchored = true
+			-- One authored model serves every biome: its accent parts (the lock
+			-- gem, the lid stripe) take the biome's colour.
+			if part:GetAttribute("BiomeAccent") then
+				part.Color = accent
+			end
 			part.CanTouch = false
 			if part.Transparency >= 1 then
 				part.CanCollide = false

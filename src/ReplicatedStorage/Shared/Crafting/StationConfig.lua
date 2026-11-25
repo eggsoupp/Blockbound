@@ -54,6 +54,7 @@ StationConfig.Definitions = {
 		displayName = "Crafting Table",
 		actionText = "Craft",
 		useRange = 10,
+		facesPlacer = true,
 		appearance = {
 			color = Color3.fromRGB(129, 94, 57),
 			topColor = Color3.fromRGB(163, 124, 78),
@@ -66,6 +67,7 @@ StationConfig.Definitions = {
 		displayName = "Furnace",
 		actionText = "Smelt",
 		useRange = 10,
+		facesPlacer = true,
 		appearance = {
 			color = Color3.fromRGB(96, 96, 100),
 			topColor = Color3.fromRGB(72, 72, 76),
@@ -78,6 +80,7 @@ StationConfig.Definitions = {
 		displayName = "Anvil",
 		actionText = "Forge",
 		useRange = 10,
+		facesPlacer = true,
 		appearance = {
 			color = Color3.fromRGB(70, 72, 78),
 			topColor = Color3.fromRGB(104, 107, 114),
@@ -90,6 +93,7 @@ StationConfig.Definitions = {
 		displayName = "Alchemy Bench",
 		actionText = "Brew",
 		useRange = 10,
+		facesPlacer = true,
 		appearance = {
 			color = Color3.fromRGB(74, 108, 88),
 			topColor = Color3.fromRGB(126, 196, 154),
@@ -102,6 +106,7 @@ StationConfig.Definitions = {
 		displayName = "Arcane Forge",
 		actionText = "Fuse",
 		useRange = 10,
+		facesPlacer = true,
 		appearance = {
 			color = Color3.fromRGB(64, 48, 102),
 			topColor = Color3.fromRGB(148, 108, 226),
@@ -114,6 +119,7 @@ StationConfig.Definitions = {
 		displayName = "Enchanting Table",
 		actionText = "Enchant",
 		useRange = 10,
+		facesPlacer = true,
 		appearance = {
 			color = Color3.fromRGB(48, 46, 74),
 			topColor = Color3.fromRGB(96, 132, 220),
@@ -124,8 +130,8 @@ StationConfig.Definitions = {
 	--[[
 		The chests, in three tiers: rows of nine, the bag's width. Each is two
 		models in TerrainAssets.Stations - "<id>" closed and "<id>Open" with
-		the lid up - from assets/voxel-chests (basic, blackish and mythical,
-		rough sketches for now). Until a model is there the chest is a box in
+		the lid up - from assets/voxel-stations (basic oak, blackwood and
+		steel, violet and gold). Until a model is there the chest is a box in
 		`appearance`'s colours, and without an open model the lid simply does
 		not move.
 	]]

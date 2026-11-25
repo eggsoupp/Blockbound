@@ -864,13 +864,18 @@ function spawnStation(def, blockX, by, blockZ, ownerUserId, items, facing)
 		prepareParts(instance, key)
 
 		if instance:IsA("Model") then
-			-- Centre the model's BOUNDING BOX on the cell rather than its
-			-- pivot. An authored model can have its pivot anywhere, and the
-			-- stand-in's is on its table top; either way what should line up
-			-- with the grid is the shape, not the origin someone happened to
-			-- build it around.
-			local bounds = instance:GetBoundingBox()
-			instance:PivotTo(instance:GetPivot() + (centre - bounds.Position))
+			-- Turned to face its placer (front +Z), then its BOUNDING BOX
+			-- centred across the cell and stood on the cell's floor rather
+			-- than its pivot. An authored model can have its pivot anywhere,
+			-- and the stand-in's is on its table top; either way what should
+			-- line up with the grid is the shape, not the origin someone
+			-- happened to build it around. A model shorter than the cell
+			-- (an anvil, a voxel workbench) rests on the floor, not mid-air.
+			local pivot = instance:GetPivot()
+			instance:PivotTo(CFrame.new(pivot.Position) * CFrame.Angles(0, facing * math.pi / 2, 0) * pivot.Rotation)
+			local bounds, size = instance:GetBoundingBox()
+			local seat = Vector3.new(centre.X, by * STUD_SIZE + size.Y / 2, centre.Z)
+			instance:PivotTo(instance:GetPivot() + (seat - bounds.Position))
 		else
 			instance.CFrame = CFrame.new(centre)
 		end

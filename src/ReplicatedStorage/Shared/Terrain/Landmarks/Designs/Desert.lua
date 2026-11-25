@@ -123,6 +123,8 @@ local function orrery(K, side, z0)
 			K:set(cx + math.cos(angle) * 2.4, 4, cz + math.sin(angle) * 2.4, "Brass")
 		end
 	end
+	-- The sun on its spindle, not hanging in the middle of the rings.
+	K:set(cx, 3, cz, "Brass")
 	K:set(cx, 4, cz, "Star")
 	K:chest(cx, 0, cz + 2, "Stash", 0)
 end
@@ -311,6 +313,8 @@ function Desert.Caravan(K)
 		K:drift(math.floor(math.sin(angle) * 6), math.floor(math.cos(angle) * 6), 2, K:int(1, 3), "Drift")
 	end
 	K:scatter(K:int(2, 4), { "Crate", "Barrel", "Strongbox" }, -7, -6, 7, 6)
+	-- Dead scrub and the bones of what did not make it.
+	K:scatter(K:int(2, 4), { "Scrub", "Scrub", "Bones" }, -7, -7, 7, 7)
 	K:guard("Squad", 6, 1)
 end
 

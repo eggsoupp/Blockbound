@@ -28,6 +28,17 @@
 	y 0 (built cells and the cave's own air both count), `surface` the
 	natural surface far above, and an "air" cell the cave already left open
 	costs nothing.
+
+	FINISHING (what `finish` does to every design, so no roll of the dice
+	can break one)
+	  dropLoose  a solid piece touching nothing but air goes (a roof over
+	             a ruined wall, a ring whose posts fell)
+	  openWay    underground: a room that cannot be walked out of into its
+	             cave gets a stepped passage dug to the nearest cave floor
+	  freeSpot   a chest or post the design later drew a block over moves to
+	             the nearest free spot instead of carving that block out
+	The levelling's skirt also lengthens where the ground is far off the
+	floor (`skirtFor`), so a site never stands in cliffs.
 ]]
 
 local TerrainFolder = script.Parent.Parent
@@ -88,8 +99,21 @@ function Kit.new(site, getColumn, caves)
 	self.cover = site.layer.cover or 4
 	self.airColumns = {} -- column key -> cave air intervals, or false
 	self.palette = assert(LandmarkBlocks.palette(site.kind.palette), "no palette for " .. site.kind.palette)
+	-- The palette's blocks nobody walks through (walls, crates; not lamps,
+	-- fires, water or vines).
+	self.solid = {}
+	for _, entry in pairs(self.palette) do
+		if entry.collides ~= false then
+			for _, name in ipairs(entry.names) do
+				self.solid[name] = true
+			end
+		end
+	end
 	self.cells = {} -- key -> block name, or AIR
 	self.natural = {} -- column key -> { height, top, under, water }
+	-- Columns read and cells written so far, for when to breathe.
+	self.reads = 0
+	self.writes = 0
 	self.pads = {}
 	self.chests = {}
 	self.posts = {}
@@ -183,6 +207,15 @@ function Kit:naturalAt(x: number, z: number)
 		local height, _biome, top, under, _variant, water = self.getColumn(wx, wz)
 		column = { height, top, under, water }
 		self.natural[key] = column
+		-- A column nobody has sampled yet costs up to a tenth of a millisecond,
+		-- and a design reads a few hundred: give the frame back now and then.
+		-- Only the designs that never call breathe themselves needed it, but
+		-- it changes nothing drawn (see breathe), so it is done for all.
+		local reads = self.reads + 1
+		self.reads = reads
+		if reads % 24 == 0 then
+			self:breathe()
+		end
 	end
 	return column
 end
@@ -217,6 +250,37 @@ function Kit:skirtDistance(x: number, z: number): number
 	return math.max(0.51, distance + wave * self.wander * math.min(1, distance / 2))
 end
 
+--[[
+	The longest the levelling may ease out: what is left of the site beyond
+	its furthest pad. Worked out once, after the pads are laid.
+]]
+function Kit:skirtRoom(): number
+	local room = self.skirtLimit
+	if not room then
+		local furthest = 0
+		for _, pad in ipairs(self.pads) do
+			if pad.disc then
+				furthest = math.max(furthest, pad.disc)
+			else
+				furthest = math.max(furthest, math.abs(pad[1]), math.abs(pad[2]), math.abs(pad[3]), math.abs(pad[4]))
+			end
+		end
+		room = math.max(self.skirt, self.extent - furthest - self.wander - 1)
+		self.skirtLimit = room
+	end
+	return room
+end
+
+--[[
+	Over how far a column eases back from the floor: the layer's skirt, or
+	longer where the ground is far off the floor (an infection's boils and
+	chasms let a site stand 20 blocks off its surroundings), so the edge
+	slopes at about a block a step instead of standing in cliffs.
+]]
+function Kit:skirtFor(rise: number): number
+	return math.clamp(math.abs(rise) / 1.25, self.skirt, self:skirtRoom())
+end
+
 -- The levelled height of a column, in world blocks (first open block).
 function Kit:levelled(x: number, z: number): number
 	local natural = self:naturalAt(x, z)[1]
@@ -224,10 +288,12 @@ function Kit:levelled(x: number, z: number): number
 	local distance = self:skirtDistance(x, z)
 	if distance <= 0.5 then
 		return floor
-	elseif distance >= self.skirt + 0.5 then
+	end
+	local skirt = self:skirtFor(natural - floor)
+	if distance >= skirt + 0.5 then
 		return natural
 	end
-	local t = (distance - 0.5) / self.skirt
+	local t = (distance - 0.5) / skirt
 	return round(floor + (natural - floor) * smooth(t))
 end
 
@@ -280,6 +346,11 @@ end
 -- ---------------------------------------------------------------------------
 
 function Kit:set(x: number, y: number, z: number, role: string, turn: number?)
+	local writes = self.writes + 1
+	self.writes = writes
+	if writes % 1500 == 0 then
+		self:breathe()
+	end
 	x, y, z = round(x), round(y), round(z)
 	local extent = self.extent
 	if x < -extent or x > extent or z < -extent or z > extent or y < self.lowY or y > self.highY then
@@ -767,6 +838,383 @@ function Kit:guard(role: string, x, z, y: number?)
 end
 
 -- ---------------------------------------------------------------------------
+-- Nothing hangs in the air
+-- ---------------------------------------------------------------------------
+
+local AROUND = {}
+for dx = -1, 1 do
+	for dy = -1, 1 do
+		for dz = -1, 1 do
+			if dx ~= 0 or dy ~= 0 or dz ~= 0 then
+				table.insert(AROUND, dx * SPAN * Y_SPAN + dz * Y_SPAN + dy)
+			end
+		end
+	end
+end
+
+--[[
+	Ruin is random: a wall's top knocked down under a roof, holes in a dome
+	over a broken drum, a ring whose posts fell. Whatever solid piece that
+	leaves touching nothing but air (not the ground, not rock, not anything
+	that does) is taken away, so no roll of the dice leaves a roof hanging.
+	Hanging vines and webs are not solid and are left alone.
+]]
+function Kit:dropLoose()
+	local cells, solid = self.cells, self.solid
+	local done = {}
+	local visits = 0
+	for start, name in pairs(cells) do
+		if name ~= AIR and solid[name] and not done[start] then
+			done[start] = true
+			local members, stack, grounded = { start }, { start }, false
+			while #stack > 0 do
+				local key = table.remove(stack)
+				for _, offset in ipairs(AROUND) do
+					local other = key + offset
+					local cell = cells[other]
+					if cell == nil then
+						if not grounded then
+							local y = other % Y_SPAN - Y_OFFSET
+							local column = other // Y_SPAN
+							local x, z = column // SPAN - OFFSET, column % SPAN - OFFSET
+							if not self:isOpen(x, y, z) then
+								grounded = true
+							end
+						end
+					elseif cell ~= AIR and solid[cell] and not done[other] then
+						done[other] = true
+						table.insert(members, other)
+						table.insert(stack, other)
+					end
+				end
+				visits += 1
+				if visits % 2000 == 0 then
+					self:breathe()
+				end
+			end
+			if not grounded then
+				for _, key in ipairs(members) do
+					cells[key] = nil
+				end
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Getting about
+-- ---------------------------------------------------------------------------
+
+-- Walked through once built: open, or a lamp, a fire, water, vines.
+function Kit:passable(x: number, y: number, z: number): boolean
+	local cell = self.cells[keyOf(x, y, z)]
+	if cell == nil then
+		return self:isOpen(x, y, z)
+	end
+	return cell == AIR or not self.solid[cell]
+end
+
+function Kit:standable(x: number, y: number, z: number): boolean
+	return self:passable(x, y, z) and self:passable(x, y + 1, z) and not self:passable(x, y - 1, z)
+end
+
+-- Something the design drew there that nobody walks through.
+function Kit:built(x: number, y: number, z: number): boolean
+	local cell = self.cells[keyOf(x, y, z)]
+	return cell ~= nil and cell ~= AIR and self.solid[cell] == true
+end
+
+--[[
+	Where a chest or a post really goes: its own spot, unless the design
+	drew something solid over it afterwards (a standing stone on a post, a
+	crate stack on a chest). Clearing that would leave the rest floating,
+	so the nearest spot with room within three blocks is used instead.
+]]
+local SPOT_RISE = { 0, 1, -1 }
+function Kit:freeSpot(x: number, y: number, z: number, taken)
+	if not self:built(x, y, z) and not self:built(x, y + 1, z) then
+		return x, y, z
+	end
+	local extent = self.extent
+	for reach = 1, 3 do
+		for dx = -reach, reach do
+			for dz = -reach, reach do
+				if math.max(math.abs(dx), math.abs(dz)) == reach then
+					local px, pz = x + dx, z + dz
+					if math.abs(px) <= extent and math.abs(pz) <= extent then
+						for _, dy in ipairs(SPOT_RISE) do
+							local py = y + dy
+							if not taken[keyOf(px, py, pz)] and self:standable(px, py, pz) then
+								return px, py, pz
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return x, y, z
+end
+
+--[[
+	UNDERGROUND: a way in. A site is planned on a node of a cave, but the
+	cave may leave that node sloping down under the new floor (a dead end,
+	a tunnel), and `hollow` fills what it finds under the floor, so a room
+	could come out sealed. This walks from the middle of the site; if it
+	never reaches the natural cave outside what the design drew, it digs a
+	stepped passage, three wide and three high, from the nearest place it
+	did reach to the nearest open cave floor.
+]]
+local STEPS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+local WAY_RISE = 16 -- how far up or down the passage may look for the cave
+local WAY_LIMIT = 40000 -- cells walked before giving up
+local WAY_OUT = 40 -- cells of open cave walked that count as a way out
+
+function Kit:openWay()
+	local extent = self.extent
+	local low, high = math.max(self.lowY + 1, -WAY_RISE), math.min(self.highY - 3, WAY_RISE)
+
+	local drawn = {}
+	for key in pairs(self.cells) do
+		drawn[key // Y_SPAN] = true
+	end
+	local function columnOf(x, z)
+		return (x + OFFSET) * SPAN + (z + OFFSET)
+	end
+
+	local seen, queue = {}, {}
+	local function push(x, y, z)
+		local key = keyOf(x, y, z)
+		if not seen[key] then
+			seen[key] = true
+			table.insert(queue, { x, y, z })
+		end
+	end
+	for x = -3, 3 do
+		for z = -3, 3 do
+			for y = -1, 3 do
+				if self:standable(x, y, z) then
+					push(x, y, z)
+				end
+			end
+		end
+	end
+	if #queue == 0 then
+		return
+	end
+
+	-- Out into the cave: this many cells walked outside the drawing (one
+	-- cramped step past the wall is not a way in).
+	local outside = 0
+	local head = 1
+	while queue[head] do
+		local at = queue[head]
+		head += 1
+		local x, y, z = at[1], at[2], at[3]
+		if not drawn[columnOf(x, z)] then
+			outside += 1
+			if outside >= WAY_OUT then
+				return
+			end
+		end
+		if head > WAY_LIMIT then
+			return
+		end
+		if head % 2000 == 0 then
+			self:breathe()
+		end
+		for _, step in ipairs(STEPS) do
+			local nx, nz = x + step[1], z + step[2]
+			if math.abs(nx) <= extent and math.abs(nz) <= extent then
+				if y + 1 <= high and self:passable(x, y + 2, z) and self:standable(nx, y + 1, nz) then
+					push(nx, y + 1, nz)
+				end
+				-- Down a block at most: every step can be walked back, so a
+				-- room that only drops onto a cave floor below still gets
+				-- its stair.
+				if self:standable(nx, y, nz) then
+					push(nx, y, nz)
+				elseif y - 1 >= low and self:passable(nx, y + 1, nz) and self:standable(nx, y - 1, nz) then
+					push(nx, y - 1, nz)
+				end
+			end
+		end
+	end
+
+	-- Sealed. The open cave floors outside the drawing: the bottom of each
+	-- stretch of cave air at least two high.
+	local floor = self.site.floor
+	local caves = self.caves
+	if not caves then
+		return
+	end
+	-- How far each column is from somewhere reached (columns, not cells).
+	local far, ring = {}, {}
+	for index = 1, head - 1 do
+		local at = queue[index]
+		local column = columnOf(at[1], at[3])
+		if far[column] == nil then
+			far[column] = 0
+			table.insert(ring, { at[1], at[3] })
+		end
+	end
+	local distance = 0
+	while #ring > 0 do
+		distance += 1
+		local nextRing = {}
+		for _, at in ipairs(ring) do
+			for dx = -1, 1 do
+				for dz = -1, 1 do
+					local x, z = at[1] + dx, at[2] + dz
+					if math.abs(x) <= extent and math.abs(z) <= extent then
+						local column = columnOf(x, z)
+						if far[column] == nil then
+							far[column] = distance
+							table.insert(nextRing, { x, z })
+						end
+					end
+				end
+			end
+		end
+		ring = nextRing
+	end
+
+	local targets = {}
+	for x = -extent, extent do
+		for z = -extent, extent do
+			local column = columnOf(x, z)
+			local steps = far[column]
+			if steps and steps >= 2 and not drawn[column] then
+				local intervals = self.airColumns[column]
+				if intervals == nil then
+					local wx, wz = self:toWorld(x, z)
+					intervals = caves.columnAir(wx, wz) or false
+					self.airColumns[column] = intervals
+				end
+				if intervals then
+					for i = 1, #intervals, 2 do
+						local y = intervals[i] - floor
+						if intervals[i + 1] - intervals[i] >= 2 and y >= low and y <= high then
+							table.insert(targets, { x, y, z, steps })
+						end
+					end
+				end
+			end
+		end
+	end
+	if #targets == 0 then
+		return
+	end
+	table.sort(targets, function(a, b)
+		if a[4] ~= b[4] then
+			return a[4] < b[4]
+		end
+		return a[1] * 1000 + a[3] + a[2] * 0.001 < b[1] * 1000 + b[3] + b[2] * 0.001
+	end)
+
+	--[[
+		The shortest passage that is a stair, not a shaft: it may climb one
+		block a step and no more, so somebody who drops in can climb out.
+	]]
+	-- Whether the passage's middle line runs into something built (a wall,
+	-- a stair): it never digs those, so that line would stay shut.
+	local function blocked(a, b)
+		local length = math.max(math.abs(b[1] - a[1]), math.abs(b[3] - a[3]), math.abs(b[2] - a[2]), 1)
+		for i = 0, length do
+			local t = i / length
+			local x, z = round(a[1] + (b[1] - a[1]) * t), round(a[3] + (b[3] - a[3]) * t)
+			local y = round(a[2] + (b[2] - a[2]) * t)
+			if self:built(x, y, z) or self:built(x, y + 1, z) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local from, best
+	local refused = {}
+	for _ = 1, 6 do
+		local bestScore = math.huge
+		from, best = nil, nil
+		for index = 1, math.min(#targets, 60) do
+			local target = targets[index]
+			if not refused[target] then
+				for reached = 1, head - 1 do
+					local at = queue[reached]
+					local steps = math.max(math.abs(at[1] - target[1]), math.abs(at[3] - target[3]))
+					local climb = math.abs(at[2] - target[2])
+					local score = steps + (if climb > steps then 100 + (climb - steps) * 4 else 0)
+					if score < bestScore then
+						from, best, bestScore = at, target, score
+					end
+				end
+			end
+		end
+		self:breathe()
+		if not best or not blocked(from, best) then
+			break
+		end
+		-- That stretch of cave, not just that cell: its neighbours would
+		-- run into the same wall.
+		for _, target in ipairs(targets) do
+			if math.max(math.abs(target[1] - best[1]), math.abs(target[3] - best[3])) <= 3 then
+				refused[target] = true
+			end
+		end
+		best = nil
+	end
+	if not best then
+		return
+	end
+
+	local tx, ty, tz = best[1], best[2], best[3]
+	-- Never dig out the floor under something the design stood there, or
+	-- under a chest's or a guard's spot.
+	local spots = {}
+	for _, list in ipairs({ self.chests, self.posts }) do
+		for _, spot in ipairs(list) do
+			spots[keyOf(spot.x, spot.y, spot.z)] = true
+		end
+	end
+	local function holdsUp(x, y, z)
+		local above = self.cells[keyOf(x, y + 1, z)]
+		return (above ~= nil and above ~= AIR) or spots[keyOf(x, y + 1, z)] == true
+	end
+
+	local sx, sy, sz = from[1], from[2], from[3]
+	local length = math.max(math.abs(tx - sx), math.abs(tz - sz), math.abs(ty - sy), 1)
+	local fill = if self.palette.Fill then "Fill" else nil
+	local fillName = if fill then LandmarkBlocks.nameOf(self.palette.Fill) else false
+	for i = 0, length do
+		local t = i / length
+		local x, z = round(sx + (tx - sx) * t), round(sz + (tz - sz) * t)
+		local y = round(sy + (ty - sy) * t)
+		for px = x - 1, x + 1 do
+			for pz = z - 1, z + 1 do
+				if fill
+					and self.cells[keyOf(px, y - 1, pz)] == nil
+					and self:isOpen(px, y - 1, pz)
+					and not spots[keyOf(px, y - 1, pz)]
+					and not spots[keyOf(px, y - 2, pz)]
+				then
+					self:set(px, y - 1, pz, fill)
+				end
+				-- Rock, and the fill `hollow` packed into the cave (what sealed
+				-- the room): never anything else the design built (a passage
+				-- once cut the treads out of a mineshaft's stair).
+				for py = y, y + 2 do
+					local cell = self.cells[keyOf(px, py, pz)]
+					local diggable = if cell == nil then not self:isOpen(px, py, pz) else cell == fillName
+					if diggable and not holdsUp(px, py, pz) then
+						self:set(px, py, pz, "air")
+					end
+				end
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------
 -- Finishing
 -- ---------------------------------------------------------------------------
 
@@ -815,8 +1263,22 @@ function Kit:finish(chunkKey, encode, slice)
 	local site = self.site
 	local floor = site.floor
 
+	self:dropLoose()
+	if self.cave then
+		self:openWay()
+	end
+
 	local chests = self:chooseChests()
 	local posts = self:choosePosts()
+	local taken = {}
+	for _, spot in ipairs(chests) do
+		spot.x, spot.y, spot.z = self:freeSpot(spot.x, spot.y, spot.z, taken)
+		taken[keyOf(spot.x, spot.y, spot.z)] = true
+	end
+	for _, spot in ipairs(posts) do
+		spot.x, spot.y, spot.z = self:freeSpot(spot.x, spot.y, spot.z, taken)
+		taken[keyOf(spot.x, spot.y, spot.z)] = true
+	end
 	for _, chest in ipairs(chests) do
 		self:set(chest.x, chest.y, chest.z, "air")
 		self:set(chest.x, chest.y + 1, chest.z, "air")
@@ -862,7 +1324,7 @@ function Kit:finish(chunkKey, encode, slice)
 	if #self.pads > 0 then
 		for x = -self.extent, self.extent do
 			for z = -self.extent, self.extent do
-				if self:padDistance(x, z) < self.skirt + 0.5 + self.wander then
+				if self:padDistance(x, z) < self:skirtRoom() + 0.5 + self.wander then
 					local column = self:naturalAt(x, z)
 					local height, top, under, water = column[1], column[2], column[3], column[4]
 					local target = self:levelled(x, z)
@@ -884,7 +1346,9 @@ function Kit:finish(chunkKey, encode, slice)
 					end
 				end
 				visited += 1
-				if slice and visited % 150 == 0 then
+				-- Each column may read the ground for the first time (a few
+				-- dozen microseconds cold): 150 between slices measured 15 ms.
+				if slice and visited % 40 == 0 then
 					slice()
 				end
 			end
@@ -914,7 +1378,7 @@ function Kit:finish(chunkKey, encode, slice)
 			end
 		end
 		visited += 1
-		if slice and visited % 1000 == 0 then
+		if slice and visited % 250 == 0 then
 			slice()
 		end
 	end

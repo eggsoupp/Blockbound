@@ -98,13 +98,29 @@ local function rotunda(K, side)
 	local cx, cz = 14 * side, -4
 	K:disc(cx, -1, cz, 4, "Tile")
 	K:disc(cx, -1, cz, 4, "Marble", 1)
+	local whole = {}
 	for i = 0, 7 do
 		local angle = i * TAU / 8
 		local x, z = math.floor(math.sin(angle) * 4 + 0.5), math.floor(math.cos(angle) * 4 + 0.5)
-		K:pillar(cx + x, cz + z, if K:chance(0.75) then 4 else K:int(1, 3), "Marble", nil, 0)
+		whole[i] = K:chance(0.75)
+		K:pillar(cx + x, cz + z, if whole[i] then 4 else K:int(1, 3), "Marble", nil, 0)
 	end
-	K:disc(cx, 4, cz, 4, "Frame", 1, 0.85)
-	K:disc(cx, 5, cz, 3, "Glass", nil, 0.65)
+	-- The ring over the standing pillars only, and the glass dome on the
+	-- ring: where a pillar broke its stretch of ring came down with it
+	-- (a gappy ring left whole stretches hanging between two broken ones).
+	local function sectorOf(x, z)
+		return math.floor((math.atan2(x, z) / TAU * 8) + 0.5) % 8
+	end
+	K:eachInRing(4, 1, function(x, z)
+		if whole[sectorOf(x, z)] then
+			K:set(cx + x, 4, cz + z, "Frame")
+		end
+	end)
+	K:eachInRing(3, nil, function(x, z)
+		if whole[sectorOf(x, z)] and (x * x + z * z >= 4 or K:chance(0.65)) then
+			K:set(cx + x, 5, cz + z, "Glass")
+		end
+	end)
 	K:set(cx, 0, cz, "Fountain")
 	K:chest(cx, 0, cz + 2, "Stash", 0)
 end
@@ -184,6 +200,14 @@ function Hallow.Conservatory(K)
 		end
 	end
 	K:path(0, z1 + 1, 0, 19, "Marble", 3, 0.8)
+	-- Fairy lanterns lighting the way up to the doors.
+	for _, x in ipairs({ -3, 3 }) do
+		for _, z in ipairs({ 7, 13 }) do
+			if K:chance(0.75) then
+				K:set(x, 0, z, "Fairy")
+			end
+		end
+	end
 
 	K:guard("Boss", 0, 10)
 	K:guard("Squad", 9, 11)

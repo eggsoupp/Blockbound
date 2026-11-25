@@ -326,6 +326,7 @@ local function burst(position, color, height)
 		chunk.Color = color
 		chunk.Material = Enum.Material.SmoothPlastic
 		chunk.CanCollide = false
+		chunk.CastShadow = false
 		chunk.CanQuery = false
 		chunk.CanTouch = false
 		chunk.Massless = true

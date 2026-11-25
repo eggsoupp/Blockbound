@@ -134,7 +134,9 @@ ToolConfig.SwingIds = {
 	SwordSlash2 = "",
 	SwordSlash3 = "",
 	SwordSlash4 = "",
-	PickaxeSwing = "rbxassetid://87021460185064",
+	-- The up-down chop, published from SwingAnimations.build("PickaxeSwing")
+	-- (assets/animations/pickaxe-swing). Rebuild and republish after changing it.
+	PickaxeSwing = "rbxassetid://82219624110307",
 	AxeChop = "",
 }
 

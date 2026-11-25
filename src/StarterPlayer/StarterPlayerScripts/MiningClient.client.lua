@@ -292,6 +292,23 @@ local function targetPosition()
 	return nil
 end
 
+--[[
+	One tap of the pick on the block being mined: the material's hit sound and
+	a couple of chips. Played on each "Strike" of the mining swing, the moment
+	its head meets the block, so the sound lands with the blow - a faster
+	pickaxe swings faster and so taps faster.
+]]
+local lastStrikeAt = 0
+local STRIKE_FALLBACK_SECONDS = 1
+
+local function chipTarget()
+	local position = targetPosition()
+	if position then
+		Sounds.playBlock("mine.hit", targetName, position)
+		spawnDebris(position, targetColor(), 2, 3.2, 0.35)
+	end
+end
+
 -- ---------------------------------------------------------------------------
 -- Server events
 -- ---------------------------------------------------------------------------
@@ -335,8 +352,10 @@ MiningStarted.OnClientEvent:Connect(function(duration, blockName)
 		BreakOverlay.show(targetCentre, STUD_SIZE)
 	end
 
-	-- One chip per ~15% of the way through, so a fast block gets a couple of
-	-- taps and a slow one gets a rhythm, instead of both getting a machine gun.
+	-- The chips come with the swing's strikes (see chipTarget). Only when no
+	-- swing is striking - its animation failed to load - do they fall back to
+	-- one per ~15% of the way through, so a fast block gets a couple of taps
+	-- and a slow one gets a rhythm, instead of both getting a machine gun.
 	local nextChipAt = 15
 
 	task.spawn(function()
@@ -353,10 +372,8 @@ MiningStarted.OnClientEvent:Connect(function(duration, blockName)
 			if percent >= nextChipAt and percent < 100 then
 				nextChipAt += 15
 
-				local position = targetPosition()
-				if position then
-					Sounds.playBlock("mine.hit", targetName, position)
-					spawnDebris(position, targetColor(), 2, 3.2, 0.35)
+				if os.clock() - lastStrikeAt > STRIKE_FALLBACK_SECONDS then
+					chipTarget()
 				end
 			end
 
@@ -534,6 +551,25 @@ end
 ]]
 local swingTrack = nil
 
+-- Tracks already listening for their "Strike". ToolAnimation hands back the
+-- same track every swing, so each is hooked once; weak, so a dead body's go.
+local strikeHooked = setmetatable({}, { __mode = "k" })
+
+local function hookStrike(track)
+	if strikeHooked[track] then
+		return
+	end
+	strikeHooked[track] = true
+
+	track:GetMarkerReachedSignal("Strike"):Connect(function()
+		-- Swinging at the air chips nothing.
+		if isMining and swingTrack == track then
+			lastStrikeAt = os.clock()
+			chipTarget()
+		end
+	end)
+end
+
 local function stopSwing()
 	if swingTrack then
 		swingTrack:Stop(0.15)
@@ -556,6 +592,7 @@ local function startSwing()
 
 	local rate = ToolConfig.miningAnimationRate(pickaxe.miningSpeed)
 	track.Looped = true
+	hookStrike(track)
 
 	if track.IsPlaying then
 		track:AdjustSpeed(rate)
@@ -651,6 +688,15 @@ end)
 
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		mouseHeld = false
+		stopSwing()
+		endMining()
+	end
+end)
+
+-- A button let go outside the window never reaches InputEnded.
+UserInputService.WindowFocusReleased:Connect(function()
+	if mouseHeld then
 		mouseHeld = false
 		stopSwing()
 		endMining()

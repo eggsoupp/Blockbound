@@ -100,11 +100,7 @@ Temperaments.Creatures = {
 
 	-- Fighters with blades and claws.
 	LizardWarrior = { style = "duelist", climb = 3, notice = 0.4 },
-	LemurianWarrior = { style = "duelist", climb = 2, notice = 0.45 },
-	TigerBlademaster = { style = "duelist", climb = 3, notice = 0.35, backoff = 3.5, strafe = 0.65 },
-	WerewolfLord = { style = "skirmisher", climb = 3, drop = 5, hear = 18, notice = 0.5, alert = "roar", backoff = 6 },
 	PitDevil = { style = "duelist", climb = 2, notice = 0.4 },
-	CatMonk = { style = "duelist", climb = 3, notice = 0.3, strafe = 0.7, backoff = 3 },
 	PinkyDemon = { style = "brute", climb = 2, alert = "roar" },
 	SpottedDemon = { style = "stalker", climb = 3, hear = 6, memory = 9, notice = 0.2 },
 	MantisReaver = { style = "duelist", climb = 3, notice = 0.35, strafe = 0.7, backoff = 4 },
@@ -115,7 +111,6 @@ Temperaments.Creatures = {
 
 	-- Heavies: in, and they stay in.
 	Pentasaurus = { style = "brute", climb = 1, notice = 0.6, alert = "snort", turn = 4 },
-	OgreBrute = { style = "brute", climb = 2, notice = 0.8, alert = "roar", turn = 4 },
 	AxeGolem = { style = "brute", climb = 1, drop = 2, notice = 0.8, turn = 3.5, hear = 7 },
 	LavaGolem = { style = "brute", climb = 1, drop = 2, notice = 0.9, turn = 3, hear = 7, wander = 10 },
 	BrassSentinel = { style = "brute", climb = 1, drop = 2, notice = 0.8, turn = 3, hear = 8 },
@@ -146,6 +141,16 @@ Temperaments.Creatures = {
 	GlacierCrab = { style = "duelist", climb = 2, notice = 0.4 },
 	LanternAngler = { style = "stalker", climb = 2, notice = 0.5, hear = 10 },
 	Scarecrow = { style = "brute", climb = 2, notice = 0.6 },
+	Goblin = { style = "skirmisher", climb = 3, drop = 5, notice = 0.35, hear = 16, backoff = 3, strafe = 0.6 },
+	GoblinBomber = { style = "kiter", climb = 3, drop = 5, notice = 0.4, hear = 16 },
+	GoblinOgre = { style = "brute", climb = 2, notice = 0.8, alert = "roar", turn = 3 },
+	Mudmask = { style = "skirmisher", climb = 3, drop = 5, notice = 0.4, hear = 14, backoff = 3 },
+	MudmaskBrute = { style = "brute", climb = 2, notice = 0.7, alert = "roar", turn = 3 },
+	Zombie = { style = "brute", climb = 1, notice = 0.9, hear = 10, turn = 3 },
+	FrozenZombie = { style = "brute", climb = 1, notice = 0.9, hear = 10, turn = 3 },
+	Husk = { style = "brute", climb = 1, notice = 0.8, hear = 10, turn = 3 },
+	SkeletonArcher = { style = "kiter", climb = 2, notice = 0.5 },
+	SkeletonWarrior = { style = "duelist", climb = 2, notice = 0.5, strafe = 0.5, backoff = 3 },
 	ThornbackBoar = { style = "skirmisher", climb = 2, notice = 0.3, backoff = 8, herd = true },
 	DuneMummy = { style = "brute", climb = 2, notice = 0.7, turn = 3.5 },
 	ScarabBeetle = { style = "swarm", climb = 2, notice = 0.4 },
@@ -178,14 +183,9 @@ Temperaments.Creatures = {
 	Longleg = { style = "stalker", climb = 3, drop = 5, notice = 0.2, memory = 10, wanderSpeed = 0.3 },
 
 	-- Casters keep their distance (their traits give the band).
-	CatMagician = { style = "kiter", climb = 2, notice = 0.45 },
-	GoatShaman = { style = "kiter", climb = 3, notice = 0.5 },
-	BearidWizard = { style = "kiter", climb = 1, notice = 0.6 },
-	RabbicCleric = { style = "kiter", climb = 2, notice = 0.45 },
 	AshenLich = { style = "kiter", climb = 2, notice = 0.6, sight = true, hear = 14 },
 	TempestDjinn = { style = "kiter", climb = 3, notice = 0.5 },
 	MoonmothMatriarch = { style = "kiter", climb = 3, notice = 0.5 },
-	CatMagicianDecoy = { style = "kiter", climb = 2, notice = 0, wander = 0 },
 
 	-- Turrets.
 	Cannon = { gait = "still", wander = 0, notice = 0.5 },

@@ -221,16 +221,27 @@ local function worldBounds(parts: { BasePart }): (Vector3, Vector3)
 end
 
 --[[
-	Presentation, chosen by shape so nobody has to classify the catalogue by
-	hand: an item whose longest side is under BLOCK_RATIO times its shortest is
-	a "block" (three-quarter cube view), the rest are "tools" (laid along the
-	diagonal, head up and left, broad side to camera - a blade seen edge-on is
-	a line, and a line is not identifiable). Overridable per item with
-	`iconPose`, and nudged with `iconAngle`.
+	Presentation. Anything you put down - furniture, stations, blocks - is a
+	"block": shown standing the way it stands in the world, its +Z front to
+	the camera, turned BLOCK_YAW to show its left side and tipped BLOCK_PITCH
+	to show its top. Every one the same, whatever its proportions: a door is
+	tall and a sofa long, and laid on the tool diagonal they read as planks.
+
+	Everything else is chosen by shape so nobody has to classify the catalogue
+	by hand: an item whose longest side is under BLOCK_RATIO times its
+	shortest is a "block", the rest are "tools" (laid along the diagonal, head
+	up and left, broad side to camera - a blade seen edge-on is a line, and a
+	line is not identifiable). Overridable per item with `iconPose`, and
+	nudged with `iconAngle`.
 ]]
 local BLOCK_RATIO = 1.5
 local BLOCK_YAW = 35
 local BLOCK_PITCH = 24
+
+local function standsInWorld(definition): boolean
+	return definition ~= nil
+		and (definition.decor == true or definition.classification == "Workbench" or definition.classification == "Block")
+end
 
 -- Where a tool's long axis points on screen, and which way its broad side
 -- faces. An exact 45 degrees, head to the top left, with no depth: every slot
@@ -257,7 +268,7 @@ end
 
 -- Baked into the model rather than applied as a camera angle, so the tooltip
 -- and the slot show an identical pose.
-local function poseModel(model: Model, parts: { BasePart }, itemName: string, handle: BasePart?)
+local function poseModel(model: Model, parts: { BasePart }, itemName: string, handle: BasePart?, facingYaw: number)
 	local centre, size = worldBounds(parts)
 
 	local definition = ItemDefinitions[itemName]
@@ -271,13 +282,16 @@ local function poseModel(model: Model, parts: { BasePart }, itemName: string, ha
 
 	local kind = definition and definition.iconPose
 	if kind ~= "tool" and kind ~= "block" then
-		kind = if ratio < BLOCK_RATIO then "block" else "tool"
+		kind = if standsInWorld(definition) or ratio < BLOCK_RATIO then "block" else "tool"
 	end
 
 	local rotation
 
 	if kind == "block" then
+		-- FacingYaw first: a station model built facing some other way carries
+		-- the turn that puts its front on +Z, as StationService reads it.
 		rotation = CFrame.Angles(math.rad(BLOCK_PITCH), math.rad(BLOCK_YAW), 0)
+			* CFrame.Angles(0, math.rad(facingYaw), 0)
 	else
 		local along = longest[1]
 		local face = shortest[1]
@@ -429,7 +443,7 @@ local function prepare(itemName: string): Model?
 		clone:Destroy()
 	end
 
-	poseModel(model, parts, itemName, handle)
+	poseModel(model, parts, itemName, handle, tonumber(source:GetAttribute("FacingYaw")) or 0)
 
 	remember(itemName, model)
 	return model

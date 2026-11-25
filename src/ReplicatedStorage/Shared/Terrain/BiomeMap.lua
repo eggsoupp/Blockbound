@@ -1231,6 +1231,16 @@ function BiomeMap.sampleClimate(bx, bz)
 end
 
 --[[
+	Works out, in slices, the costly cells the columns of a block rectangle
+	will need (the lakes, see Landform.prepareLakes), so sampling them after
+	is quick. Changes no answer; the chunk generator calls it before reading a
+	chunk's columns. `slice` may yield.
+]]
+function BiomeMap.prepareArea(minX, minZ, maxX, maxZ, slice)
+	Landform.prepareLakes(minX, minZ, maxX, maxZ, slice)
+end
+
+--[[
 	The one function chunk generation calls per column.
 
 	Returns: height (integer blocks - the top of the SOLID ground), biomeName,

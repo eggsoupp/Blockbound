@@ -17,7 +17,7 @@
 	  cancel   (model)                            a charge that will not fire
 	  throw    (id, origin, velocity, gravity)    a snowball on the server's own arc
 	  splash   (id, point)                        where it burst
-	  spin     (model, seconds, radius)           the Snowman's broom spin
+	  spin     (model, seconds, radius)           the Snowman's snow spin
 	  dive     (model, seconds)                   a streak behind a darting wasp or swooping bird
 	  strike   (model, seconds)                   the Cobra's bite
 	  flare    (model, color)                     the one-beat tell before a move
@@ -520,16 +520,6 @@ local STYLES = {
 		},
 		pitch = 0.7,
 	},
-	-- The Black Cat Magician's wand bolt.
-	magic = {
-		name = "WandBolt", size = 0.6, material = Enum.Material.Neon, color = Color3.fromRGB(150, 220, 255),
-		trail = { rate = 45, size = 0.7, life = 0.3 },
-		burst = {
-			{ "Glints", 10, { Color = ColorSequence.new(Color3.fromRGB(200, 240, 255)), Size = NumberSequence.new(0.9) } },
-			{ "Flare", 1, { Color = ColorSequence.new(Color3.fromRGB(150, 210, 255)), Size = NumberSequence.new(3) } },
-		},
-		pitch = 2,
-	},
 	-- The Cannon's ball: iron, trailing smoke, bursting in fire and smoke.
 	iron = {
 		name = "Cannonball", size = 1.1, material = Enum.Material.Metal, color = Color3.fromRGB(45, 45, 50),
@@ -596,8 +586,8 @@ function handlers.splash(id: string, point: Vector3, styleName: string?)
 	Kit.sound(host, "boss.splat", 0.45, style.pitch)
 end
 
--- The broom spin: a ring of snow thrown out to its reach, and the broom's
--- sweep drawn as slashes around it while it turns.
+-- The snow spin: a ring of snow thrown out to its reach, and the sweep
+-- of its arms drawn as slashes around it while it turns.
 function handlers.spin(model, seconds: number, radius: number)
 	local part = body(model)
 	if not part then
@@ -729,58 +719,11 @@ function handlers.slam(position: Vector3, radius: number)
 	}, 3)
 	Kit.sound(host, "impact.slam", 0.65, 0.95)
 end
-
 -- ---------------------------------------------------------------------------
--- Bearid Wizard
--- ---------------------------------------------------------------------------
-
-local FROST = Color3.fromRGB(175, 225, 255)
-
--- A frost circle: a ring of ice glints on the ground, brightening until it erupts.
-function handlers.frostmark(point: Vector3, radius: number, delay: number)
-	local hosts = {}
-	for i = 0, 11 do
-		local angle = i / 12 * math.pi * 2
-		local host = Kit.host(folder, "FrostMark", CFrame.new(point + Vector3.new(math.cos(angle) * radius, 0.3, math.sin(angle) * radius)))
-		emitter("Glints", host, {
-			Enabled = true, Rate = 6, Color = ColorSequence.new(FROST), Size = NumberSequence.new(0.7),
-			Lifetime = NumberRange.new(0.4), LockedToPart = true,
-		})
-		table.insert(hosts, host)
-	end
-	local centre = Kit.host(folder, "FrostCentre", CFrame.new(point + Vector3.new(0, 0.3, 0)))
-	local mist = emitter("Puff", centre, {
-		Enabled = true, Rate = 6, Color = ColorSequence.new(FROST), Size = NumberSequence.new(radius * 0.8, radius * 1.2),
-		Lifetime = NumberRange.new(0.6), Transparency = NumberSequence.new(0.6, 1), Speed = NumberRange.new(0.2, 0.6),
-		LockedToPart = true,
-	})
-	local glow = light(centre, FROST, radius * 2.5, 0)
-	during(delay, function(elapsed)
-		glow.Brightness = 3 * (elapsed / delay)
-		mist.Rate = 6 + 14 * (elapsed / delay)
-	end, function()
-		for _, host in ipairs(hosts) do host:Destroy() end
-		centre:Destroy()
-	end)
-end
-
--- The eruption: ice shards thrown up out of the circle.
-function handlers.frostspike(point: Vector3, radius: number)
-	local host = burst(point + Vector3.new(0, 0.5, 0), {
-		{ "Glints", 16, { Color = ColorSequence.new(FROST), Size = NumberSequence.new(1.2), Speed = NumberRange.new(10, 18), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(25, 25), Acceleration = Vector3.new(0, -30, 0), Lifetime = NumberRange.new(0.8) } },
-		{ "Slash", 1, { Color = ColorSequence.new(Color3.fromRGB(230, 245, 255)), Size = NumberSequence.new(radius * 2), LockedToPart = false } },
-		{ "Puff", 5, { Color = ColorSequence.new(Color3.fromRGB(235, 245, 255)), Size = NumberSequence.new(2.4), Speed = NumberRange.new(3, 6), SpreadAngle = Vector2.new(70, 70) } },
-		{ "BoomSparks", 10, { Color = ColorSequence.new(FROST), Speed = NumberRange.new(20, 30), Acceleration = Vector3.new(0, -40, 0) } },
-	}, 2)
-	Kit.sound(host, "impact.ice", 0.55, 1.05)
-end
-
--- ---------------------------------------------------------------------------
--- Rabbic Cleric
+-- Glowing orb (Tempest Djinn)
 -- ---------------------------------------------------------------------------
 
 local HOLY = Color3.fromRGB(255, 225, 130)
-local MEND = Color3.fromRGB(170, 255, 150)
 
 -- The holy orb: the server flies an invisible host; this lights it.
 function handlers.orb(host, seconds: number)
@@ -805,48 +748,8 @@ function handlers.orb(host, seconds: number)
 	light(host, HOLY, 10, 1.5)
 end
 
-function handlers.orbpop(position: Vector3)
-	local host = burst(position, {
-		{ "Flare", 1, { Color = ColorSequence.new(HOLY), Size = NumberSequence.new(4), Lifetime = NumberRange.new(0.3) } },
-		{ "Glints", 10, { Color = ColorSequence.new(HOLY), Size = NumberSequence.new(0.8), Speed = NumberRange.new(4, 8), SpreadAngle = Vector2.new(180, 180) } },
-	}, 1.5)
-	Kit.sound(host, "slime_pop", 0.45, 1.2)
-end
 
--- Mending: a ring of light round the cleric while it calls the heal.
-function handlers.mend(model, seconds: number, radius: number)
-	local part = body(model)
-	if not part then
-		return
-	end
-	local cframe, size = model:GetBoundingBox()
-	local feet = cframe.Position - Vector3.new(0, size.Y / 2 - 0.3, 0)
-	for i = 0, 11 do
-		local angle = i / 12 * math.pi * 2
-		burst(feet + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius * 0.25, {
-			{ "Glints", 2, { Color = ColorSequence.new(MEND), Size = NumberSequence.new(0.9), Speed = NumberRange.new(3, 5), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(10, 10), Lifetime = NumberRange.new(seconds) } },
-		}, seconds + 1)
-	end
-	local glow = light(part, MEND, 14, 0)
-	during(seconds + 0.3, function(elapsed)
-		glow.Brightness = 2 * math.sin(math.min(1, elapsed / seconds) * math.pi)
-	end, function()
-		glow:Destroy()
-	end)
-end
 
--- Healed: sparkles rising off whatever was mended.
-function handlers.healed(model)
-	local part = body(model)
-	if not part then
-		return
-	end
-	local cframe, size = model:GetBoundingBox()
-	burst(cframe.Position, {
-		{ "Glints", 10, { Color = ColorSequence.new(MEND), Size = NumberSequence.new(0.9), Speed = NumberRange.new(2, 4), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(40, 40), Lifetime = NumberRange.new(0.9) } },
-		{ "Flare", 1, { Color = ColorSequence.new(MEND), Size = NumberSequence.new(size.Y * 0.8), Lifetime = NumberRange.new(0.4) } },
-	}, 1.5)
-end
 
 -- ---------------------------------------------------------------------------
 -- Wormy Horror
@@ -1079,12 +982,12 @@ function handlers.lash(model)
 end
 
 -- ---------------------------------------------------------------------------
--- Ogre Brute
+-- Heavy blows: chop and whirl (Axe Golem, Lava Golem, Mantis Reaver...)
 -- ---------------------------------------------------------------------------
 
 local STEEL = Color3.fromRGB(225, 225, 230)
 
--- Both axes down on the ground in front of it: a dust burst and grit.
+-- A heavy blow on the ground in front of it: a dust burst and grit.
 function handlers.chop(position: Vector3)
 	local host = burst(position + Vector3.new(0, 0.4, 0), {
 		{ "Puff", 9, { Color = ColorSequence.new(DUST), Size = NumberSequence.new(2.8), Speed = NumberRange.new(4, 9), SpreadAngle = Vector2.new(70, 20) } },
@@ -1132,21 +1035,8 @@ function handlers.whirl(model, seconds: number, radius: number)
 	Kit.sound(part, "whoosh.blade", 0.5, 0.8)
 end
 
--- The thrown axe in flight: a glint trail off the blade and a whoosh.
-function handlers.axeflight(axe, seconds: number)
-	if typeof(axe) ~= "Instance" or not axe:IsA("BasePart") then
-		return
-	end
-	local at = Kit.attachment(axe)
-	emitter("Glints", at, {
-		Enabled = true, Rate = 40, Color = ColorSequence.new(STEEL), Size = NumberSequence.new(0.7), LockedToPart = false,
-	})
-	Debris:AddItem(at, seconds)
-	Kit.sound(axe, "whoosh.light", 0.4, 1.4)
-end
-
 -- ---------------------------------------------------------------------------
--- Black Cat Magician
+-- Puff of smoke (Spotted Demon)
 -- ---------------------------------------------------------------------------
 
 -- A conjuror's puff: thick grey smoke, a few stars, a pop.
@@ -1157,60 +1047,8 @@ function handlers.poof(position: Vector3)
 	}, 2.5)
 	Kit.sound(host, "poof_air", 0.45, 1.2)
 end
-
 -- ---------------------------------------------------------------------------
--- Goat Shaman
--- ---------------------------------------------------------------------------
-
-local blizzards = {}
-
---[[
-	The blizzard: snow driven down over the whole circle from an invisible
-	host spread flat above it, and flakes and drift swirling at the ground,
-	until "blizzardend" or `seconds` run out.
-]]
-function handlers.blizzard(id: string, center: Vector3, radius: number, seconds: number)
-	local sky = Kit.host(folder, "Blizzard", CFrame.new(center + Vector3.new(0, 11, 0)))
-	sky.Size = Vector3.new(radius * 2, 0.2, radius * 2)
-	local snow = emitter("Puff", sky, {
-		Enabled = true, Rate = 70, Color = ColorSequence.new(SNOW), Size = NumberSequence.new(0.5),
-		Speed = NumberRange.new(12, 16), EmissionDirection = Enum.NormalId.Bottom,
-		SpreadAngle = Vector2.new(15, 15), Lifetime = NumberRange.new(0.8, 1), LockedToPart = false,
-	})
-	local ground = Kit.host(folder, "BlizzardDrift", CFrame.new(center + Vector3.new(0, 0.6, 0)))
-	ground.Size = Vector3.new(radius * 2, 0.2, radius * 2)
-	local drift = emitter("Puff", ground, {
-		Enabled = true, Rate = 18, Color = ColorSequence.new(Color3.fromRGB(220, 235, 250)), Size = NumberSequence.new(2.4),
-		Speed = NumberRange.new(3, 6), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(80, 80),
-		LockedToPart = false,
-	})
-	local flakes = emitter("Glints", ground, {
-		Enabled = true, Rate = 25, Color = ColorSequence.new(Color3.fromRGB(200, 235, 255)), Size = NumberSequence.new(0.6),
-		LockedToPart = false,
-	})
-	local storm = { sky = sky, ground = ground, emitters = { snow, drift, flakes } }
-	blizzards[id] = storm
-	Kit.sound(ground, "whoosh.heavy", 0.35, 0.6)
-	task.delay(seconds + 0.5, function()
-		if blizzards[id] == storm then
-			handlers.blizzardend(id)
-		end
-	end)
-end
-
-function handlers.blizzardend(id: string)
-	local storm = blizzards[id]
-	if not storm then
-		return
-	end
-	blizzards[id] = nil
-	stopEmitters(storm.emitters)
-	Debris:AddItem(storm.sky, 2)
-	Debris:AddItem(storm.ground, 2.5)
-end
-
--- ---------------------------------------------------------------------------
--- Tiger Blademaster
+-- Blade cuts (Lizard Warrior, beasts)
 -- ---------------------------------------------------------------------------
 
 local function bladeFront(model): CFrame
@@ -1218,19 +1056,6 @@ local function bladeFront(model): CFrame
 	local look = model:GetPivot().LookVector
 	local at = cframe.Position + look * size.Z * 0.6 + Vector3.new(0, size.Y * 0.1, 0)
 	return CFrame.lookAt(at, at + look)
-end
-
--- A blow parried in the stance: a ring of steel - sparks off the crossed
--- blades and a bright clang.
-function handlers.parry(model)
-	if not body(model) then
-		return
-	end
-	local host = burst(bladeFront(model).Position, {
-		{ "Flare", 1, { Color = ColorSequence.new(Color3.fromRGB(255, 250, 230)), Size = NumberSequence.new(4) } },
-		{ "BoomSparks", 16, { Color = ColorSequence.new(Color3.fromRGB(255, 230, 160)) } },
-	}, 1.5)
-	Kit.sound(host, "metal_crack", 0.55, 1.2)
 end
 
 -- One cut of the blades: a slash across in front of it.
@@ -1248,30 +1073,6 @@ function handlers.cut(model)
 	Kit.sound(part, "impact.blade", 0.45, 1.2)
 end
 
--- The dash: dust kicked off its heels for as long as it runs, and a glint
--- trail off the blades.
-function handlers.dashtrail(model, seconds: number)
-	local part = body(model)
-	if not part then
-		return
-	end
-	local heels = Kit.attachment(part)
-	local _, size = model:GetBoundingBox()
-	heels.Position = Vector3.new(0, -size.Y * 0.45, 0)
-	local dust = emitter("Puff", heels, {
-		Enabled = true, Rate = 40, Color = ColorSequence.new(DUST), Size = NumberSequence.new(1.8),
-		Speed = NumberRange.new(1, 3), LockedToPart = false,
-	})
-	local glints = emitter("Glints", part, {
-		Enabled = true, Rate = 50, Color = ColorSequence.new(Color3.fromRGB(235, 245, 255)), Size = NumberSequence.new(0.6),
-		LockedToPart = false,
-	})
-	task.delay(seconds + 0.1, function()
-		stopEmitters({ dust, glints })
-		Debris:AddItem(heels, 1)
-		Debris:AddItem(glints, 1)
-	end)
-end
 
 -- ---------------------------------------------------------------------------
 -- Zombie Rat
@@ -1471,7 +1272,7 @@ function handlers.shockwave(center: Vector3, speed: number, radius: number, coun
 end
 
 -- ---------------------------------------------------------------------------
--- Handless Norg
+-- Gulpmaw (HandlessNorg)
 -- ---------------------------------------------------------------------------
 
 local inhaling = {}
@@ -1631,6 +1432,12 @@ local function setUp(model)
 		end
 		local rig = { joints = joints, body = part, pose = "walk", poseAt = 0, last = model:GetPivot().Position }
 		rigDef.setup(rig)
+		-- Filled by the voxel rigs' animate with each joint's goal (see
+		-- VoxelRigs.Player); the frame loop eases toward it. A rig that poses
+		-- its joints directly leaves it empty and is read from the joints.
+		rig.goal = {}
+		rig.smooth = {}
+		rig.ctx = {}
 		state.rig = rig
 		state.rigDef = rigDef
 
@@ -1789,10 +1596,16 @@ local function snakePose(snake, pose, t, dt)
 	snake.head.Transform = CFrame.Angles(snake.headPitch - breathe, -swing * 0.7, -roll * 0.8)
 end
 
+-- Every player's root this frame, gathered once on the first rig that asks
+-- rather than once per creature (they cannot move within the frame).
+local playerRoots = {}
+local HEAD_LIFT = Vector3.new(0, 1.5, 0)
+
 RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
 	local camera = workspace.CurrentCamera
 	local eye = camera and camera.CFrame.Position or Vector3.zero
+	local rootCount = nil
 
 	for model, state in pairs(tracked) do
 		if not model.Parent then
@@ -1842,14 +1655,23 @@ RunService.RenderStepped:Connect(function(dt)
 				rig.yaw = yaw
 				rig.turn = (rig.turn or 0) + (turned / math.max(dt, 1e-3) - (rig.turn or 0)) * follow
 				-- The nearest player within 60 studs, for heads that watch.
-				local nearest, best = nil, 60
-				for _, player in ipairs(Players:GetPlayers()) do
-					local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-					if root then
-						local distance = (root.Position - pivot).Magnitude
-						if distance < best then
-							nearest, best = root.Position + Vector3.new(0, 1.5, 0), distance
+				if rootCount == nil then
+					rootCount = 0
+					for _, player in ipairs(Players:GetPlayers()) do
+						local character = player.Character
+						local root = character and character:FindFirstChild("HumanoidRootPart")
+						if root then
+							rootCount += 1
+							playerRoots[rootCount] = root.Position
 						end
+					end
+				end
+				local nearest, best = nil, 60
+				for i = 1, rootCount do
+					local position = playerRoots[i]
+					local distance = (position - pivot).Magnitude
+					if distance < best then
+						nearest, best = position + HEAD_LIFT, distance
 					end
 				end
 
@@ -1857,28 +1679,33 @@ RunService.RenderStepped:Connect(function(dt)
 				if pose ~= rig.pose then
 					rig.pose, rig.poseAt = pose, now
 				end
+				-- One table per rig, refilled each frame: no rig keeps or
+				-- changes it, and a fresh one per creature per frame was
+				-- garbage at 60 a second times every creature in view.
+				local ctx = rig.ctx
+				ctx.t, ctx.dt, ctx.speed, ctx.pose = t, dt, rig.speed, pose
+				ctx.blend = math.clamp((now - rig.poseAt) / 0.18, 0, 1)
+				ctx.elapsed = now - rig.poseAt
+				ctx.turn, ctx.vy, ctx.look, ctx.dir = rig.turn, rig.vy, nearest, rig.dir
 				-- A rig still missing a joint (streaming, or a limb broken off)
 				-- skips the frame instead of erroring every frame; said once.
-				local ok, err = pcall(state.rigDef.animate, rig, {
-					t = t, dt = dt, speed = rig.speed, pose = pose,
-					blend = math.clamp((now - rig.poseAt) / 0.18, 0, 1),
-					elapsed = now - rig.poseAt,
-					turn = rig.turn, vy = rig.vy, look = nearest, dir = rig.dir,
-				})
+				local ok, err = pcall(state.rigDef.animate, rig, ctx)
 				if not ok and not rig.warned then
 					rig.warned = true
 					warn(string.format("[CreatureFX] %s rig skipped a frame: %s", model.Name, tostring(err)))
 				end
 				-- Each joint eases toward what animate asked for, so a
 				-- change of pose never snaps. Fast enough that a 0.1s blow
-				-- still reads as a blow.
+				-- still reads as a blow. The goal comes from rig.goal when the
+				-- rig filled it, else from the joint a rig posed directly.
 				local ease = 1 - math.exp(-dt * 22)
-				rig.smooth = rig.smooth or {}
+				local smooth = rig.smooth
+				local goals = rig.goal
 				for _, joint in pairs(rig.joints) do
-					local goal = joint.Transform
-					local was = rig.smooth[joint]
+					local goal = goals[joint] or joint.Transform
+					local was = smooth[joint]
 					local eased = if was then was:Lerp(goal, ease) else goal
-					rig.smooth[joint] = eased
+					smooth[joint] = eased
 					joint.Transform = eased
 				end
 			end

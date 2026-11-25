@@ -131,32 +131,51 @@ end
 -- Anything still in use therefore survives every rotation, and anything cold is
 -- released one rotation after it stops being touched. Each generation is capped
 -- at half of ColumnCacheLimit, so the configured ceiling is unchanged.
+--
+-- SHARDED. Each field is SHARDS tables, picked by the key (which here is the
+-- column's z, mod SHARDS), rather than one table of up to 80000 columns. A
+-- Luau table rehashes everything it holds when it outgrows a power of two,
+-- and six parallel tables crossing 65536 together cost 12 ms inside one
+-- column lookup - the longest stretches left in a chunk build. A shard holds
+-- ~1/64 of that, so it rehashes in a fraction of a millisecond, and the
+-- shards fill (and rehash) at different moments. Same columns kept, same
+-- eviction, same answers.
 
-local genHeight = {}
-local genBiome = {}
-local genTop = {}
-local genUnder = {}
-local genVariant = {}
-local genWater = {}
+local SHARDS = 64
+
+local function newShards()
+	local list = table.create(SHARDS)
+	for index = 1, SHARDS do
+		list[index] = {}
+	end
+	return list
+end
+
+local genHeight = newShards()
+local genBiome = newShards()
+local genTop = newShards()
+local genUnder = newShards()
+local genVariant = newShards()
+local genWater = newShards()
 local genCount = 0
 
-local oldHeight = {}
-local oldBiome = {}
-local oldTop = {}
-local oldUnder = {}
-local oldVariant = {}
-local oldWater = {}
+local oldHeight = newShards()
+local oldBiome = newShards()
+local oldTop = newShards()
+local oldUnder = newShards()
+local oldVariant = newShards()
+local oldWater = newShards()
 local oldGenCount = 0
 
 local COLUMN_GENERATION_LIMIT = math.max(1, math.floor(TerrainConfig.ColumnCacheLimit / 2))
 
 local function rotateColumnGenerations()
-	oldHeight, genHeight = genHeight, {}
-	oldBiome, genBiome = genBiome, {}
-	oldTop, genTop = genTop, {}
-	oldUnder, genUnder = genUnder, {}
-	oldVariant, genVariant = genVariant, {}
-	oldWater, genWater = genWater, {}
+	oldHeight, genHeight = genHeight, newShards()
+	oldBiome, genBiome = genBiome, newShards()
+	oldTop, genTop = genTop, newShards()
+	oldUnder, genUnder = genUnder, newShards()
+	oldVariant, genVariant = genVariant, newShards()
+	oldWater, genWater = genWater, newShards()
 	oldGenCount = genCount
 	genCount = 0
 	Profiler.count("Terrain.columnCacheRotated")
@@ -169,32 +188,33 @@ end
 ]]
 local function getGeneratedColumn(blockX, blockZ)
 	local key = (blockX + BLOCK_KEY_OFFSET) * BLOCK_KEY_STRIDE + (blockZ + BLOCK_KEY_OFFSET)
+	local shard = key % SHARDS + 1
 
-	local height = genHeight[key]
+	local height = genHeight[shard][key]
 	if height ~= nil then
-		return height, genBiome[key], genTop[key], genUnder[key], genVariant[key], genWater[key]
+		return height, genBiome[shard][key], genTop[shard][key], genUnder[shard][key], genVariant[shard][key], genWater[shard][key]
 	end
 
 	-- Read out of the old generation BEFORE any rotation, which would otherwise
 	-- overwrite the table these values live in.
-	local agedHeight = oldHeight[key]
+	local agedHeight = oldHeight[shard][key]
 	if agedHeight ~= nil then
-		local agedBiome = oldBiome[key]
-		local agedTop = oldTop[key]
-		local agedUnder = oldUnder[key]
-		local agedVariant = oldVariant[key]
-		local agedWater = oldWater[key]
+		local agedBiome = oldBiome[shard][key]
+		local agedTop = oldTop[shard][key]
+		local agedUnder = oldUnder[shard][key]
+		local agedVariant = oldVariant[shard][key]
+		local agedWater = oldWater[shard][key]
 
 		if genCount >= COLUMN_GENERATION_LIMIT then
 			rotateColumnGenerations()
 		end
 
-		genHeight[key] = agedHeight
-		genBiome[key] = agedBiome
-		genTop[key] = agedTop
-		genUnder[key] = agedUnder
-		genVariant[key] = agedVariant
-		genWater[key] = agedWater
+		genHeight[shard][key] = agedHeight
+		genBiome[shard][key] = agedBiome
+		genTop[shard][key] = agedTop
+		genUnder[shard][key] = agedUnder
+		genVariant[shard][key] = agedVariant
+		genWater[shard][key] = agedWater
 		genCount += 1
 
 		Profiler.count("Terrain.columnPromoted")
@@ -223,12 +243,13 @@ local function getGeneratedColumn(blockX, blockZ)
 		water = FLOOR_Y
 	end
 
-	genHeight[key] = height
-	genBiome[key] = biome
-	genTop[key] = top
-	genUnder[key] = under
-	genVariant[key] = variant
-	genWater[key] = water
+	-- Indexed afresh: the sample above may have rotated the generations.
+	genHeight[shard][key] = height
+	genBiome[shard][key] = biome
+	genTop[shard][key] = top
+	genUnder[shard][key] = under
+	genVariant[shard][key] = variant
+	genWater[shard][key] = water
 	genCount += 1
 
 	Profiler.count("Terrain.columnSampled")
@@ -243,20 +264,13 @@ end
 
 -- Drops every cached column (benchmark cold starts). Pure cache: safe any time.
 function GeneratedColumns.clear()
-	table.clear(genHeight)
-	table.clear(genBiome)
-	table.clear(genTop)
-	table.clear(genUnder)
-	table.clear(genVariant)
-	table.clear(genWater)
+	for _, field in ipairs({ genHeight, genBiome, genTop, genUnder, genVariant, genWater,
+		oldHeight, oldBiome, oldTop, oldUnder, oldVariant, oldWater }) do
+		for _, shard in ipairs(field) do
+			table.clear(shard)
+		end
+	end
 	genCount = 0
-
-	table.clear(oldHeight)
-	table.clear(oldBiome)
-	table.clear(oldTop)
-	table.clear(oldUnder)
-	table.clear(oldVariant)
-	table.clear(oldWater)
 	oldGenCount = 0
 	-- Depends on the seed (TerrainManager:Reseed).
 	villageHeight = nil

@@ -40,6 +40,9 @@
         "WorldBorderClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/WorldBorderClient.client.lua"
         },
+        "AimFacing": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/AimFacing.client.lua"
+        },
         "BiomeSky": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/BiomeSky.client.lua"
         },
@@ -1580,14 +1583,8 @@
         "WormyHorror": {
           "$path": "src/ServerScriptService/Creatures/WormyHorror.lua"
         },
-        "RabbicCleric": {
-          "$path": "src/ServerScriptService/Creatures/RabbicCleric.lua"
-        },
         "FootedPiranha": {
           "$path": "src/ServerScriptService/Creatures/FootedPiranha.lua"
-        },
-        "BearidWizard": {
-          "$path": "src/ServerScriptService/Creatures/BearidWizard.lua"
         },
         "PitDevil": {
           "$path": "src/ServerScriptService/Creatures/PitDevil.lua"
@@ -1597,18 +1594,6 @@
         },
         "Longleg": {
           "$path": "src/ServerScriptService/Creatures/Longleg.lua"
-        },
-        "OgreBrute": {
-          "$path": "src/ServerScriptService/Creatures/OgreBrute.lua"
-        },
-        "CatMagician": {
-          "$path": "src/ServerScriptService/Creatures/CatMagician.lua"
-        },
-        "GoatShaman": {
-          "$path": "src/ServerScriptService/Creatures/GoatShaman.lua"
-        },
-        "TigerBlademaster": {
-          "$path": "src/ServerScriptService/Creatures/TigerBlademaster.lua"
         },
         "ZombieRat": {
           "$path": "src/ServerScriptService/Creatures/ZombieRat.lua"
@@ -1633,9 +1618,6 @@
         },
         "SpottedDemon": {
           "$path": "src/ServerScriptService/Creatures/SpottedDemon.lua"
-        },
-        "WerewolfLord": {
-          "$path": "src/ServerScriptService/Creatures/WerewolfLord.lua"
         },
         "VoxelMoves": {
           "$path": "src/ServerScriptService/Creatures/VoxelMoves.lua"
@@ -1733,6 +1715,36 @@
         "Scarecrow": {
           "$path": "src/ServerScriptService/Creatures/Scarecrow.lua"
         },
+        "Goblin": {
+          "$path": "src/ServerScriptService/Creatures/Goblin.lua"
+        },
+        "GoblinBomber": {
+          "$path": "src/ServerScriptService/Creatures/GoblinBomber.lua"
+        },
+        "GoblinOgre": {
+          "$path": "src/ServerScriptService/Creatures/GoblinOgre.lua"
+        },
+        "Mudmask": {
+          "$path": "src/ServerScriptService/Creatures/Mudmask.lua"
+        },
+        "MudmaskBrute": {
+          "$path": "src/ServerScriptService/Creatures/MudmaskBrute.lua"
+        },
+        "Zombie": {
+          "$path": "src/ServerScriptService/Creatures/Zombie.lua"
+        },
+        "FrozenZombie": {
+          "$path": "src/ServerScriptService/Creatures/FrozenZombie.lua"
+        },
+        "Husk": {
+          "$path": "src/ServerScriptService/Creatures/Husk.lua"
+        },
+        "SkeletonArcher": {
+          "$path": "src/ServerScriptService/Creatures/SkeletonArcher.lua"
+        },
+        "SkeletonWarrior": {
+          "$path": "src/ServerScriptService/Creatures/SkeletonWarrior.lua"
+        },
         "ThornbackBoar": {
           "$path": "src/ServerScriptService/Creatures/ThornbackBoar.lua"
         },
@@ -1826,9 +1838,6 @@
         "AxeGolem": {
           "$path": "src/ServerScriptService/Creatures/AxeGolem.lua"
         },
-        "LemurianWarrior": {
-          "$path": "src/ServerScriptService/Creatures/LemurianWarrior.lua"
-        },
         "HandlessNorg": {
           "$path": "src/ServerScriptService/Creatures/HandlessNorg.lua"
         },
@@ -1837,9 +1846,6 @@
         },
         "Cannon": {
           "$path": "src/ServerScriptService/Creatures/Cannon.lua"
-        },
-        "CatMonk": {
-          "$path": "src/ServerScriptService/Creatures/CatMonk.lua"
         },
         "GreenRaptor": {
           "$path": "src/ServerScriptService/Creatures/GreenRaptor.lua"

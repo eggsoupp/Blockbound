@@ -126,6 +126,13 @@ A new kind is a Kinds row, a palette and a design of the same id. Check it
 with `/bbstructures` (determinism, spacing, cost) and
 `/tp structure <name> [inside]`.
 
+The kit's `finish` guards every design against its own randomness (see
+LandmarkKit FINISHING): loose solid pieces are dropped, a chest or post
+drawn over moves to a free spot, and an underground room that cannot be
+walked out of gets a stair dug to its cave. Designs still keep chests and
+doors where they can be reached: a diagonal door is a cell with a roof at
+head height, and an oval room's corners are rock.
+
 Underground structures are three more layers (`cave = true`): `CaveSmall`
 (a camp per cave area: Designs/CaveCamps), `CaveMid` (Miner's Outpost,
 Sunken Shrine, Smugglers' Den: Designs/CaveHalls) and `Mine` (the
@@ -169,7 +176,14 @@ floors), filled when their chunk is first drawn (`shownAt`, set by
 ChunkBuilder) or later only out of every player's sight, and put away out of
 sight. Where a creature lives is its own `spawnBiomes` (biome, landform,
 cave biome or "Caves"); every number is `EnemyConfig.Spawning`. Wild enemies
-have no give-up timer: the spawner owns them.
+have no give-up timer: the spawner owns them. A pack may bring others along
+(`escort = { { name, chance, count } }`: a goblin pack its Bomber and Ogre),
+never at a landmark post, whose garrison list decides alone.
+
+New creature models are solid meshes, not unions: a VoxLib design (`unit = 2`
+for 0.1-stud voxels) -> `assets/voxel-creatures/meshes/voxmesh.py` (Blender,
+headless) -> group Model + palette Decal -> `source/BuildMeshRig.lua` in
+Studio. See `assets/voxel-creatures/meshes/README.md`.
 
 When it comes out is data too (EnemyConfig's WHEN): `spawnTime` "Day" /
 "Night", `stormWeight`, and keyed `spawnBiomes` entries giving one place its
@@ -240,7 +254,9 @@ awakened there; IslandLobby keeps and saves it as the plot's `Backdrop`.
   reason `ChunkData`, `FaceCulling`, `ColumnVisibility` and `ChunkMesher`
   keep their own copies of `chunkKey` / `isChunkInBounds` / `normalizeCell`
   / `cellOf`, identical to TerrainGrid. Do the same for any new per-block
-  path, and keep the copies identical.
+  path, and keep the copies identical. `NoiseField` (plane-specialised) and
+  `CaveMap` likewise keep copies of `ReplicatedStorage.Perlin`'s noise:
+  bit-identical arithmetic, keep them so.
 - Localise module functions at the top of a module
   (`local isPresentInData = ChunkData.isPresentInData`). Never call
   `Module.fn` in a hot loop.
@@ -248,6 +264,24 @@ awakened there; IslandLobby keeps and saves it as the plot's `Backdrop`.
   code. The terrain comments explain each existing cache, pool and
   schedule. Read them before changing one.
 - Chunk containers must stay Models, not Folders. See ChunkBuilder.
+- **Nothing in chunk generation may run long between slices.** Anything that
+  can take more than a few ms in one call either takes the `slice` (cave
+  plans through `plan.slice`/`breathe`, cave records every 4 columns,
+  StructureRegistry candidates every 4 sampled cells, LandmarkKit every 24
+  column reads) or is warmed in slices first (lake cells:
+  `BiomeMap.prepareArea`, called by ChunkBuilder before the columns). A
+  first-time computation hidden inside a per-column call (a lake survey,
+  14-20 ms) is a frame spike nobody sees in the averages.
+- **No huge single tables in a cache.** A Luau table rehashes everything
+  when it outgrows a power of two: six parallel 65k-entry tables cost 12 ms
+  in one insert. GeneratedColumns shards its column cache 64 ways for this.
+- Gameplay code must never build terrain data unsliced for a whole cave or
+  site: `CaveMap.getCandidatesInChunk` builds only that chunk's nodes (it
+  used to read every chunk a colossal cave crosses: 300-500 ms in one
+  spawner pass). EnemySpawner passes stop filling sites after 4 ms.
+- Unload time is charged to the generation allowance
+  (ChunkStreaming.processPendingUnloads), so an unload and a full allowance
+  of generation do not stack in one frame.
 
 ## Checks
 

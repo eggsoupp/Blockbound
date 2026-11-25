@@ -14,8 +14,8 @@
 	So this walks the PlayerGui once and rewrites the FAMILY on everything it
 	finds, then keeps watching for whatever appears afterwards.
 
-	A label with the attribute KeepFont = true is left alone (the "Interact"
-	text and landmark headers, which match a reference look).
+	A label with the attribute KeepFont = true is left alone (InteractClient's
+	world labels, which set their own faces from InteractStyle).
 
 	IT CHANGES THE FAMILY AND NOTHING ELSE
 

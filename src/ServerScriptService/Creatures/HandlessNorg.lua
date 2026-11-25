@@ -1,5 +1,5 @@
 --[[
-	Handless Norg - a tusked purple blob of the Corruption with no hands and a
+	Gulpmaw (id HandlessNorg) - a tusked purple blob of the Corruption with no hands and a
 	great deal of mouth. Head (mouth and tusks), legs and tail are jointed
 	(Shared.Enemies.VoxelRigs.HandlessNorg).
 

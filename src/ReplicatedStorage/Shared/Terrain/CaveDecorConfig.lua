@@ -571,7 +571,7 @@ CaveDecorConfig.Biomes = {
 		-- The damp set the Swamp's caves had, at a lower density. The Swamp no
 		-- longer generates, and its caves were the only source of Spores.
 		{ type = "SporePod", density = 0.02, patchBlocks = 12, patchCoverage = 0.14, minDepth = 10 },
-		{ type = "GlowingMushroom", density = 0.035, patchBlocks = 10, patchCoverage = 0.14 },
+		-- No GlowingMushroom: glowing mushrooms belong to the Glowshroom Grotto.
 		{ type = "HangingRoots", density = 0.07, patchBlocks = 10, patchCoverage = 0.22, maxDepth = 60 },
 	},
 

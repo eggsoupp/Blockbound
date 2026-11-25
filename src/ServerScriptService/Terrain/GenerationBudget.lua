@@ -129,6 +129,17 @@ local function chunkCpuSpent(ctx)
 end
 
 --[[
+	Below this much work since the last check, a check that would change
+	nothing returns at once: the generators now offer to yield every few
+	columns of a cave and every tunnel segment of a plan, and the full
+	accounting below on every offer cost more than the work between them.
+	The time is not lost - the next full check charges everything since
+	sliceStart - so the totals, the budget and the sliceMs maximum are what
+	they were; urgency is re-read at most this much work later.
+]]
+local FAST_PATH_SECONDS = 0.0003
+
+--[[
 	Yields when THIS FRAME's shared allowance is gone - not when this chunk has
 	had its turn.
 
@@ -139,6 +150,13 @@ end
 local function yieldIfOverBudget(ctx)
 	local now = os.clock()
 	local spent = now - ctx.sliceStart
+
+	if spent < FAST_PATH_SECONDS then
+		local job = ctx.job
+		if (not job or job.urgent or urgentGenerations <= 0) and spent < budgetRemaining() then
+			return
+		end
+	end
 
 	ctx.cpu += spent
 	chargeBudget(spent)

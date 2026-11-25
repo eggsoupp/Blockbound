@@ -46,6 +46,102 @@ local Perlin = require(ReplicatedStorage:WaitForChild("Perlin"))
 
 local PERIOD = 256
 
+--[[
+	ReplicatedStorage.Perlin's noise, copied here on purpose, for a field's
+	constant plane.
+
+	Every sample of every field ends here, several per column. Calling
+	Perlin:noise across modules cannot be inlined, and it redid the plane's
+	share of the work - its floor, its lattice row, its fade - on every call,
+	though a field's plane never changes. A field works that out once
+	(NoiseField.new) and this does the rest with exactly Perlin's arithmetic in
+	exactly Perlin's order, so every value is bit for bit what Perlin:noise
+	returns for (x, plane, z). Keep it identical to Perlin.lua.
+]]
+local perm = Perlin.p
+local floor = math.floor
+local band = bit32.band
+
+local function grad(hash, x, y, z)
+	local h = hash % 12
+	local u, v
+
+	if h < 4 then
+		u, v = x, y
+	elseif h < 8 then
+		u, v = x, z
+	else
+		u, v = y, z
+	end
+
+	if h % 2 == 1 then
+		u = -u
+	end
+	if h % 4 >= 2 then
+		v = -v
+	end
+
+	return u + v
+end
+
+local function fade(t)
+	return t * t * t * (t * (t * 6 - 15) + 10)
+end
+
+local function lerp(t, a, b)
+	return a + t * (b - a)
+end
+
+-- Perlin:noise(x, plane, z), given the plane's lattice row `yi`, its
+-- fraction `y`, `y1` = y - 1 and `v` = fade(y).
+local function planeNoise(x, z, yi, y, y1, v)
+	local fx = floor(x)
+	local fz = floor(z)
+
+	local xi = band(fx, 255)
+	local zi = band(fz, 255)
+
+	x -= fx
+	z -= fz
+
+	local u = fade(x)
+	local w = fade(z)
+
+	local A = perm[xi] + yi
+	local AA = perm[A] + zi
+	local AB = perm[A + 1] + zi
+
+	local B = perm[xi + 1] + yi
+	local BA = perm[B] + zi
+	local BB = perm[B + 1] + zi
+
+	local x1 = x - 1
+	local z1 = z - 1
+
+	return lerp(w,
+		lerp(v,
+			lerp(u,
+				grad(perm[AA], x, y, z),
+				grad(perm[BA], x1, y, z)
+			),
+			lerp(u,
+				grad(perm[AB], x, y1, z),
+				grad(perm[BB], x1, y1, z)
+			)
+		),
+		lerp(v,
+			lerp(u,
+				grad(perm[AA + 1], x, y, z1),
+				grad(perm[BA + 1], x1, y, z1)
+			),
+			lerp(u,
+				grad(perm[AB + 1], x, y1, z1),
+				grad(perm[BB + 1], x1, y1, z1)
+			)
+		)
+	)
+end
+
 -- About 31.7 degrees. Deliberately not a nice fraction of a right angle: the
 -- point is that no run of the lattice ever lines up with an axis.
 local ROTATION_COS = 0.8508
@@ -102,10 +198,18 @@ function NoiseField.new(seed, plane, octaves, persistence, lacunarity, span, rot
 		room = PERIOD
 	end
 
+	-- The plane's share of Perlin:noise, worked out once (see planeNoise).
+	local planeFloor = floor(plane or 0)
+	local planeY = (plane or 0) - planeFloor
+
 	return setmetatable({
 		offsetX = rng:NextNumber(0, room),
 		offsetZ = rng:NextNumber(0, room),
 		plane = plane,
+		planeYi = band(planeFloor, 255),
+		planeY = planeY,
+		planeY1 = planeY - 1,
+		planeV = fade(planeY),
 		octaves = octaves,
 		persistence = persistence or 0.5,
 		lacunarity = lacunarity,
@@ -129,7 +233,7 @@ function NoiseField:sample(x, z, scale)
 	local baseX = sx * cos - sz * sin + self.offsetX
 	local baseZ = sx * sin + sz * cos + self.offsetZ
 
-	local plane = self.plane
+	local yi, y, y1, v = self.planeYi, self.planeY, self.planeY1, self.planeV
 	local persistence = self.persistence
 	local lacunarity = self.lacunarity
 
@@ -139,7 +243,7 @@ function NoiseField:sample(x, z, scale)
 	local normalizer = 0.0
 
 	for _ = 1, self.octaves do
-		total += Perlin:noise(baseX * frequency, plane, baseZ * frequency) * amplitude
+		total += planeNoise(baseX * frequency, baseZ * frequency, yi, y, y1, v) * amplitude
 		normalizer += amplitude
 		amplitude *= persistence
 		frequency *= lacunarity
@@ -227,7 +331,7 @@ function NoiseField:ridged(x, z, scale, gain)
 
 	gain = gain or 2.0
 
-	local plane = self.plane
+	local yi, y, y1, v = self.planeYi, self.planeY, self.planeY1, self.planeV
 	local persistence = self.persistence
 	local lacunarity = self.lacunarity
 
@@ -238,7 +342,7 @@ function NoiseField:ridged(x, z, scale, gain)
 	local weight = 1.0
 
 	for _ = 1, self.octaves do
-		local n = Perlin:noise(baseX * frequency, plane, baseZ * frequency)
+		local n = planeNoise(baseX * frequency, baseZ * frequency, yi, y, y1, v)
 
 		n = 1 - (if n < 0 then -n else n)
 		n *= n

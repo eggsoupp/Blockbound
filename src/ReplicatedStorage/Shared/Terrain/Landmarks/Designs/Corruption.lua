@@ -123,9 +123,11 @@ local function arcade(K, x0, z0, x1, z1)
 			end
 		end
 	end
+	-- Whole from the ground: on a corner the ruin had lowered, a pinnacle
+	-- set on the roof line hung in the air.
 	for _, x in ipairs({ x0, x1 }) do
 		for _, z in ipairs({ z0, z1 }) do
-			K:set(x, 5, z, "Base")
+			K:box(x, 0, z, x, 5, z, "Base")
 			K:set(x, 6, z, "Rune")
 		end
 	end

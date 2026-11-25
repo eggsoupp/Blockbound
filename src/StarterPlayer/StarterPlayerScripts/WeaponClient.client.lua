@@ -241,7 +241,16 @@ for _, other in ipairs(Players:GetPlayers()) do
 end
 
 -- Only input is sent. The client cannot choose damage, combo index or targets.
+local UserInputService = game:GetService("UserInputService")
+local MenuState = require(Shared:WaitForChild("UI"):WaitForChild("MenuState"))
 local held = nil
+-- The server keeps swinging for as long as it was last told "down".
+local function letGo()
+	if held and held.down then
+		held.down = false
+		WeaponInput:FireServer(held.tool, false)
+	end
+end
 local function putAway()
 	if not held then return end
 	WeaponInput:FireServer(held.tool, false)
@@ -251,17 +260,38 @@ end
 local function takeOut(tool)
 	if not WeaponConfig.get(itemNameFor(tool)) then return end
 	putAway()
-	held = {tool = tool, connections = {
+	held = {tool = tool, down = false}
+	held.connections = {
 		-- No swings in the air: FlightClient marks the character Flying, and a
 		-- swing held when take-off happens is let go (abilities still cast).
 		tool.Activated:Connect(function()
 			local character = tool.Parent
 			if character and character:GetAttribute("Flying") == true then return end
+			if held and held.tool == tool then held.down = true end
 			WeaponInput:FireServer(tool, true)
 		end),
-		tool.Deactivated:Connect(function() WeaponInput:FireServer(tool, false) end),
-	}}
+		tool.Deactivated:Connect(letGo),
+	}
 end
+
+--[[
+	Tool.Deactivated never fires when the button comes up over a GUI (a window
+	opening under the cursor, a hotbar slot, a button clicked mid-swing): the
+	server was left holding the button and swung on its own until the next
+	click. Every way a hold can end lets go here too. InputEnded is not
+	filtered by `processed` on purpose: a release over a GUI is still one.
+]]
+UserInputService.InputEnded:Connect(function(input)
+	-- Mouse only: a touch ending may be another finger (the thumbstick).
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		letGo()
+	end
+end)
+UserInputService.WindowFocusReleased:Connect(letGo)
+MenuState.Changed:Connect(function(_, _, anyOpen)
+	if anyOpen then letGo() end
+end)
+
 local function watchCharacter(character)
 	putAway()
 	for _, child in ipairs(character:GetChildren()) do
@@ -298,8 +328,6 @@ if player.Character then watchCharacter(player.Character) end
 	character is the client's to move, so the dash and its clip replicate the
 	same way walking does. The streak is the slash pack's wind trail again.
 ]]
-local UserInputService = game:GetService("UserInputService")
-local MenuState = require(Shared:WaitForChild("UI"):WaitForChild("MenuState"))
 
 local DASH = {
 	speed = 64,

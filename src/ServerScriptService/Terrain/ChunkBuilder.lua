@@ -527,6 +527,24 @@ local function generateChunk(cx, cz, job)
 	local minBlockX = cx * CHUNK_SIZE
 	local minBlockZ = cz * CHUNK_SIZE
 
+	local function slice()
+		yieldIfOverBudget(ctx)
+	end
+
+	-- The column source's costly cells first (BiomeMap: lakes), in slices: a
+	-- column meeting a new lake cell otherwise surveyed it inside one sample.
+	-- Three chunks out, as far as the cave records and structure planning
+	-- below read columns; a lake cell is hundreds of blocks, so that is
+	-- seldom more than one extra cell.
+	if ColumnSource.prepareArea then
+		local margin = 3 * CHUNK_SIZE
+		ColumnSource.prepareArea(
+			minBlockX - margin, minBlockZ - margin,
+			minBlockX + CHUNK_SIZE - 1 + margin, minBlockZ + CHUNK_SIZE - 1 + margin,
+			slice
+		)
+	end
+
 	for cell = 1, CHUNK_AREA do
 		local index = cell - 1
 		local blockX = minBlockX + index // CHUNK_SIZE
@@ -565,10 +583,6 @@ local function generateChunk(cx, cz, job)
 		chunk gets the shared empty record back in a few hash lookups; one a
 		cave crosses carves in time slices like everything else.
 	]]
-	local function slice()
-		yieldIfOverBudget(ctx)
-	end
-
 	local caveRecord = nil
 	if CAVES_ENABLED then
 		phaseStart = chunkCpuSpent(ctx)
@@ -808,6 +822,7 @@ local function generateChunk(cx, cz, job)
 	-- them never shows.
 	phaseStart = chunkCpuSpent(ctx)
 	model.Parent = TerrainRoot
+	Profiler.sample("Terrain.gen.6aParentMs", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 	-- When players could first see it: EnemySpawner fills a new chunk's spawn
 	-- site at once, so its creatures arrive with the ground.
 	data.shownAt = os.clock()
@@ -856,6 +871,8 @@ local function unloadChunk(cx, cz)
 	if data.model then
 		data.model.Parent = nil
 	end
+	local detachedAt = os.clock()
+	Profiler.sample("Terrain.unload.detachMs", (detachedAt - startedAt) * 1000, "ms")
 
 	for by, bucket in pairs(data.layerParts) do
 		for i = #bucket, 1, -1 do
@@ -873,12 +890,17 @@ local function unloadChunk(cx, cz)
 		releasePart(part)
 	end
 	table.clear(data.retiring)
+	local releasedAt = os.clock()
+	Profiler.sample("Terrain.unload.releaseMs", (releasedAt - detachedAt) * 1000, "ms")
 
 	if data.model then
 		data.model:Destroy()
 	end
+	local destroyedAt = os.clock()
+	Profiler.sample("Terrain.unload.destroyMs", (destroyedAt - releasedAt) * 1000, "ms")
 
 	clearChunkWater(data)
+	Profiler.sample("Terrain.unload.waterMs", (os.clock() - destroyedAt) * 1000, "ms")
 
 	--[[
 		A chunk is not split across frames: its Parts leave together, so each

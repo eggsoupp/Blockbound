@@ -436,6 +436,16 @@ MenuState.Changed:Connect(function(_, _, anyOpen)
 	end
 end)
 
+-- Tool.Deactivated is skipped when the button comes up over a GUI, which left
+-- the axe chopping on its own. Any mouse release ends the hold, GUI or not.
+local UserInputService = game:GetService("UserInputService")
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		stopChopping()
+	end
+end)
+UserInputService.WindowFocusReleased:Connect(stopChopping)
+
 local tracked = setmetatable({}, { __mode = "k" })
 
 local function trackTool(tool: Tool)

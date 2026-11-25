@@ -121,7 +121,9 @@ function CaveHalls.MinersOutpost(K)
 	K:set(K:int(-3, 3), 0, K:int(2, 5), "Cart")
 	K:set(-4, 0, rz - 4, "Torch")
 	K:set(4, 0, rz - 4, "Torch")
-	K:chest(K:pick({ -rx + 4, rx - 4 }), 0, rz - 4, "Stash", 0)
+	-- A step further in than the corner: the room's wobbling rim can come
+	-- in that far (rx - 4 sat on the very edge of the oval).
+	K:chest(K:pick({ -rx + 5, rx - 5 }), 0, rz - 4, "Stash", 0)
 	K:scatter(K:int(6, 9), { "Crate", "Barrel", "OrePile", "Firewood", "Strongbox", "Lamp" }, -rx + 2, z1 + 2, rx - 2, rz - 2)
 	if has(K, "Ember") then
 		for _ = 1, K:int(2, 4) do
@@ -274,12 +276,25 @@ function CaveHalls.SmugglersDen(K)
 	K:chest(lx0 + 3, deck + 1, lz0 + 1, "Stash", 0)
 	K:set(lx1 - 1, deck + 1, lz1, "Lamp")
 
-	-- Their takings, and the hoard at the very back.
-	local hx = K:pick({ rx - 4, -rx + 4 })
+	-- Their takings, and the hoard at the very back: in a back corner, but
+	-- inside the oval (rx - 4 there was out in the rock, a sealed pocket).
+	local hz = -rz + 3
+	local reach = math.floor((rx + 0.5) * math.sqrt(1 - (hz / (rz + 0.5)) ^ 2)) - 3
+	-- On the side away from the lookout ledge, not under its deck.
+	local hx = (if lx0 + 3 < 0 then 1 else -1) * math.clamp(reach, 2, rx - 4)
 	K:chest(hx, 0, -rz + 3, "Hoard", 0)
 	K:set(hx - 1, 0, -rz + 3, "Treasure")
 	K:set(hx + 1, 0, -rz + 3, "Treasure")
 	K:set(hx, 0, -rz + 5, "Strongbox")
+	-- Partition boards boxing the takings into a nook, open to the hall.
+	for _, x in ipairs({ hx - 3, hx + 3 }) do
+		for z = -rz + 2, -rz + 5 do
+			local tall = if z == -rz + 5 then 2 else 3
+			for y = 0, tall - 1 do
+				K:set(x, y, z, "Wall")
+			end
+		end
+	end
 	for _ = 1, K:int(3, 5) do
 		local x, z = K:int(-rx + 3, rx - 3), K:int(-rz + 4, bz - 3)
 		local tall = K:int(1, 2)

@@ -25,6 +25,11 @@ end
 local function fireRing(K, x, z, stone)
 	K:disc(x, -1, z, 1, stone or "Stone")
 	K:set(x, 0, z, "Fire")
+	-- Somewhere to sit by it.
+	if K:chance(0.7) then
+		local side = K:pick({ -1, 1 })
+		K:set(x + side * 2, 0, z, "Seat", if side < 0 then 1 else 3)
+	end
 end
 
 -- The first solid cell above (x, y, z), or nil within `reach`.

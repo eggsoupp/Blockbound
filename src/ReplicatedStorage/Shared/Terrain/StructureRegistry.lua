@@ -654,12 +654,10 @@ local function patchWeight(entry, blockX, blockZ)
 end
 
 --[[
-	Every candidate whose origin lies inside chunk (cx, cz), post density roll
-	and post validation. Cached, because neighbouring chunks ask for the same
-	list during overlap resolution.
+	The cached list for a chunk key, from either generation (an aged one is
+	promoted), or nil.
 ]]
-local function getCandidates(cx, cz)
-	local key = chunkKeyOf(cx, cz)
+local function cachedCandidates(key)
 	local cached = candidateCache[key]
 	if cached then
 		return cached
@@ -679,8 +677,28 @@ local function getCandidates(cx, cz)
 		candidateCacheCount += 1
 		return aged
 	end
+	return nil
+end
+
+--[[
+	Every candidate whose origin lies inside chunk (cx, cz), post density roll
+	and post validation. Cached, because neighbouring chunks ask for the same
+	list during overlap resolution.
+
+	`slice`, from prepare only, is called between definitions and every few
+	sampled cells, and may yield: one chunk's list measured up to 12 ms in one
+	piece. A list another caller finished during a yield wins, so every caller
+	holds the same candidate tables (isAccepted memoises on them).
+]]
+local function getCandidates(cx, cz, slice)
+	local key = chunkKeyOf(cx, cz)
+	local cached = cachedCandidates(key)
+	if cached then
+		return cached
+	end
 
 	local list = {}
+	local sampledCells = 0
 
 	--[[
 		A place made of repeats of one template (the Island place's plots): a
@@ -823,11 +841,29 @@ local function getCandidates(cx, cz)
 										table.insert(list, candidate)
 									end
 								end
+
+								-- A cell can read a few dozen columns nobody has
+								-- sampled yet (footprintIsValid), each up to a
+								-- tenth of a millisecond cold.
+								sampledCells += 1
+								if slice and sampledCells % 4 == 0 then
+									slice()
+								end
 							end
 						end
 					end
 				end
 			end
+		end
+		if slice then
+			slice()
+		end
+	end
+
+	if slice then
+		local raced = cachedCandidates(key)
+		if raced then
+			return raced
 		end
 	end
 
@@ -1215,6 +1251,73 @@ local function seatHeight(entry, candidate, writer, minX, maxX, minZ, maxZ)
 	return if best < lowest then lowest else best
 end
 
+--[[
+	What every copy of `template` placed by `entry` starts as, or false for a
+	template with no part.
+
+	Ground cover never casts a shadow. Measured on the same route: a desert
+	arrival averaged 40.8 ms a frame with flowers, rocks and logs casting,
+	24.2 ms with them not - the same as with no ground cover at all. Every new
+	caster is more shadow-map work while chunks stream in, and a flower's
+	shadow is too small to see.
+
+	Anchoring, touch, shadow, tags, the Health value and stripping scripts used
+	to be done to every placed copy, part by part. None of it depends on where
+	the copy goes or how it is scaled, so it is done once here, to a copy that
+	is kept out of the world, and placements clone that instead: the same
+	model, without a pass over its descendants each time. Kept on the entry, so
+	a new init (new entries) starts again.
+]]
+local function prototypeFor(entry, template)
+	local prototypes = entry.prototypes
+	if not prototypes then
+		prototypes = {}
+		entry.prototypes = prototypes
+	end
+	local prototype = prototypes[template]
+	if prototype ~= nil then
+		return prototype
+	end
+
+	prototype = template:Clone()
+	local primary = prototype.PrimaryPart or prototype:FindFirstChildWhichIsA("BasePart")
+	if not primary then
+		prototype:Destroy()
+		prototypes[template] = false
+		return false
+	end
+	prototype.PrimaryPart = primary
+
+	local castShadow = options.castStructureShadows and not entry.groundCover
+	for _, descendant in ipairs(prototype:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanTouch = false
+			descendant.CastShadow = castShadow
+			if entry.tag then
+				CollectionService:AddTag(descendant, entry.tag)
+			end
+			if entry.groundCover then
+				CollectionService:AddTag(descendant, GROUND_COVER_TAG)
+			end
+		elseif descendant:IsA("Script") or descendant:IsA("LocalScript") then
+			descendant:Destroy()
+		end
+	end
+
+	if entry.health ~= nil then
+		local health = prototype:FindFirstChild("Health")
+		if not health or not health:IsA("IntValue") then
+			health = Instance.new("IntValue")
+			health.Name = "Health"
+			health.Parent = prototype
+		end
+	end
+
+	prototypes[template] = prototype
+	return prototype
+end
+
 local function placeModel(candidate, writer)
 	local entry = candidate.entry
 
@@ -1233,13 +1336,11 @@ local function placeModel(candidate, writer)
 		return
 	end
 
-	local model = template:Clone()
-	local primary = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
-	if not primary then
-		model:Destroy()
+	local prototype = prototypeFor(entry, template)
+	if not prototype then
 		return
 	end
-	model.PrimaryPart = primary
+	local model = prototype:Clone()
 
 	--[[
 		A little variation in size, so a stand of one model does not read as the
@@ -1329,30 +1430,7 @@ local function placeModel(candidate, writer)
 			else math.max(1, math.floor(entry.health))
 	end
 
-	--[[
-		Ground cover never casts a shadow. Measured on the same route: a desert
-		arrival averaged 40.8 ms a frame with flowers, rocks and logs casting,
-		24.2 ms with them not - the same as with no ground cover at all. Every
-		new caster is more shadow-map work while chunks stream in, and a
-		flower's shadow is too small to see.
-	]]
-	local castShadow = options.castStructureShadows and not entry.groundCover
-	for _, descendant in ipairs(model:GetDescendants()) do
-		if descendant:IsA("BasePart") then
-			descendant.Anchored = true
-			descendant.CanTouch = false
-			descendant.CastShadow = castShadow
-			if entry.tag then
-				CollectionService:AddTag(descendant, entry.tag)
-			end
-			if entry.groundCover then
-				CollectionService:AddTag(descendant, GROUND_COVER_TAG)
-			end
-		elseif descendant:IsA("Script") or descendant:IsA("LocalScript") then
-			descendant:Destroy()
-		end
-	end
-
+	-- Anchoring, shadows, tags and scripts came with the prototype.
 	writer.addModel(model)
 end
 
@@ -1462,7 +1540,7 @@ function StructureRegistry.prepare(cx, cz, slice)
 
 	for ox = cx - 2, cx + 2 do
 		for oz = cz - 2, cz + 2 do
-			getCandidates(ox, oz)
+			getCandidates(ox, oz, slice)
 			if slice then
 				slice()
 			end

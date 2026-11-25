@@ -372,7 +372,8 @@ Gait.add = add
 	  cycle, duty, lift   studs per stride, planted share, foot lift (studs)
 	  full                studs/second that counts as fully walking
 	  limbs               name -> { upper, lower, foot?, bend?, phase,
-	                      front = true for the forward set }
+	                      front = true for the forward set, lift = a scale on
+	                      `lift` for this limb (a knuckle swung higher) }
 	  sway, twist         body roll and yaw per stride (degrees)
 	  chest, counter      a spine joint twisted against the hips (degrees)
 	  head, look          head joint; { maxYaw, maxPitch } to watch players
@@ -380,6 +381,7 @@ Gait.add = add
 	  breathe             { joint, degrees } at rest
 	  comfort             how straight a planted leg may get (0..1)
 	  toe                 foot tilt for limbs with a foot part (degrees)
+	  surge               lean per stud/s^2 of speed change (0.7; 0 for none)
 
 	The body height and pitch come from the planted feet (Gait.drop), the
 	limbs are bent to their feet after any clip (Gait.place), and a clip's
@@ -398,6 +400,7 @@ function Gait.walker(cfg)
 		for name, l in pairs(cfg.limbs) do
 			local leg = Gait.leg(rig, l[1], l[2], l[3], l[4])
 			leg.phase, leg.front = l.phase or 0, l.front
+			leg.liftScale = l.lift or 1
 			rig.limbs[name] = leg
 			if l.front then front += leg.hip.Z; nf += 1 else back += leg.hip.Z; nb += 1 end
 		end
@@ -429,7 +432,7 @@ function Gait.walker(cfg)
 		local sums, counts = { 0, 0 }, { 0, 0 }
 		for name, leg in pairs(rig.limbs) do
 			local phase = if fast and cfg.fast.phases and cfg.fast.phases[name] then cfg.fast.phases[name] else leg.phase
-			local fwd, up = Gait.step(p + phase, duty, stride, (gait.lift or cfg.lift) * moving)
+			local fwd, up = Gait.step(p + phase, duty, stride, (gait.lift or cfg.lift) * leg.liftScale * moving)
 			local target = Gait.foot(leg, fwd, up, 0, travelDir)
 			rig.feet[name] = target
 			if up == 0 then
@@ -447,13 +450,27 @@ function Gait.walker(cfg)
 		end
 		rig.rock, rig.moving, rig.w, rig.lean, rig.height = rock, moving, w, lean, height
 
+		-- Weight: it leans into a start and rocks back on a stop (the change
+		-- in speed, overshooting a little), and sinks on landing from a fall
+		-- or a leap and springs back.
+		local accel = (travel - (rig.lastTravel or travel)) / math.max(dt, 1 / 240)
+		rig.lastTravel = travel
+		local surge = Gait.spring(rig, "surge", math.clamp(accel * (cfg.surge or 0.7), -8, 8), 2.5, 0.55, dt)
+		local fall = ctx.vy or 0
+		local land = Gait.spring(rig, "land", 0, 2.5, 0.45, dt)
+		if (rig.falling or 0) < -12 and fall > -3 then
+			rig.springs.land.v -= math.clamp((-(rig.falling or 0) - 10) * 0.25, 0, 6)
+		end
+		rig.falling = fall
+		rig.surge = surge
+
 		local sway = cfg.sway or 3
 		add(out, "Root", {
-			rock + breath * 0.5 * idle,
+			rock + breath * 0.5 * idle - surge,
 			math.sin(w) * (cfg.twist or 4) * moving + Gait.wander(t * 0.4, 1) * 4 * idle,
 			math.sin(w) * sway * moving + lean + Gait.wander(t * 0.5, 2) * 2 * idle,
 			Gait.wander(t * 0.5, 2) * 0.06 * idle,
-			height / (rig.scale or 1) + breath * 0.02 * idle,
+			height / (rig.scale or 1) + breath * 0.02 * idle + land,
 			0,
 		})
 		if cfg.chest then
@@ -468,7 +485,7 @@ function Gait.walker(cfg)
 			local yaw, pitch = Gait.look(rig, ctx, cfg.head, look[1], look[2])
 			local glance = if ctx.look then 0 else Gait.wander(t * 0.35, 3) * 30 * idle
 			add(out, cfg.head, {
-				pitch - rock * 0.7 + math.sin(w * 2 + 0.6) * (cfg.nod or 2) * moving - breath * 1.2 * idle,
+				pitch - rock * 0.7 + surge * 0.6 + math.sin(w * 2 + 0.6) * (cfg.nod or 2) * moving - breath * 1.2 * idle,
 				yaw + glance,
 				-(math.sin(w) * sway * moving + lean) * 0.8,
 			})

@@ -191,7 +191,7 @@ LandmarkConfig.Kinds = {
 				{ "Scarecrow", 3, 2, 3 },
 				{ "ZombieRat", 2, 3, 4 },
 				{ "GreenSpider", 2, 2, 3 },
-				{ "TigerBlademaster", 1, 1, 1 },
+				{ "Gorilla", 1, 1, 1 },
 			},
 		},
 	},
@@ -203,6 +203,39 @@ LandmarkConfig.Kinds = {
 				{ "BlueSlime", 2, 3, 4 },
 				{ "GreenWasp", 2, 2, 3 },
 				{ "GreenSpider", 1, 2, 2 },
+			},
+		},
+	},
+	-- The goblins' and the Mudmasks' own camps: each guarded by its own kind
+	-- only (never mixed), its big one the boss.
+	{
+		id = "GoblinCamp", name = "Goblin Camp", biome = "Plains", layer = "Small", weight = 1.2,
+		lord = "Goblin Chief",
+		garrison = {
+			boss = { "GoblinOgre" },
+			squad = {
+				{ "Goblin", 3, 3, 4 },
+				{ "GoblinBomber", 1, 1, 2 },
+			},
+		},
+	},
+	{
+		id = "MudmaskVillage", name = "Mudmask Village", biome = "Plains", layer = "Small", weight = 0.8,
+		lord = "Mudmask Chief",
+		garrison = {
+			boss = { "MudmaskBrute" },
+			squad = {
+				{ "Mudmask", 1, 3, 4 },
+			},
+		},
+	},
+	{
+		id = "MudmaskVillageLake", name = "Mudmask Village", biome = "Lakeland", layer = "Small",
+		module = "Plains", design = "MudmaskVillage", palette = "MudmaskVillage", lord = "Mudmask Chief",
+		garrison = {
+			boss = { "MudmaskBrute" },
+			squad = {
+				{ "Mudmask", 1, 3, 4 },
 			},
 		},
 	},
@@ -241,7 +274,7 @@ LandmarkConfig.Kinds = {
 			boss = { "FrostTitan", "RimewyrmDrake" },
 			squad = {
 				{ "FrostfangWolf", 3, 2, 3 },
-				{ "GoatShaman", 2, 1, 2 },
+				{ "WoollyTusker", 2, 1, 2 },
 				{ "Snowman", 2, 2, 3 },
 				{ "RimebackYeti", 1, 1, 1 },
 			},
@@ -265,9 +298,9 @@ LandmarkConfig.Kinds = {
 			boss = { "Seraph", "MoonmothMatriarch" },
 			squad = {
 				{ "Pixie", 3, 3, 4 },
-				{ "LemurianWarrior", 3, 2, 2 },
-				{ "RabbicCleric", 2, 1, 2 },
-				{ "CatMonk", 1, 1, 2 },
+				{ "StarhornUnicorn", 3, 1, 2 },
+				{ "Shrike", 2, 1, 2 },
+				{ "LumenOwl", 1, 1, 2 },
 			},
 		},
 	},
@@ -276,7 +309,7 @@ LandmarkConfig.Kinds = {
 		garrison = {
 			squad = {
 				{ "Pixie", 3, 3, 4 },
-				{ "LemurianWarrior", 2, 2, 2 },
+				{ "StarhornUnicorn", 2, 1, 2 },
 			},
 		},
 	},
@@ -362,7 +395,7 @@ LandmarkConfig.Kinds = {
 	{
 		id = "ClimberCamp", name = "Frozen Climbers' Camp", biome = "GlacialRift", layer = "CaveSmall", module = "CaveCamps",
 		garrison = { squad = {
-			{ "GlacierCrab", 3, 2, 3 }, { "BearidWizard", 2, 1, 2 }, { "BatMutant", 2, 2, 3 },
+			{ "GlacierCrab", 3, 2, 3 }, { "FrostfangWolf", 2, 1, 2 }, { "BatMutant", 2, 2, 3 },
 		} },
 	},
 	{
@@ -434,9 +467,9 @@ LandmarkConfig.Kinds = {
 		id = "DenCaves", name = "Smugglers' Den", biome = "Caves", layer = "CaveMid",
 		module = "CaveHalls", design = "SmugglersDen", lord = "Smugglers' Enforcer",
 		garrison = {
-			boss = { "CaveTroll", "TigerBlademaster" },
+			boss = { "CaveTroll", "LizardWarrior" },
 			squad = {
-				{ "TigerBlademaster", 3, 1, 2 }, { "GreenSpider", 2, 2, 3 }, { "BatMutant", 2, 2, 3 },
+				{ "LizardWarrior", 3, 1, 2 }, { "GreenSpider", 2, 2, 3 }, { "BatMutant", 2, 2, 3 },
 				{ "RockjawMole", 2, 1, 2 }, { "LanternAngler", 1, 1, 2 },
 			},
 		},
@@ -447,7 +480,7 @@ LandmarkConfig.Kinds = {
 		garrison = {
 			boss = { "RimebackYeti", "RimewyrmDrake" },
 			squad = {
-				{ "BearidWizard", 3, 1, 2 }, { "GlacierCrab", 3, 2, 3 }, { "BatMutant", 2, 2, 3 }, { "GoatShaman", 1, 1, 1 },
+				{ "FrostfangWolf", 3, 1, 2 }, { "GlacierCrab", 3, 2, 3 }, { "BatMutant", 2, 2, 3 }, { "BlizzardWraith", 1, 1, 1 },
 			},
 		},
 	},
@@ -492,7 +525,7 @@ LandmarkConfig.Kinds = {
 		garrison = {
 			boss = { "RimebackYeti" },
 			squad = {
-				{ "GlacierCrab", 3, 2, 3 }, { "BearidWizard", 2, 1, 2 }, { "BatMutant", 3, 2, 3 },
+				{ "GlacierCrab", 3, 2, 3 }, { "FrostfangWolf", 2, 1, 2 }, { "BatMutant", 3, 2, 3 },
 			},
 		},
 	},

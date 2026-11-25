@@ -3,6 +3,8 @@
 
 	The chests in the open world's structures. Walk up to one and it opens by
 	itself: your items jump out onto the floor round it, and you pick them up.
+	Not while a hostile creature is alive near it (GUARDED, below): the
+	structure's guards are beaten first.
 
 	PER PLAYER, ONCE PER WORLD
 	Each player opens each chest once for as long as this world exists (a
@@ -42,6 +44,8 @@ local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
 local GroundDrops = require(ServerScriptService:WaitForChild("GroundDrops"))
 local InventoryService = require(ServerScriptService:WaitForChild("InventoryService"))
+local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
+local EnemyConfig = require(Shared:WaitForChild("Enemies"):WaitForChild("EnemyConfig"))
 local Modules = ServerScriptService:WaitForChild("Landmarks")
 local ChestLoot = require(Modules:WaitForChild("ChestLoot"))
 local ChestModels = require(Modules:WaitForChild("ChestModels"))
@@ -282,7 +286,52 @@ local function nothingBetween(root: BasePart, chest): boolean
 	return false
 end
 
+--[[
+	GUARDED: a chest stays shut while a hostile creature is alive within
+	CHEST.GuardRadius of it - the structure's garrison, or anything else that
+	has wandered in. Passive animals do not count. Once per step per chest, and
+	only for chests somebody is standing at.
+]]
+local DEFINITIONS = EnemyConfig.Definitions
+local guardedCache = {} -- chest id -> boolean, this step only
+local lockedNoticeAt = {} -- player -> { chest id -> os.clock() }
+
+local function guarded(chest): boolean
+	local cached = guardedCache[chest.id]
+	if cached ~= nil then
+		return cached
+	end
+	local found = false
+	EnemyService.forEachNear(footOf(chest), CHEST.GuardRadius, function(model)
+		if found then
+			return
+		end
+		local name = EnemyService.describe(model)
+		local def = name and DEFINITIONS[name]
+		if def and not def.passive then
+			found = true
+		end
+	end)
+	guardedCache[chest.id] = found
+	return found
+end
+
+local function tellLocked(player, chest)
+	local notices = lockedNoticeAt[player]
+	if not notices then
+		notices = {}
+		lockedNoticeAt[player] = notices
+	end
+	local now = os.clock()
+	if notices[chest.id] and now - notices[chest.id] < CHEST.LockedNoticeSeconds then
+		return
+	end
+	notices[chest.id] = now
+	ChestEvent:FireClient(player, "locked", chest.id)
+end
+
 local function openPass()
+	table.clear(guardedCache)
 	for _, player in ipairs(Players:GetPlayers()) do
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -299,8 +348,12 @@ local function openPass()
 						and not InventoryService.IsLoading(player)
 						and nothingBetween(root, chest)
 					then
-						open(chest, player)
-						mine = opened[player.UserId]
+						if guarded(chest) then
+							tellLocked(player, chest)
+						else
+							open(chest, player)
+							mine = opened[player.UserId]
+						end
 					end
 				end
 			end
@@ -329,6 +382,7 @@ end)
 -- nothing twice.
 Players.PlayerRemoving:Connect(function(player)
 	lastSync[player] = nil
+	lockedNoticeAt[player] = nil
 end)
 
 task.spawn(function()

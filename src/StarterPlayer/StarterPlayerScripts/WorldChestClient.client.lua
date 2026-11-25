@@ -19,6 +19,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local DropConfig = require(Shared:WaitForChild("Inventory"):WaitForChild("DropConfig"))
 local Sounds = require(Shared:WaitForChild("Audio"):WaitForChild("Sounds"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local Feedback = require(Shared:WaitForChild("UI"):WaitForChild("Feedback"))
 
 if PlaceConfig.isIsland() then
 	return
@@ -141,6 +142,9 @@ ChestEvent.OnClientEvent:Connect(function(action, value)
 				show(model, view, true, true)
 			end
 		end
+	elseif action == "locked" then
+		-- Standing at a chest whose guards are still alive (WorldChests).
+		Feedback.show("Defeat the enemies around this chest to open it", "bad")
 	elseif action == "snapshot" and type(value) == "table" then
 		table.clear(openedIds)
 		for _, id in ipairs(value) do

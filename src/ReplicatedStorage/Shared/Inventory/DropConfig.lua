@@ -68,6 +68,11 @@ DropConfig.Chest = {
 	-- How close you come before it opens, across and up or down, in studs.
 	TriggerRadius = 9,
 	TriggerHeight = 6.5,
+	-- Locked while any hostile creature is alive this close to it (studs):
+	-- the structure's guards first have to be beaten.
+	GuardRadius = 56,
+	-- How often a locked chest says so to someone standing at it.
+	LockedNoticeSeconds = 3,
 	LidSeconds = 0.3,
 	-- Between one item leaving and the next.
 	StaggerSeconds = 0.12,

@@ -437,7 +437,9 @@ TerrainConfig.ConvertDecalsToTextures = true
 TerrainConfig.CullHiddenFaces = true
 
 TerrainConfig.CastTerrainShadows = false
-TerrainConfig.CastStructureShadows = true
+-- Trees and ground cover cast no shadows either: shadows are for characters
+-- and creatures only.
+TerrainConfig.CastStructureShadows = false
 
 --[[
 	How water looks. Water is Roblox Terrain (see TerrainManager, WATER), so

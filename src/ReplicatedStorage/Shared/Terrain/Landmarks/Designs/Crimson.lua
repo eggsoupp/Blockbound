@@ -166,6 +166,12 @@ function Crimson.Reliquary(K)
 	for z = z0 + 6, gateZ - 4, 6 do
 		K:set(-4, 0, z, "Brazier")
 		K:set(4, 0, z, "Brazier")
+		-- Votives left between the braziers.
+		for _, x in ipairs({ -3, 3 }) do
+			if K:chance(0.5) then
+				K:set(x, 0, z + 3, "Candle")
+			end
+		end
 	end
 	for _, side in ipairs({ -1, 1 }) do
 		if K:chance(0.6) then
@@ -241,6 +247,16 @@ function Crimson.MarrowPit(K)
 		K:set(-1, -depth, 1, "Cauldron")
 	end
 	K:chest(0, -depth, 0, "Cache", 0)
+
+	-- Skull candles burning on the rim.
+	for _ = 1, K:int(2, 3) do
+		local angle = K:random() * TAU
+		local x, z = K.round(math.sin(angle) * (radius + 1)), K.round(math.cos(angle) * (radius + 1))
+		local y = K:ground(x, z)
+		if K:untouched(x, y, z) and K:untouched(x, y + 1, z) then
+			K:set(x, y, z, "Candle", K:int(0, 3))
+		end
+	end
 
 	K:scatter(K:int(2, 4), { "Bones" }, -8, -8, 8, 8)
 	K:guard("Squad", 0, radius + 2)

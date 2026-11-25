@@ -10,8 +10,8 @@
 	simulated here and drawn by every client from the same launch numbers;
 	it bursts on the first block or player it meets.
 
-	BROOM SPIN (within `spinRange`). It winds back and spins twice with its
-	broom out, hitting everything around it once. Backing off during the
+	SNOW SPIN (within `spinRange`). It winds back and spins twice, arms out,
+	flinging a ring of snow that hits everything around it once. Backing off during the
 	wind-up is the answer.
 ]]
 
@@ -142,6 +142,7 @@ local function stepVolley(entry, move, targetPosition: Vector3?, now: number)
 
 	if move.thrown >= Tuning.volleyCount then
 		entry.move = nil
+		CreatureKit.pose(entry, "walk")
 		entry.nextVolleyAt = now + Tuning.volleyCooldown
 	end
 end
@@ -173,6 +174,7 @@ local function stepSpin(entry, move, now: number)
 
 	if t >= 1 then
 		entry.move = nil
+		CreatureKit.pose(entry, "walk")
 		entry.nextSpinAt = now + Tuning.spinCooldown
 	end
 end
@@ -207,11 +209,15 @@ end
 
 function Trait.start(entry)
 	entry.model:SetAttribute("SnowTrail", true)
+	-- The rebuilt, rigged snowman (Shared.Enemies.VoxelRigs.Snowman).
+	entry.model:SetAttribute("Rig", "Snowman")
+	CreatureKit.pose(entry, "walk")
 end
 
 function Trait.step(entry, target, targetPosition, position, dt, now)
 	if entry.state ~= "Grounded" then
 		entry.move = nil
+		CreatureKit.pose(entry, "walk")
 		entry.skate = Vector3.zero
 		return false
 	end
@@ -233,6 +239,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	local distance = (targetPosition - position).Magnitude
 	if distance <= Tuning.spinRange and now >= (entry.nextSpinAt or 0) then
 		entry.move = { kind = "spin", startedAt = now, facing = CreatureKit.flat(targetPosition - position) }
+		CreatureKit.pose(entry, "spin")
 		entry.skate = Vector3.zero
 		CreatureKit.fx("flare", entry.model, Color3.fromRGB(200, 235, 255))
 		return true
@@ -240,6 +247,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 
 	if distance >= Tuning.minRange and distance <= Tuning.range and now >= (entry.nextVolleyAt or 0) then
 		entry.move = { kind = "volley", startedAt = now, lastAim = targetPosition }
+		CreatureKit.pose(entry, "volley")
 		entry.skate = Vector3.zero
 		CreatureKit.place(entry, CreatureKit.feet(entry), CreatureKit.flat(targetPosition - position))
 		CreatureKit.fx("flare", entry.model, Color3.fromRGB(200, 235, 255))

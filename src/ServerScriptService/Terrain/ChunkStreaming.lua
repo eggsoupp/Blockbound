@@ -51,6 +51,7 @@ local getChunkCoordZ = TerrainGrid.getChunkCoordZ
 local enqueueChunk = ChunkQueue.enqueue
 local nextWantedItem = ChunkQueue.nextWanted
 local budgetRemaining = GenerationBudget.budgetRemaining
+local chargeBudget = GenerationBudget.chargeBudget
 local hasUrgentWork = GenerationBudget.hasUrgentWork
 local generateChunk = ChunkBuilder.generateChunk
 local unloadChunk = ChunkBuilder.unloadChunk
@@ -235,7 +236,12 @@ local function processPendingUnloads()
 	end
 
 	if unloaded > 0 then
-		Profiler.sample("Terrain.unloadFrameMs", (os.clock() - now) * 1000, "ms")
+		local spent = os.clock() - now
+		Profiler.sample("Terrain.unloadFrameMs", spent * 1000, "ms")
+		-- Out of this frame's generation allowance: an unload and a full
+		-- allowance of generation in the same frame stacked into the slowest
+		-- frames of a journey (a cave chunk takes up to 16 ms to leave).
+		chargeBudget(spent)
 	end
 end
 
@@ -349,9 +355,12 @@ local function onHeartbeatGenerate(dt)
 	Profiler.sample("Terrain.queueDepth", ChunkQueue.count(), "chunks")
 	Profiler.sample("Terrain.activeGenerations", activeGenerations, "chunks")
 
+	-- Unloads first: they are charged to this frame's allowance (see
+	-- processPendingUnloads), and the pump should see what is left.
+	processPendingUnloads()
+
 	pumpGeneration()
 
-	processPendingUnloads()
 	BlockParts.trimPoolsIfNeeded()
 	EditZones.closeExpired()
 
@@ -374,11 +383,27 @@ end
 	Checked every frame because it is a handful of table reads per player, and
 	a falling body crosses a thin floor quickly.
 ]]
+-- character -> { root, humanoid }: found once per character rather than
+-- searched for every frame, and looked for again if either is replaced.
+local rescueParts = setmetatable({}, { __mode = "k" })
+
 local function rescueBuriedPlayer(player)
 	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not (root and humanoid) or humanoid.Health <= 0 or root.Anchored then
+	if not character then
+		return
+	end
+	local parts = rescueParts[character]
+	if not parts or parts.root.Parent ~= character or parts.humanoid.Parent ~= character then
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not (root and humanoid) then
+			return
+		end
+		parts = { root = root, humanoid = humanoid }
+		rescueParts[character] = parts
+	end
+	local root, humanoid = parts.root, parts.humanoid
+	if humanoid.Health <= 0 or root.Anchored then
 		return
 	end
 

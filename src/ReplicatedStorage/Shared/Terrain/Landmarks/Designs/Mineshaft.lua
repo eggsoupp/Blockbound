@@ -460,10 +460,13 @@ function Mineshaft.Mineshaft(K)
 			for _ = 1, K:int(5, 8) do
 				local rx, rz = K:int(x - 2, x + 2), K:int(z - 2, z + 2)
 				local tall = K:int(1, 3)
+				-- A heap stops at whatever is already there: rubble stacked
+				-- over a chest's spot hung in the air once the chest cleared it.
 				for y = Y, Y + tall - 1 do
-					if not used[usedKey(rx, y, rz)] then
-						put(rx, y, rz, "Rubble")
+					if used[usedKey(rx, y, rz)] then
+						break
 					end
+					put(rx, y, rz, "Rubble")
 				end
 			end
 			strew(1, { "Bones" }, x, Y, z, 2)
@@ -552,7 +555,7 @@ function Mineshaft.Mineshaft(K)
 		K:box(hx, ground, hz, hx, ground + 6, hz, "Rope")
 		K:box(hx - 3, ground + 8, hz - 3, hx + 3, ground + 8, hz - 1, "Roof")
 		K:set(hx + 4, K:surface(hx + 4, hz), hz, "Sign", 1)
-		K:set(hx - 4, K:surface(hx - 4, hz), hz + 1, "Lamp")
+		K:set(hx - 4, K:surface(hx - 4, hz + 1), hz + 1, "Lamp")
 	end
 
 	-- Level 1's entry hall, where the cave tunnel crosses.
@@ -580,9 +583,12 @@ function Mineshaft.Mineshaft(K)
 		if level == #plans then
 			local dist = distances(L, L.startKey)
 			local far = -1
+			-- Not under the node the stair comes down from: the hall's dig is
+			-- seven high and cut the treads out of the stair.
+			local under = if L.arrival then key(L.arrival.node[1], L.arrival.node[2]) else nil
 			for _, node in ipairs(L.list) do
 				local k = key(node[1], node[2])
-				if (dist[k] or -1) > far and k ~= L.startKey and not L.stairs[k] then
+				if (dist[k] or -1) > far and k ~= L.startKey and k ~= under and not L.stairs[k] then
 					far, hallKey = dist[k], k
 				end
 			end

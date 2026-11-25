@@ -223,6 +223,22 @@ function Plains.Farmhold(K)
 	local centreX = if houseX > 0 then -5 elseif houseX < 0 then 5 else K:pick({ -5, 5 })
 	centre(K, centreX, centreZ)
 
+	-- The kitchen garden by the door, on the far side of the path from the
+	-- well: rows of crops and herbs behind a low fence.
+	local gx0 = if centreX > 0 then houseX - 6 else houseX + 3
+	local gz0 = houseFront + 2
+	for x = gx0, gx0 + 3 do
+		for z = gz0, gz0 + 2 do
+			K:set(x, -1, z, "Soil")
+			if K:chance(0.8) then
+				K:set(x, 0, z, if z == gz0 + 1 then "Leaves" elseif K:chance(0.6) then "Crop" else "Weed")
+			end
+		end
+		if K:chance(0.8) then
+			K:set(x, 0, gz0 + 3, "Fence", 0)
+		end
+	end
+
 	K:path(houseX, houseFront + 1, 0, W + 4, "Path", 2, 0.85)
 	K:path(0, eastZ + 4, W - 8, eastZ + 4, "Path", 1, 0.6)
 	K:path(0, westZ + 4, -W + 8, westZ + 4, "Path", 1, 0.6)
@@ -353,6 +369,161 @@ function Plains.Camp(K)
 
 	K:guard("Squad", 0, 6)
 	K:guard("Squad", 4, 6)
+end
+
+-- ---------------------------------------------------------------------------
+-- Goblin Camp: hide tents round a bonfire, sharpened stakes, a skull totem.
+-- ---------------------------------------------------------------------------
+
+-- A hide tent: a cone of hide round a pole, the door open toward (dx, dz).
+local function hideTent(K, cx, cz, dx, dz)
+	-- Square to the grid: a door on a diagonal opened onto a cell whose
+	-- head height was hide, so nobody could get in to the chest.
+	if math.abs(dx) >= math.abs(dz) then
+		dx, dz = if dx < 0 then -1 else 1, 0
+	else
+		dx, dz = 0, if dz < 0 then -1 else 1
+	end
+	local layers = { 2.4, 1.8, 1.1 }
+	for y, r in ipairs(layers) do
+		local ry = y - 1
+		for x = -3, 3 do
+			for z = -3, 3 do
+				local d = math.sqrt(x * x + z * z)
+				local door = ry <= 1 and (x * dx + z * dz) > 1.5 and math.abs(x * dz - z * dx) <= 0.6
+				if d <= r + 0.5 and d > r - 0.6 and not door then
+					K:set(cx + x, ry, cz + z, if K:chance(0.25) then "HideDark" else "Hide")
+				elseif d <= r - 0.6 then
+					K:set(cx + x, ry, cz + z, "air")
+				end
+			end
+		end
+	end
+	K:set(cx, 3, cz, "Hide")
+	K:pillar(cx, cz, 2, "Pole", nil, 4)
+end
+
+function Plains.GoblinCamp(K)
+	K:padDisc(8)
+	K:disc(0, -1, 0, K:int(6, 7), "Mud", nil, 0.85)
+
+	-- The bonfire in a ring of stones, ash round it.
+	K:disc(0, -1, 0, 2, "Ash", nil, 0.8)
+	K:disc(0, -1, 0, 2, "Stone", 1, 0.9)
+	K:set(0, 0, 0, "Fire")
+
+	-- Two or three tents facing the fire.
+	local spots = K:shuffled({ { -5, -3 }, { 5, -3 }, { 0, -6 }, { -5, 4 } })
+	for i = 1, K:int(2, 3) do
+		local s = spots[i]
+		local len = math.sqrt(s[1] * s[1] + s[2] * s[2])
+		hideTent(K, s[1], s[2], -s[1] / len, -s[2] / len)
+		if i == 1 then
+			K:chest(s[1], 0, s[2], "Cache", 0)
+		end
+	end
+
+	-- Sharpened stakes along part of the edge, leaning out.
+	local start = K:int(0, 359)
+	for a = start, start + K:int(140, 200), 18 do
+		local r = math.rad(a)
+		local x, z = math.floor(math.cos(r) * 8 + 0.5), math.floor(math.sin(r) * 8 + 0.5)
+		if K:chance(0.85) then
+			K:pillar(x, z, K:int(1, 2), "Stake", "StakeTip", 0)
+		end
+	end
+
+	-- The skull totem: a charred pole daubed red, a skull on top, a banner.
+	local totem = K:pick({ { 3, 5 }, { -3, 5 }, { 5, 1 } })
+	local tx, tz = totem[1], totem[2]
+	K:pillar(tx, tz, 3, "Totem", "Paint", 0)
+	K:set(tx, 4, tz, "Skulls")
+	K:set(tx + 1, 0, tz, "Banner", K:int(0, 3))
+
+	-- Loot, the stew, the weapons.
+	K:set(-2, 0, 3, "Loot")
+	if K:chance(0.7) then K:set(2, 0, -2, "Pot") end
+	K:set(-3, 0, -1, "Rack", 1)
+	K:scatter(K:int(5, 8), { "Crate", "Barrel", "Firewood", "Stool", "Crate", "Brazier" }, -7, -7, 7, 7)
+
+	K:guard("Squad", 2, 3)
+	K:guard("Squad", -3, -2)
+	K:guard("Boss", 0, 4)
+end
+
+-- ---------------------------------------------------------------------------
+-- Mudmask Village: round mud huts under reed thatch round a fire, a painted
+-- mask totem, a drum and spear racks.
+-- ---------------------------------------------------------------------------
+
+-- A round hut: a mud wall two high with a door toward (dx, dz), a thatch cone.
+local function mudHut(K, cx, cz, dx, dz)
+	local radius = 2.6
+	for x = -4, 4 do
+		for z = -4, 4 do
+			local d = math.sqrt(x * x + z * z)
+			local door = (x * dx + z * dz) > 1.5 and math.abs(x * dz - z * dx) <= 0.6
+			if d <= radius + 0.5 then
+				K:set(cx + x, -1, cz + z, "Mud")
+			end
+			for y = 0, 1 do
+				if d <= radius + 0.5 and d > radius - 0.6 and not door then
+					K:set(cx + x, y, cz + z, if y == 1 and K:chance(0.3) then "Wattle" else "Wall")
+				elseif d <= radius - 0.6 then
+					K:set(cx + x, y, cz + z, "air")
+				end
+			end
+			-- The thatch: overhanging eaves, then a cone.
+			for step, r in ipairs({ radius + 1.1, radius, radius - 1.1, 0.6 }) do
+				if d <= r + 0.5 and d > r - 0.7 then
+					K:set(cx + x, 1 + step, cz + z, if K:chance(0.3) then "ThatchDark" else "Thatch")
+				end
+			end
+		end
+	end
+	K:set(cx, 6, cz, "Leaves")
+end
+
+function Plains.MudmaskVillage(K)
+	K:padDisc(8)
+	K:disc(0, -1, 0, K:int(6, 7), "Mud", nil, 0.7)
+
+	-- The fire, ringed with stones, torches either side.
+	K:disc(0, -1, 0, 1, "Stone", nil, 1)
+	K:set(0, 0, 0, "Fire")
+	K:set(-2, 0, -2, "Torch")
+	K:set(2, 0, 2, "Torch")
+
+	local spots = K:shuffled({ { -5, -2 }, { 5, -2 }, { 0, -6 }, { 4, 5 } })
+	for i = 1, K:int(2, 3) do
+		local s = spots[i]
+		local len = math.sqrt(s[1] * s[1] + s[2] * s[2])
+		mudHut(K, s[1], s[2], -s[1] / len, -s[2] / len)
+		if i == 1 then
+			K:chest(s[1], 0, s[2], "Cache", 0)
+		end
+	end
+
+	-- The mask totem: a carved pole, a painted face high up, a crest of fronds.
+	local tx, tz = -4, 4
+	K:pillar(tx, tz, 2, "Totem", nil, 0)
+	K:set(tx, 2, tz, "Orange")
+	K:set(tx, 3, tz, "Teal")
+	K:set(tx, 4, tz, "Orange")
+	K:set(tx, 5, tz, "Leaves")
+	K:set(tx - 1, 5, tz, "Leaves")
+	K:set(tx + 1, 5, tz, "Leaves")
+
+	K:set(2, 0, -2, "Drum")
+	K:set(-2, 0, 2, "Rug")
+	K:set(3, 0, 0, "Rack", 3)
+	K:scatter(K:int(4, 7), { "Basket", "Pot", "Basket", "Drum" }, -7, -7, 7, 7)
+
+	-- On the open ground round the fire: the huts' walls and low eaves leave
+	-- no room to stand, least of all for the Brute.
+	K:guard("Squad", 1, 2)
+	K:guard("Squad", -1, -2)
+	K:guard("Boss", -2, 1)
 end
 
 return Plains

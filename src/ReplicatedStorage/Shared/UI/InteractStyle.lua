@@ -61,12 +61,11 @@ InteractStyle.HaloPeak = 0.84
 InteractStyle.Fonts = {
 	-- "Interact": the game's own pixel font, thinly outlined.
 	Label = Theme.Fonts.Heading,
-	-- The reference's plain bold sans for the landmark's name.
-	Name = Font.new("rbxasset://fonts/families/SourceSansPro.json", Enum.FontWeight.SemiBold),
-	-- Its condensed bold for "SHOP" / "QUEST".
-	Title = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Bold),
-	-- A heavy round face for the "$" and "!" icons.
-	Glyph = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy),
+	-- Every world label is in the game's pixel font: the landmark's name,
+	-- "SHOP" / "QUEST", and the "$" and "!" icons.
+	Name = Theme.Fonts.Heading,
+	Title = Theme.Fonts.Heading,
+	Glyph = Theme.Fonts.Heading,
 }
 
 --[[

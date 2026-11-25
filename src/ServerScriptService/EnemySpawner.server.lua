@@ -84,6 +84,16 @@ local RELEASE_EVERY = 4 -- fill passes between put-away passes
 local PLAN_SECONDS = 8 -- a waiting site's chosen spot is trusted this long
 local BLOCKED_SECONDS = 20 -- a site with no room for anything is asked again after this
 local CACHE_LIMIT = 8000 -- layout entries kept before the caches are cleared
+-- Server time one pass may spend filling sites. A pass that filled several
+-- packs at once (a clone and a set-up per creature) measured up to 19 ms in
+-- one frame; past this, the sites still to go wait for the next pass, in the
+-- same order, a quarter of a second later.
+local PASS_FILL_SECONDS = 0.004
+local passStartedAt = 0
+
+local function passSpent(): boolean
+	return os.clock() - passStartedAt > PASS_FILL_SECONDS
+end
 
 -- Sites keep their whole pack out of the spawn clearing.
 local SAFE_RADIUS = S.safeBlocks * STUD + S.packSpread
@@ -814,6 +824,31 @@ local function tryFill(site, views, fresh: boolean, now: number): boolean
 		end
 	end
 
+	-- A pack may bring others along (EnemyConfig `escort`: a goblin pack its
+	-- bomber and sometimes its ogre). Not at a post: a garrison is its own list.
+	if def.escort and not site.guard and state.count > 0 then
+		for _, escort in ipairs(def.escort) do
+			local other = Definitions[escort.name]
+			for _ = 1, (if other and random:NextNumber() < (escort.chance or 1) then (escort.count or 1) else 0) do
+				for _ = 1, 6 do
+					local x = plan.spot.X + random:NextNumber(-1, 1) * S.packSpread
+					local z = plan.spot.Z + random:NextNumber(-1, 1) * S.packSpread
+					local y = EnemyService.findStandingSpot(x, z, plan.spot.Y, 3, clearanceFor(escort.name))
+					local lifted = y and Vector3.new(x, y, z) + Vector3.new(0, liftOf(other), 0)
+					if lifted and mayAppear(views, lifted, sizeOf(escort.name).Y, site.cave, fresh) then
+						local model = EnemyService.spawn(escort.name, lifted, true)
+						if model then
+							EnemyService.setTier(model, plan.where)
+							state.members[model] = true
+							state.count += 1
+						end
+						break
+					end
+				end
+			end
+		end
+	end
+
 	if state.count > 0 then
 		log(string.format("%d %s at %.0f,%.0f,%.0f%s", state.count, plan.name, plan.spot.X, plan.spot.Y, plan.spot.Z,
 			if fresh then " (new chunk)" else ""))
@@ -841,7 +876,7 @@ local function fillPass(views, now: number)
 			local reach = S.populateChunks
 			for dx = -reach, reach do
 				for dz = -reach, reach do
-					if budget <= 0 then
+					if budget <= 0 or passSpent() then
 						return
 					end
 
@@ -905,7 +940,7 @@ local function guardPass(views, now: number)
 		if view.alive then
 			local bx, bz = math.floor(view.position.X / STUD), math.floor(view.position.Z / STUD)
 			for _, site in ipairs(LandmarkGarrison.near(bx, bz, reach)) do
-				if budget <= 0 then
+				if budget <= 0 or passSpent() then
 					return
 				end
 				local guard = site.guard
@@ -1075,6 +1110,7 @@ task.spawn(function()
 			end
 
 			local now = os.clock()
+			passStartedAt = now
 			readConditions()
 			local views = gatherViewers()
 			waiting = 0

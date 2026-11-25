@@ -909,6 +909,42 @@ local function lakeCell(cx, cz)
 	return entry
 end
 
+--[[
+	Resolves, ahead of time, every lake cell the columns of a block rectangle
+	will read (each column reads the 3x3 cells round its own, and each of those
+	the 3x3 round it), calling `slice` - which may yield - after each cell that
+	had to be surveyed.
+
+	Fitting a lake to the ground probes it a hundred or so times, and the first
+	column to meet a new cell paid all of it inside one sample: 14-20 ms in one
+	piece, the longest stretches left in a chunk build. The chunk generator
+	calls this first, so its columns only read cells already worked out. It
+	fills the same caches the columns would have filled, from the same pure
+	functions, so no column comes out different.
+]]
+function Landform.prepareLakes(minX, minZ, maxX, maxZ, slice)
+	if siteProbe == nil or LAKE_CHANCE <= 0 then
+		return
+	end
+	local x0, x1 = math.floor(minX * INV_LAKE_CELL), math.floor(maxX * INV_LAKE_CELL)
+	local z0, z1 = math.floor(minZ * INV_LAKE_CELL), math.floor(maxZ * INV_LAKE_CELL)
+	for cx = x0 - 2, x1 + 2 do
+		for cz = z0 - 2, z1 + 2 do
+			if rawLakeCells[(cx + 4096) * 16384 + (cz + 4096)] == nil then
+				rawLakeCell(cx, cz)
+				if slice then
+					slice()
+				end
+			end
+		end
+	end
+	for cx = x0 - 1, x1 + 1 do
+		for cz = z0 - 1, z1 + 1 do
+			lakeCell(cx, cz)
+		end
+	end
+end
+
 -- The 3x3 window of lake cells around a column, compacted to the cells that
 -- hold one. A cell is hundreds of blocks and a chunk is sixteen, so every
 -- column of a chunk almost always wants the same window.

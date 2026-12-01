@@ -248,7 +248,7 @@ buildGear(face)
 -- At the right end of the top bar, with the island button beside it, and a
 -- line on what it opens under it on hover. See Shared.UI.TopbarButtons.
 TopbarButtons.add(button, 1, function()
-	return "Settings - sound, world and combat options"
+	return "Settings - sound, world, camera and combat options"
 end)
 
 -- ---------------------------------------------------------------------------
@@ -496,9 +496,21 @@ end
 	bar too high.
 ]]
 local function volumeControl(controls: Frame, key: string)
+	-- A "range" setting (FOV) slides over min..max in its own steps and shows
+	-- degrees; a volume slides over 0..1 and shows a percentage.
+	local definition = PlayerSettings.Definitions[key]
+	local isRange = definition.kind == "range"
+	local low = if isRange then definition.min else 0
+	local span = if isRange then definition.max - definition.min else 1
+	local stepSize = if isRange then definition.step * 5 else VOLUME_STEP
+	local dragStep = if isRange then definition.step else VOLUME_DRAG_STEP
+	local function shown(value: number): string
+		return if isRange then string.format("%d\u{00B0}", value) else percent(value)
+	end
+
 	local function step(direction: number)
-		local value = PlayerSettings.get(key) + direction * VOLUME_STEP
-		PlayerSettings.set(key, math.round(value / VOLUME_STEP) * VOLUME_STEP)
+		local value = PlayerSettings.get(key) + direction * stepSize
+		PlayerSettings.set(key, math.round(value / stepSize) * stepSize)
 	end
 
 	smallButton(controls, "-", 0, function()
@@ -529,17 +541,18 @@ local function volumeControl(controls: Frame, key: string)
 	value.Size = UDim2.fromOffset(L.valueWidth, L.button)
 	value.TextXAlignment = Enum.TextXAlignment.Right
 
-	caption(controls).Text = "DEFAULT " .. percent(PlayerSettings.getDefault(key))
+	caption(controls).Text = "DEFAULT " .. shown(PlayerSettings.getDefault(key))
 
-	local function draw(level: number)
+	local function draw(setting: number)
+		local level = (setting - low) / span
 		fill.Size = UDim2.new(level, (1 - level) * FILL_MIN, 1, 0)
 		knob.Position = UDim2.new(level, 0, 0.5, 0)
-		value.Text = percent(level)
+		value.Text = shown(setting)
 	end
 
 	local function setFrom(x: number)
-		local level = sliderValueAt(track, x)
-		PlayerSettings.set(key, math.round(level / VOLUME_DRAG_STEP) * VOLUME_DRAG_STEP)
+		local setting = low + sliderValueAt(track, x) * span
+		PlayerSettings.set(key, math.round(setting / dragStep) * dragStep)
 	end
 
 	-- The grab area is wider than the track, so the knob is easy to catch at
@@ -704,6 +717,17 @@ choiceControl(
 		"Flowers, plants, rocks and logs. Low hides them if the game runs slowly."
 	),
 	"detailLevel"
+)
+
+section("Camera")
+volumeControl(
+	row("First person FOV", "How wide you see in first person (Q). Sprinting and flying widen it a little."),
+	"fovFirst"
+)
+divider()
+volumeControl(
+	row("Third person FOV", "How wide you see with the camera behind you."),
+	"fovThird"
 )
 
 section("Combat")

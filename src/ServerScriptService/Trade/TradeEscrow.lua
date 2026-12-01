@@ -121,7 +121,7 @@ local function cleanGoods(value)
 	if type(value.aspects) == "table" then
 		for _, name in ipairs(value.aspects) do
 			if type(name) == "string" then
-				table.insert(goods.aspects, name)
+				table.insert(goods.aspects, AspectConfig.current(name))
 			end
 		end
 	end
@@ -129,7 +129,7 @@ local function cleanGoods(value)
 	if type(value.permanent) == "table" then
 		for _, name in ipairs(value.permanent) do
 			if type(name) == "string" then
-				table.insert(goods.permanent, name)
+				table.insert(goods.permanent, AspectConfig.current(name))
 			end
 		end
 	end

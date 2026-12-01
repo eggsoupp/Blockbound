@@ -1,21 +1,27 @@
 --[[
 	ItemPreview
 
-	3D item renders for the inventory: one hover tooltip, plus small live views
-	inside the slots themselves.
+	The inventory's hover tooltip (name, type, description, effects, rarity;
+	no 3D view), plus
+	small live 3D views inside the slots themselves.
 
 		ItemPreview.mount(inventoryGui)
 		ItemPreview.show("GoldPickaxe", slotFrame)
 		ItemPreview.hide()
 		ItemPreview.fillSlot(icon, "GoldPickaxe")
 
-	A ViewportFrame is a second render pass per frame, so the tooltip is a
-	single one that exists only while the cursor is on a filled slot, and slot
-	views are capped by LiveSlotLimit and released the moment a slot is hidden.
-	Nothing animates - the camera is placed once per show and then left alone.
+	WHAT A VIEWPORTFRAME COSTS (measured 2026-11-26, Studio): the engine
+	renders a ViewportFrame again only when something in it or its size
+	changes, so a still slot view costs next to nothing and a hidden one
+	nothing at all. Creating one, filling it and its first render cost about
+	0.5 ms of render CPU each: 34 new views at once took a frame's render CPU
+	from 5 ms to 22 ms. So slot views are made once per item and kept, hidden
+	with their row, rather than rebuilt every time the bag opens; and the
+	tooltip has no 3D view, because hovering along a row re-rendered it on
+	every slot.
 
-	Prepared models are cached because hovering along a row would otherwise
-	re-clone and re-pose per slot.
+	Prepared models are cached because filling a row would otherwise re-clone
+	and re-pose per slot.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,8 +31,10 @@ local ItemDefinitions = require(ReplicatedStorage:WaitForChild("ItemDefinitions"
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Theme = require(Shared:WaitForChild("UI"):WaitForChild("Theme"))
 local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
+local ItemRenders = require(script.Parent:WaitForChild("ItemRenders"))
 local PixelUI = require(script.Parent:WaitForChild("PixelUI"))
 local WeaponClasses = require(Shared:WaitForChild("Combat"):WaitForChild("WeaponClasses"))
+local AccessoryText = require(Shared:WaitForChild("Accessories"):WaitForChild("AccessoryText"))
 
 local ItemPreview = {}
 
@@ -35,11 +43,10 @@ local ItemPreview = {}
 -- before there is a measured height to place against.
 local PANEL = {
 	width = 240,
-	viewHeight = 104,
 	nameHeight = 20,
 	gap = 10,
 	edge = 10,
-	estimate = 200,
+	estimate = 80,
 }
 
 -- Sized to a full bag of distinct items: a smaller cache would evict models
@@ -48,18 +55,101 @@ local CACHE_LIMIT = 48
 
 -- Slack on the camera distance once the silhouette is measured. 1 puts the
 -- item's edges exactly on the frame's.
-local PANEL_MARGIN = 1.1
 local SLOT_MARGIN = 1.04
 
 -- Used only before a viewport has been laid out and can report its own shape.
-local PANEL_ASPECT = 2
 local SLOT_ASPECT = 1
 
 local panel: Frame? = nil
-local viewport: ViewportFrame? = nil
-local camera: Camera? = nil
 local nameLabel: TextLabel? = nil
+local typeLabel: TextLabel? = nil
 local descriptionLabel: TextLabel? = nil
+local effectsLabel: TextLabel? = nil
+local rarityLabel: TextLabel? = nil
+
+--[[
+	THE TOOLTIP, top to bottom, the same for every item:
+
+		Name            in its rarity's colour
+		Type            "Weapon - Katana", "Armor - Helmet", "Accessory", "Block"...
+		Description     what it is, in a line or two
+		Effects         accessories and armour only: every buff and effect
+		Rarity          "Legendary", in its colour
+
+	A part with nothing to say (no description, no effects) is hidden, and the
+	list layout closes the gap.
+]]
+
+-- Classification -> the word shown on the type line.
+local TYPE_NAMES = {
+	Weapon = "Weapon",
+	Pickaxe = "Tool",
+	Tool = "Tool",
+	Armor = "Armor",
+	Accessory = "Accessory",
+	Material = "Material",
+	Block = "Block",
+	Food = "Food",
+	Consumable = "Consumable",
+	Tome = "Tome",
+	Key = "Key",
+	Ammo = "Ammo",
+	Currency = "Currency",
+	Collectible = "Collectible",
+	Workbench = "Crafting Station",
+}
+
+-- <Material>Armor / Helmet / Greaves -> which piece of a suit it is.
+local ARMOR_PIECES = {
+	{ "Helmet$", "Helmet" },
+	{ "Greaves$", "Greaves" },
+	{ "Armor$", "Chestplate" },
+}
+
+local function typeLine(itemName: string, definition): string
+	local classification = definition.classification
+	local base = TYPE_NAMES[classification] or classification or "Item"
+
+	if definition.decor == true then
+		return "Furniture"
+	end
+
+	if classification == "Weapon" then
+		local class = WeaponClasses.label(definition)
+		if class then
+			-- "Sword -> Katana" reads as the subclass alone once the line says Weapon.
+			class = string.match(class, "-> (.+)$") or class
+			return base .. " - " .. class
+		end
+		return base
+	end
+
+	if classification == "Pickaxe" then
+		return base .. " - Pickaxe"
+	end
+
+	if classification == "Armor" then
+		for _, row in ipairs(ARMOR_PIECES) do
+			if string.find(itemName, row[1]) then
+				return base .. " - " .. row[2]
+			end
+		end
+		return base
+	end
+
+	if classification == "Accessory" and definition.gearGroup == "Wings" then
+		return base .. " - Wings"
+	end
+
+	return base
+end
+
+-- The description's text, with the weapon class line it used to carry taken
+-- off (the type line says it now).
+local function descriptionOf(definition): string
+	local text = definition.description
+	return if type(text) == "string" then text else ""
+end
 
 -- itemName -> prepared Model, unparented while not shown.
 local prepared: { [string]: Model } = {}
@@ -73,9 +163,51 @@ local shownItem: string? = nil
 
 -- Safe to call more than once. Everything below quietly does nothing until it
 -- has run, so a UI that never mounts a preview simply never gets one.
+--[[
+	The tooltip has a ScreenGui of its own, above every HUD and window: inside
+	the inventory's (DisplayOrder 5) it drew under the ability and health bars,
+	which share that order. `parent` is the inventory's ScreenGui; the
+	tooltip's sits beside it and copies its inset, so a slot's AbsolutePosition
+	means the same in both.
+]]
+local TOOLTIP_DISPLAY_ORDER = 30
+
+local function textLine(frame: GuiObject, name: string, order: number, font: Font, size: number, color: Color3): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.LayoutOrder = order
+	label.Size = UDim2.new(1, 0, 0, 0)
+	label.AutomaticSize = Enum.AutomaticSize.Y
+	label.BackgroundTransparency = 1
+	label.FontFace = font
+	label.TextSize = size
+	label.TextColor3 = color
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Top
+	label.TextWrapped = true
+	label.Text = ""
+	label.ZIndex = frame.ZIndex + 1
+	label.Parent = frame
+	return label
+end
+
+-- Safe to call more than once. Everything below quietly does nothing until it
+-- has run, so a UI that never mounts a preview simply never gets one.
 function ItemPreview.mount(parent: Instance)
 	if panel then
 		return
+	end
+
+	local host: Instance = parent
+	if parent:IsA("LayerCollector") and parent.Parent then
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "ItemTooltip"
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = TOOLTIP_DISPLAY_ORDER
+		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		gui.IgnoreGuiInset = if parent:IsA("ScreenGui") then parent.IgnoreGuiInset else true
+		gui.Parent = parent.Parent
+		host = gui
 	end
 
 	-- The pixel kit's dark tooltip: it sits over parchment, so it has to be the
@@ -85,79 +217,31 @@ function ItemPreview.mount(parent: Instance)
 	frame.Size = UDim2.fromOffset(PANEL.width, 0)
 	frame.AutomaticSize = Enum.AutomaticSize.Y
 	frame.Visible = false
-	-- Above the slots, below the drag icon at 101.
 	frame.ZIndex = 60
-	frame.Parent = parent
+	frame.Parent = host
 
 	PixelUI.padTo(frame, "tooltip", PANEL.edge - PixelUI.Scale * 2)
 
-	-- Stacked, not positioned: the description's height is its text's, so
+	-- Stacked, not positioned: each part's height is its text's, so
 	-- everything under it moves when the text does.
 	local layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Vertical
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 6)
+	layout.Padding = UDim.new(0, 4)
 	layout.Parent = frame
 
-	local view = Instance.new("ViewportFrame")
-	view.Name = "View"
-	view.LayoutOrder = 1
-	view.Size = UDim2.new(1, 0, 0, PANEL.viewHeight)
-	view.BackgroundColor3 = Color3.fromRGB(26, 16, 8)
-	view.BackgroundTransparency = 0.25
-	view.BorderSizePixel = 0
-	view.ZIndex = frame.ZIndex + 1
+	nameLabel = textLine(frame, "Name", 1, Theme.Fonts.BodyBold, Theme.TextSize.Body, Theme.Color.Text)
+	typeLabel = textLine(frame, "Type", 2, Theme.Fonts.Body, Theme.TextSize.Small, Theme.PixelColor.OnWoodDim)
+	descriptionLabel = textLine(frame, "Description", 3, Theme.Fonts.Body, Theme.TextSize.Small, Theme.PixelColor.OnWood)
 
-	-- A catalogue photograph, not a scene: high ambient and a soft key, so no
-	-- part of an item is in shadow while somebody is identifying it.
-	view.Ambient = Color3.fromRGB(150, 150, 150)
-	view.LightColor = Color3.fromRGB(255, 255, 255)
-	view.LightDirection = Vector3.new(-0.6, -1, -0.4)
-	view.Parent = frame
+	-- Rich text: buff lines in green, effect lines in gold (AccessoryText).
+	local effects = textLine(frame, "Effects", 4, Theme.Fonts.Body, Theme.TextSize.Small, Theme.PixelColor.OnWood)
+	effects.RichText = true
+	effectsLabel = effects
 
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 45
-	cam.Parent = view
-	view.CurrentCamera = cam
-
-	local label = Instance.new("TextLabel")
-	label.Name = "Name"
-	label.LayoutOrder = 2
-	label.Size = UDim2.new(1, 0, 0, PANEL.nameHeight)
-	label.BackgroundTransparency = 1
-	label.FontFace = Theme.Fonts.BodyBold
-	label.TextSize = Theme.TextSize.Body
-	label.TextColor3 = Theme.Color.Text
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextTruncate = Enum.TextTruncate.AtEnd
-	label.Text = ""
-	label.ZIndex = frame.ZIndex + 1
-	label.Parent = frame
-
-	-- Hidden when an item has no description: UIListLayout skips invisible
-	-- children, so the panel closes up instead of leaving a gap.
-	local description = Instance.new("TextLabel")
-	description.Name = "Description"
-	description.LayoutOrder = 3
-	description.Size = UDim2.new(1, 0, 0, 0)
-	description.AutomaticSize = Enum.AutomaticSize.Y
-	description.BackgroundTransparency = 1
-	description.FontFace = Theme.Fonts.Body
-	description.TextSize = Theme.TextSize.Small
-	description.TextColor3 = Theme.PixelColor.OnWoodDim
-	description.TextXAlignment = Enum.TextXAlignment.Left
-	description.TextYAlignment = Enum.TextYAlignment.Top
-	description.TextWrapped = true
-	description.Text = ""
-	description.Visible = false
-	description.ZIndex = frame.ZIndex + 1
-	description.Parent = frame
+	rarityLabel = textLine(frame, "Rarity", 5, Theme.Fonts.BodyBold, Theme.TextSize.Small, Theme.Color.Text)
 
 	panel = frame
-	viewport = view
-	camera = cam
-	nameLabel = label
-	descriptionLabel = description
 end
 
 -- ---------------------------------------------------------------------------
@@ -168,15 +252,9 @@ local function remember(itemName: string, model: Model)
 	prepared[itemName] = model
 	table.insert(order, itemName)
 
+	-- Slot views hold their own copies, so nothing on screen depends on these.
 	while #order > CACHE_LIMIT do
 		local oldest = table.remove(order, 1)
-
-		-- Never evict what is on screen; the panel is holding that model.
-		if oldest == shownItem then
-			table.insert(order, oldest)
-			break
-		end
-
 		if oldest and oldest ~= itemName then
 			local stale = prepared[oldest]
 			prepared[oldest] = nil
@@ -266,8 +344,8 @@ local function basis(primary: Vector3, faceHint: Vector3): (Vector3, Vector3, Ve
 	return up:Cross(face), up, face
 end
 
--- Baked into the model rather than applied as a camera angle, so the tooltip
--- and the slot show an identical pose.
+-- Baked into the model rather than applied as a camera angle, so every slot
+-- view of an item shows the same pose.
 local function poseModel(model: Model, parts: { BasePart }, itemName: string, handle: BasePart?, facingYaw: number)
 	local centre, size = worldBounds(parts)
 
@@ -488,15 +566,6 @@ local function frameCamera(cam: Camera, model: Model, aspect: number, margin: nu
 	cam.CFrame = CFrame.lookAt(centre + Vector3.zAxis * distance, centre)
 end
 
-local function frameModel(model: Model)
-	if camera and viewport then
-		local size = viewport.AbsoluteSize
-		local aspect = if size.Y > 0 then size.X / size.Y else PANEL_ASPECT
-
-		frameCamera(camera, model, aspect, PANEL_MARGIN)
-	end
-end
-
 -- Under the slot by preference - the eye is already there and reads downward -
 -- flipping above when there is no room, since the hotbar is at the bottom.
 local function positionNear(slot: GuiObject)
@@ -532,10 +601,9 @@ local function positionNear(slot: GuiObject)
 	frame.Position = UDim2.fromOffset(x, y)
 end
 
--- Returns false only for a name that is neither a defined item nor a model. An
--- item without a model gets the panel without its view, never an empty box.
+-- Returns false only for a name that is neither a defined item nor a model.
 function ItemPreview.show(itemName: string?, slot: GuiObject?): boolean
-	if not (panel and viewport and nameLabel and descriptionLabel) then
+	if not (panel and nameLabel and typeLabel and descriptionLabel and effectsLabel and rarityLabel) then
 		return false
 	end
 
@@ -549,29 +617,28 @@ function ItemPreview.show(itemName: string?, slot: GuiObject?): boolean
 			ItemPreview.hide()
 			return false
 		end
+		definition = definition or {}
 
-		-- The outgoing model goes back to the cache; unparenting is what stops
-		-- it rendering.
-		local previous = if shownItem then prepared[shownItem] else nil
-		if previous and previous.Parent == viewport then
-			previous.Parent = nil
-		end
+		local rarity = definition.rarity or "Common"
+		-- Lifted a little: the darker rarities (Epic's purple) are hard to read
+		-- on the dark tooltip at their own value.
+		local rarityColor = Theme.rarityColor(rarity):Lerp(Color3.new(1, 1, 1), 0.22)
 
-		-- An item with no model - a material, an ingot - still gets its name
-		-- and description; the layout closes up over the hidden view.
-		local model = prepare(itemName)
-		viewport.Visible = model ~= nil
-		if model then
-			model.Parent = viewport
-			frameModel(model)
-		end
+		nameLabel.Text = definition.displayName or itemName
+		nameLabel.TextColor3 = rarityColor
 
-		nameLabel.Text = definition and definition.displayName or itemName
-		nameLabel.TextColor3 = Theme.rarityColor(definition and definition.rarity or "Common")
+		typeLabel.Text = typeLine(itemName, definition)
 
-		-- A weapon's class line ("Sword -> Katana") heads its description.
-		descriptionLabel.Text = WeaponClasses.description(definition)
+		descriptionLabel.Text = descriptionOf(definition)
 		descriptionLabel.Visible = descriptionLabel.Text ~= ""
+
+		-- Accessories and armour list every buff and effect they give.
+		local gear = definition.classification == "Accessory" or definition.classification == "Armor"
+		effectsLabel.Text = if gear then AccessoryText.describe(itemName, definition) else ""
+		effectsLabel.Visible = effectsLabel.Text ~= ""
+
+		rarityLabel.Text = rarity
+		rarityLabel.TextColor3 = rarityColor
 
 		shownItem = itemName
 	end
@@ -591,20 +658,12 @@ function ItemPreview.show(itemName: string?, slot: GuiObject?): boolean
 	return true
 end
 
--- Both halves matter: a hidden ViewportFrame with a model still in it is not
--- guaranteed to cost nothing.
 function ItemPreview.hide()
 	if not panel then
 		return
 	end
 
 	panel.Visible = false
-
-	local model = if shownItem then prepared[shownItem] else nil
-	if model and model.Parent == viewport then
-		model.Parent = nil
-	end
-
 	shownItem = nil
 end
 
@@ -618,18 +677,20 @@ end
 
 --[[
 	The inventory's first choice for a slot holding an item with a model: a
-	small ViewportFrame posed exactly like the hover panel. It is first because
+	small ViewportFrame of the posed model. It is first because
 	it is the only render whose camera this project controls - Roblox will
 	render a published model's thumbnail for free, but at an angle that cannot
 	be edited and that leaves these tools unidentifiable. ItemThumbnails is the
 	fallback for items with no model at all.
 
-	It is not free: each view is a render pass per frame. Two things bound it -
-	the caller releases the slots it hides (a closed inventory costs the hotbar
-	and nothing else), and this cap. 9 gives live views to the hotbar only; 0
-	turns them off, leaving the on-demand hover preview.
+	What it costs is making it and its first render (see the header); a view
+	left alone afterwards is close to free, and a hidden one is free. So the
+	inventory keeps its slots' views across opening and closing, and this cap
+	is only a guard against a runaway caller: the inventory's 42 slots plus a
+	chest, the crafting window and a trade open together fit well inside it.
+	0 turns live views off everywhere (flat images instead).
 ]]
-ItemPreview.LiveSlotLimit = 42
+ItemPreview.LiveSlotLimit = 128
 
 -- icon (ImageLabel) -> { view = ViewportFrame, item = string, dying = RBXScriptConnection }
 local liveSlots: { [Instance]: any } = {}
@@ -678,9 +739,13 @@ function ItemPreview.fillSlot(icon: Instance?, itemName: string?): boolean
 	end
 
 	-- A pixel icon on the item atlas is the item's chosen look in a slot, the
-	-- way `thumbnail` is; ItemThumbnails draws it.
+	-- way `thumbnail` is; ItemThumbnails draws it. So is a render of this very
+	-- view (Shared.UI.ItemRenders): the same picture with no render pass.
 	local definition = ItemDefinitions[itemName]
 	if definition and type(definition.sprite) == "string" then
+		return false
+	end
+	if ItemRenders.Items[itemName] and ItemRenders.Atlas ~= "" then
 		return false
 	end
 
@@ -706,8 +771,7 @@ function ItemPreview.fillSlot(icon: Instance?, itemName: string?): boolean
 	cam.Parent = view
 	view.CurrentCamera = cam
 
-	-- Its own copy: the shared prepared model can only be parented once, and
-	-- the hover panel wants it too.
+	-- Its own copy: the shared prepared model can only be parented once.
 	local copy = model:Clone()
 	copy.Parent = view
 

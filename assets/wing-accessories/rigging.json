@@ -13,13 +13,13 @@
     "AngelWings": {
       "size_voxels": [
         139,
-        14,
-        68
+        16,
+        66
       ],
       "size_units": [
         8.6875,
-        0.875,
-        4.25
+        1.0,
+        4.125
       ],
       "joints": {
         "Frame": {
@@ -34,7 +34,7 @@
         "R_Arm": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             0,
             5
           ],
@@ -43,7 +43,7 @@
         "R_Fan": {
           "parent": "R_Arm",
           "pivot": [
-            27,
+            24.591549295774648,
             4,
             24
           ],
@@ -52,79 +52,79 @@
         "R_Feather01": {
           "parent": "R_Fan",
           "pivot": [
-            29,
+            35.943661971830984,
             4,
-            26
+            31
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "R_Feather02": {
           "parent": "R_Fan",
           "pivot": [
-            31,
+            33.32394366197183,
             4,
-            24
+            29
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "R_Feather03": {
           "parent": "R_Fan",
           "pivot": [
-            30,
+            30.704225352112676,
             4,
-            20
+            27
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "R_Feather04": {
           "parent": "R_Fan",
           "pivot": [
-            27,
+            28.08450704225352,
             4,
-            16
+            24
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "R_Feather05": {
           "parent": "R_Fan",
           "pivot": [
-            24,
+            25.464788732394364,
             4,
-            12
+            20
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "R_Feather06": {
           "parent": "R_Fan",
           "pivot": [
-            20,
+            21.971830985915492,
             4,
-            8
+            16
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "R_Feather07": {
           "parent": "R_Fan",
           "pivot": [
-            16,
+            17.6056338028169,
             4,
-            6
+            12
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "R_Feather08": {
           "parent": "R_Fan",
           "pivot": [
-            12,
+            14.112676056338028,
             4,
-            6
+            9
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Arm": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             0,
             5
           ],
@@ -133,7 +133,7 @@
         "L_Fan": {
           "parent": "L_Arm",
           "pivot": [
-            -27,
+            -24.591549295774648,
             4,
             24
           ],
@@ -142,72 +142,72 @@
         "L_Feather01": {
           "parent": "L_Fan",
           "pivot": [
-            -29,
+            -35.943661971830984,
             4,
-            26
+            31
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Feather02": {
           "parent": "L_Fan",
           "pivot": [
-            -31,
+            -33.32394366197183,
             4,
-            24
+            29
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Feather03": {
           "parent": "L_Fan",
           "pivot": [
-            -30,
+            -30.704225352112676,
             4,
-            20
+            27
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Feather04": {
           "parent": "L_Fan",
           "pivot": [
-            -27,
+            -28.08450704225352,
             4,
-            16
+            24
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Feather05": {
           "parent": "L_Fan",
           "pivot": [
-            -24,
+            -25.464788732394364,
             4,
-            12
+            20
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Feather06": {
           "parent": "L_Fan",
           "pivot": [
-            -20,
+            -21.971830985915492,
             4,
-            8
+            16
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Feather07": {
           "parent": "L_Fan",
           "pivot": [
-            -16,
+            -17.6056338028169,
             4,
-            6
+            12
           ],
           "role": "Primary feather splay / trailing follow-through"
         },
         "L_Feather08": {
           "parent": "L_Fan",
           "pivot": [
-            -12,
+            -14.112676056338028,
             4,
-            6
+            9
           ],
           "role": "Primary feather splay / trailing follow-through"
         }
@@ -219,104 +219,104 @@
           "surface_voxel_faces": 1558
         },
         "R_Arm": {
-          "voxels": 963,
-          "triangles": 1258,
-          "surface_voxel_faces": 1132
+          "voxels": 1537,
+          "triangles": 1668,
+          "surface_voxel_faces": 1854
         },
         "R_Fan": {
-          "voxels": 736,
-          "triangles": 614,
-          "surface_voxel_faces": 866
+          "voxels": 2422,
+          "triangles": 1532,
+          "surface_voxel_faces": 2766
         },
         "R_Feather01": {
-          "voxels": 550,
-          "triangles": 434,
-          "surface_voxel_faces": 744
+          "voxels": 503,
+          "triangles": 304,
+          "surface_voxel_faces": 636
         },
         "R_Feather02": {
-          "voxels": 627,
-          "triangles": 360,
-          "surface_voxel_faces": 776
+          "voxels": 796,
+          "triangles": 268,
+          "surface_voxel_faces": 812
         },
         "R_Feather03": {
-          "voxels": 622,
-          "triangles": 290,
-          "surface_voxel_faces": 730
+          "voxels": 1047,
+          "triangles": 368,
+          "surface_voxel_faces": 1052
         },
         "R_Feather04": {
-          "voxels": 595,
-          "triangles": 430,
-          "surface_voxel_faces": 730
+          "voxels": 1042,
+          "triangles": 382,
+          "surface_voxel_faces": 956
         },
         "R_Feather05": {
-          "voxels": 611,
-          "triangles": 608,
-          "surface_voxel_faces": 786
+          "voxels": 977,
+          "triangles": 434,
+          "surface_voxel_faces": 928
         },
         "R_Feather06": {
-          "voxels": 543,
-          "triangles": 608,
-          "surface_voxel_faces": 756
+          "voxels": 944,
+          "triangles": 542,
+          "surface_voxel_faces": 928
         },
         "R_Feather07": {
-          "voxels": 457,
-          "triangles": 470,
-          "surface_voxel_faces": 644
+          "voxels": 668,
+          "triangles": 250,
+          "surface_voxel_faces": 672
         },
         "R_Feather08": {
-          "voxels": 362,
-          "triangles": 380,
-          "surface_voxel_faces": 516
+          "voxels": 492,
+          "triangles": 236,
+          "surface_voxel_faces": 540
         },
         "L_Arm": {
-          "voxels": 963,
-          "triangles": 1256,
-          "surface_voxel_faces": 1132
+          "voxels": 1537,
+          "triangles": 1658,
+          "surface_voxel_faces": 1854
         },
         "L_Fan": {
-          "voxels": 736,
-          "triangles": 614,
-          "surface_voxel_faces": 866
+          "voxels": 2422,
+          "triangles": 1524,
+          "surface_voxel_faces": 2766
         },
         "L_Feather01": {
-          "voxels": 550,
-          "triangles": 436,
-          "surface_voxel_faces": 744
+          "voxels": 503,
+          "triangles": 306,
+          "surface_voxel_faces": 636
         },
         "L_Feather02": {
-          "voxels": 627,
-          "triangles": 358,
-          "surface_voxel_faces": 776
+          "voxels": 796,
+          "triangles": 266,
+          "surface_voxel_faces": 812
         },
         "L_Feather03": {
-          "voxels": 622,
-          "triangles": 288,
-          "surface_voxel_faces": 730
+          "voxels": 1047,
+          "triangles": 368,
+          "surface_voxel_faces": 1052
         },
         "L_Feather04": {
-          "voxels": 595,
-          "triangles": 430,
-          "surface_voxel_faces": 730
+          "voxels": 1042,
+          "triangles": 380,
+          "surface_voxel_faces": 956
         },
         "L_Feather05": {
-          "voxels": 611,
-          "triangles": 600,
-          "surface_voxel_faces": 786
+          "voxels": 977,
+          "triangles": 420,
+          "surface_voxel_faces": 928
         },
         "L_Feather06": {
-          "voxels": 543,
-          "triangles": 620,
-          "surface_voxel_faces": 756
+          "voxels": 944,
+          "triangles": 504,
+          "surface_voxel_faces": 928
         },
         "L_Feather07": {
-          "voxels": 457,
-          "triangles": 464,
-          "surface_voxel_faces": 644
+          "voxels": 668,
+          "triangles": 240,
+          "surface_voxel_faces": 672
         },
         "L_Feather08": {
-          "voxels": 362,
-          "triangles": 372,
-          "surface_voxel_faces": 516
+          "voxels": 492,
+          "triangles": 234,
+          "surface_voxel_faces": 540
         }
       }
     },
@@ -344,7 +344,7 @@
         "R_Arm": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             0,
             5
           ],
@@ -353,7 +353,7 @@
         "R_Fan": {
           "parent": "R_Arm",
           "pivot": [
-            25,
+            25.0,
             3,
             24
           ],
@@ -362,7 +362,7 @@
         "R_Claw": {
           "parent": "R_Fan",
           "pivot": [
-            25,
+            25.0,
             3,
             24
           ],
@@ -371,7 +371,7 @@
         "L_Arm": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             0,
             5
           ],
@@ -380,7 +380,7 @@
         "L_Fan": {
           "parent": "L_Arm",
           "pivot": [
-            -25,
+            -25.0,
             3,
             24
           ],
@@ -389,7 +389,7 @@
         "L_Claw": {
           "parent": "L_Fan",
           "pivot": [
-            -25,
+            -25.0,
             3,
             24
           ],
@@ -409,7 +409,7 @@
         },
         "R_Fan": {
           "voxels": 5348,
-          "triangles": 3624,
+          "triangles": 3588,
           "surface_voxel_faces": 4968
         },
         "R_Claw": {
@@ -424,7 +424,7 @@
         },
         "L_Fan": {
           "voxels": 5348,
-          "triangles": 3626,
+          "triangles": 3574,
           "surface_voxel_faces": 4968
         },
         "L_Claw": {
@@ -458,7 +458,7 @@
         "R_Arm": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             0,
             5
           ],
@@ -467,7 +467,7 @@
         "R_Fan": {
           "parent": "R_Arm",
           "pivot": [
-            28,
+            28.0,
             3,
             29
           ],
@@ -476,7 +476,7 @@
         "R_Claw": {
           "parent": "R_Fan",
           "pivot": [
-            28,
+            28.0,
             3,
             29
           ],
@@ -485,7 +485,7 @@
         "R_Thorn1": {
           "parent": "R_Fan",
           "pivot": [
-            66,
+            66.0,
             6.171189276596941,
             -5
           ],
@@ -494,7 +494,7 @@
         "R_Thorn2": {
           "parent": "R_Fan",
           "pivot": [
-            40,
+            40.0,
             7.438218257760912,
             -23
           ],
@@ -503,7 +503,7 @@
         "R_Thorn3": {
           "parent": "R_Fan",
           "pivot": [
-            16,
+            16.0,
             2.6635407538382614,
             -25
           ],
@@ -512,7 +512,7 @@
         "L_Arm": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             0,
             5
           ],
@@ -521,7 +521,7 @@
         "L_Fan": {
           "parent": "L_Arm",
           "pivot": [
-            -28,
+            -28.0,
             3,
             29
           ],
@@ -530,7 +530,7 @@
         "L_Claw": {
           "parent": "L_Fan",
           "pivot": [
-            -28,
+            -28.0,
             3,
             29
           ],
@@ -539,7 +539,7 @@
         "L_Thorn1": {
           "parent": "L_Fan",
           "pivot": [
-            -66,
+            -66.0,
             6.171189276596941,
             -5
           ],
@@ -548,7 +548,7 @@
         "L_Thorn2": {
           "parent": "L_Fan",
           "pivot": [
-            -40,
+            -40.0,
             7.438218257760912,
             -23
           ],
@@ -557,7 +557,7 @@
         "L_Thorn3": {
           "parent": "L_Fan",
           "pivot": [
-            -16,
+            -16.0,
             2.6635407538382614,
             -25
           ],
@@ -577,7 +577,7 @@
         },
         "R_Fan": {
           "voxels": 7509,
-          "triangles": 5206,
+          "triangles": 5250,
           "surface_voxel_faces": 7078
         },
         "R_Claw": {
@@ -607,7 +607,7 @@
         },
         "L_Fan": {
           "voxels": 7509,
-          "triangles": 5180,
+          "triangles": 5234,
           "surface_voxel_faces": 7078
         },
         "L_Claw": {
@@ -635,12 +635,12 @@
     "FairyWings": {
       "size_voxels": [
         105,
-        14,
+        15,
         86
       ],
       "size_units": [
         6.5625,
-        0.875,
+        0.9375,
         5.375
       ],
       "joints": {
@@ -656,7 +656,7 @@
         "R_Upper": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             1,
             5
           ],
@@ -665,7 +665,7 @@
         "R_Lower": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             2,
             0
           ],
@@ -674,7 +674,7 @@
         "L_Upper": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             1,
             5
           ],
@@ -683,7 +683,7 @@
         "L_Lower": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             2,
             0
           ],
@@ -697,24 +697,24 @@
           "surface_voxel_faces": 1690
         },
         "R_Upper": {
-          "voxels": 4876,
-          "triangles": 2838,
-          "surface_voxel_faces": 4010
+          "voxels": 4893,
+          "triangles": 2888,
+          "surface_voxel_faces": 4030
         },
         "R_Lower": {
-          "voxels": 3224,
-          "triangles": 1940,
-          "surface_voxel_faces": 2742
+          "voxels": 3245,
+          "triangles": 1990,
+          "surface_voxel_faces": 2762
         },
         "L_Upper": {
-          "voxels": 4876,
-          "triangles": 2814,
-          "surface_voxel_faces": 4010
+          "voxels": 4893,
+          "triangles": 2864,
+          "surface_voxel_faces": 4030
         },
         "L_Lower": {
-          "voxels": 3224,
-          "triangles": 1942,
-          "surface_voxel_faces": 2742
+          "voxels": 3245,
+          "triangles": 1992,
+          "surface_voxel_faces": 2762
         }
       }
     },
@@ -742,7 +742,7 @@
         "R_Arm": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             0,
             5
           ],
@@ -751,7 +751,7 @@
         "R_Fan": {
           "parent": "R_Arm",
           "pivot": [
-            25,
+            25.0,
             4,
             18
           ],
@@ -760,7 +760,7 @@
         "R_Plume01": {
           "parent": "R_Fan",
           "pivot": [
-            29,
+            29.0,
             5,
             19
           ],
@@ -769,7 +769,7 @@
         "R_Plume02": {
           "parent": "R_Fan",
           "pivot": [
-            35,
+            35.0,
             5,
             16
           ],
@@ -778,7 +778,7 @@
         "R_Plume03": {
           "parent": "R_Fan",
           "pivot": [
-            38,
+            38.0,
             5,
             10
           ],
@@ -787,7 +787,7 @@
         "R_Plume04": {
           "parent": "R_Fan",
           "pivot": [
-            34,
+            34.0,
             5,
             3
           ],
@@ -796,7 +796,7 @@
         "R_Plume05": {
           "parent": "R_Fan",
           "pivot": [
-            27,
+            27.0,
             5,
             -3
           ],
@@ -805,7 +805,7 @@
         "R_Plume06": {
           "parent": "R_Fan",
           "pivot": [
-            19,
+            19.0,
             5,
             -4
           ],
@@ -814,7 +814,7 @@
         "L_Arm": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             0,
             5
           ],
@@ -823,7 +823,7 @@
         "L_Fan": {
           "parent": "L_Arm",
           "pivot": [
-            -25,
+            -25.0,
             4,
             18
           ],
@@ -832,7 +832,7 @@
         "L_Plume01": {
           "parent": "L_Fan",
           "pivot": [
-            -29,
+            -29.0,
             5,
             19
           ],
@@ -841,7 +841,7 @@
         "L_Plume02": {
           "parent": "L_Fan",
           "pivot": [
-            -35,
+            -35.0,
             5,
             16
           ],
@@ -850,7 +850,7 @@
         "L_Plume03": {
           "parent": "L_Fan",
           "pivot": [
-            -38,
+            -38.0,
             5,
             10
           ],
@@ -859,7 +859,7 @@
         "L_Plume04": {
           "parent": "L_Fan",
           "pivot": [
-            -34,
+            -34.0,
             5,
             3
           ],
@@ -868,7 +868,7 @@
         "L_Plume05": {
           "parent": "L_Fan",
           "pivot": [
-            -27,
+            -27.0,
             5,
             -3
           ],
@@ -877,7 +877,7 @@
         "L_Plume06": {
           "parent": "L_Fan",
           "pivot": [
-            -19,
+            -19.0,
             5,
             -4
           ],
@@ -901,34 +901,34 @@
           "surface_voxel_faces": 3454
         },
         "R_Plume01": {
-          "voxels": 1539,
-          "triangles": 1018,
-          "surface_voxel_faces": 1452
+          "voxels": 1575,
+          "triangles": 1056,
+          "surface_voxel_faces": 1512
         },
         "R_Plume02": {
-          "voxels": 1592,
-          "triangles": 792,
-          "surface_voxel_faces": 1378
+          "voxels": 1614,
+          "triangles": 842,
+          "surface_voxel_faces": 1416
         },
         "R_Plume03": {
-          "voxels": 1257,
-          "triangles": 458,
-          "surface_voxel_faces": 1082
+          "voxels": 1290,
+          "triangles": 552,
+          "surface_voxel_faces": 1154
         },
         "R_Plume04": {
-          "voxels": 1148,
-          "triangles": 480,
-          "surface_voxel_faces": 1008
+          "voxels": 1169,
+          "triangles": 514,
+          "surface_voxel_faces": 1036
         },
         "R_Plume05": {
-          "voxels": 1051,
-          "triangles": 656,
-          "surface_voxel_faces": 1030
+          "voxels": 1072,
+          "triangles": 674,
+          "surface_voxel_faces": 1062
         },
         "R_Plume06": {
-          "voxels": 897,
-          "triangles": 504,
-          "surface_voxel_faces": 884
+          "voxels": 915,
+          "triangles": 548,
+          "surface_voxel_faces": 920
         },
         "L_Arm": {
           "voxels": 723,
@@ -941,34 +941,34 @@
           "surface_voxel_faces": 3454
         },
         "L_Plume01": {
-          "voxels": 1539,
-          "triangles": 1018,
-          "surface_voxel_faces": 1452
+          "voxels": 1575,
+          "triangles": 1056,
+          "surface_voxel_faces": 1512
         },
         "L_Plume02": {
-          "voxels": 1592,
-          "triangles": 790,
-          "surface_voxel_faces": 1378
+          "voxels": 1614,
+          "triangles": 840,
+          "surface_voxel_faces": 1416
         },
         "L_Plume03": {
-          "voxels": 1257,
-          "triangles": 460,
-          "surface_voxel_faces": 1082
+          "voxels": 1290,
+          "triangles": 554,
+          "surface_voxel_faces": 1154
         },
         "L_Plume04": {
-          "voxels": 1148,
-          "triangles": 478,
-          "surface_voxel_faces": 1008
+          "voxels": 1169,
+          "triangles": 510,
+          "surface_voxel_faces": 1036
         },
         "L_Plume05": {
-          "voxels": 1051,
-          "triangles": 644,
-          "surface_voxel_faces": 1030
+          "voxels": 1072,
+          "triangles": 662,
+          "surface_voxel_faces": 1062
         },
         "L_Plume06": {
-          "voxels": 897,
-          "triangles": 484,
-          "surface_voxel_faces": 884
+          "voxels": 915,
+          "triangles": 532,
+          "surface_voxel_faces": 920
         }
       }
     },
@@ -996,7 +996,7 @@
         "R_Arm": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             0,
             5
           ],
@@ -1005,7 +1005,7 @@
         "R_Fan": {
           "parent": "R_Arm",
           "pivot": [
-            24,
+            24.0,
             4,
             22
           ],
@@ -1014,7 +1014,7 @@
         "R_Crystal01": {
           "parent": "R_Fan",
           "pivot": [
-            27,
+            27.0,
             5,
             24
           ],
@@ -1023,7 +1023,7 @@
         "R_Crystal02": {
           "parent": "R_Fan",
           "pivot": [
-            30,
+            30.0,
             5,
             20
           ],
@@ -1032,7 +1032,7 @@
         "R_Crystal03": {
           "parent": "R_Fan",
           "pivot": [
-            29,
+            29.0,
             5,
             15
           ],
@@ -1041,7 +1041,7 @@
         "R_Crystal04": {
           "parent": "R_Fan",
           "pivot": [
-            25,
+            25.0,
             5,
             10
           ],
@@ -1050,7 +1050,7 @@
         "R_Crystal05": {
           "parent": "R_Fan",
           "pivot": [
-            19,
+            19.0,
             5,
             5
           ],
@@ -1059,7 +1059,7 @@
         "R_Crystal06": {
           "parent": "R_Fan",
           "pivot": [
-            13,
+            13.0,
             5,
             4
           ],
@@ -1068,7 +1068,7 @@
         "L_Arm": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             0,
             5
           ],
@@ -1077,7 +1077,7 @@
         "L_Fan": {
           "parent": "L_Arm",
           "pivot": [
-            -24,
+            -24.0,
             4,
             22
           ],
@@ -1086,7 +1086,7 @@
         "L_Crystal01": {
           "parent": "L_Fan",
           "pivot": [
-            -27,
+            -27.0,
             5,
             24
           ],
@@ -1095,7 +1095,7 @@
         "L_Crystal02": {
           "parent": "L_Fan",
           "pivot": [
-            -30,
+            -30.0,
             5,
             20
           ],
@@ -1104,7 +1104,7 @@
         "L_Crystal03": {
           "parent": "L_Fan",
           "pivot": [
-            -29,
+            -29.0,
             5,
             15
           ],
@@ -1113,7 +1113,7 @@
         "L_Crystal04": {
           "parent": "L_Fan",
           "pivot": [
-            -25,
+            -25.0,
             5,
             10
           ],
@@ -1122,7 +1122,7 @@
         "L_Crystal05": {
           "parent": "L_Fan",
           "pivot": [
-            -19,
+            -19.0,
             5,
             5
           ],
@@ -1131,7 +1131,7 @@
         "L_Crystal06": {
           "parent": "L_Fan",
           "pivot": [
-            -13,
+            -13.0,
             5,
             4
           ],
@@ -1155,29 +1155,29 @@
           "surface_voxel_faces": 832
         },
         "R_Crystal01": {
-          "voxels": 826,
-          "triangles": 648,
-          "surface_voxel_faces": 998
+          "voxels": 839,
+          "triangles": 718,
+          "surface_voxel_faces": 1020
         },
         "R_Crystal02": {
-          "voxels": 923,
-          "triangles": 442,
-          "surface_voxel_faces": 1000
+          "voxels": 850,
+          "triangles": 560,
+          "surface_voxel_faces": 1048
         },
         "R_Crystal03": {
-          "voxels": 887,
-          "triangles": 374,
-          "surface_voxel_faces": 942
+          "voxels": 971,
+          "triangles": 604,
+          "surface_voxel_faces": 1102
         },
         "R_Crystal04": {
-          "voxels": 898,
-          "triangles": 724,
-          "surface_voxel_faces": 1064
+          "voxels": 849,
+          "triangles": 734,
+          "surface_voxel_faces": 1034
         },
         "R_Crystal05": {
-          "voxels": 799,
-          "triangles": 614,
-          "surface_voxel_faces": 956
+          "voxels": 934,
+          "triangles": 824,
+          "surface_voxel_faces": 1182
         },
         "R_Crystal06": {
           "voxels": 590,
@@ -1195,29 +1195,29 @@
           "surface_voxel_faces": 832
         },
         "L_Crystal01": {
-          "voxels": 826,
-          "triangles": 644,
-          "surface_voxel_faces": 998
+          "voxels": 839,
+          "triangles": 718,
+          "surface_voxel_faces": 1020
         },
         "L_Crystal02": {
-          "voxels": 923,
-          "triangles": 438,
-          "surface_voxel_faces": 1000
+          "voxels": 850,
+          "triangles": 560,
+          "surface_voxel_faces": 1048
         },
         "L_Crystal03": {
-          "voxels": 887,
-          "triangles": 368,
-          "surface_voxel_faces": 942
+          "voxels": 971,
+          "triangles": 604,
+          "surface_voxel_faces": 1102
         },
         "L_Crystal04": {
-          "voxels": 898,
-          "triangles": 724,
-          "surface_voxel_faces": 1064
+          "voxels": 849,
+          "triangles": 732,
+          "surface_voxel_faces": 1034
         },
         "L_Crystal05": {
-          "voxels": 799,
-          "triangles": 620,
-          "surface_voxel_faces": 956
+          "voxels": 934,
+          "triangles": 826,
+          "surface_voxel_faces": 1182
         },
         "L_Crystal06": {
           "voxels": 590,
@@ -1250,7 +1250,7 @@
         "R_Arm": {
           "parent": "Frame",
           "pivot": [
-            7,
+            7.0,
             0,
             5
           ],
@@ -1259,7 +1259,7 @@
         "R_Fan": {
           "parent": "R_Arm",
           "pivot": [
-            22,
+            22.0,
             4,
             20
           ],
@@ -1268,7 +1268,7 @@
         "R_Leaf01": {
           "parent": "R_Fan",
           "pivot": [
-            37,
+            37.0,
             5,
             30
           ],
@@ -1277,7 +1277,7 @@
         "R_Leaf02": {
           "parent": "R_Fan",
           "pivot": [
-            34,
+            34.0,
             5,
             26
           ],
@@ -1286,7 +1286,7 @@
         "R_Leaf03": {
           "parent": "R_Fan",
           "pivot": [
-            29,
+            29.0,
             5,
             21
           ],
@@ -1295,7 +1295,7 @@
         "R_Leaf04": {
           "parent": "R_Fan",
           "pivot": [
-            24,
+            24.0,
             5,
             16
           ],
@@ -1304,7 +1304,7 @@
         "R_Leaf05": {
           "parent": "R_Fan",
           "pivot": [
-            18,
+            18.0,
             5,
             10
           ],
@@ -1313,7 +1313,7 @@
         "R_Leaf06": {
           "parent": "R_Fan",
           "pivot": [
-            13,
+            13.0,
             5,
             6
           ],
@@ -1322,7 +1322,7 @@
         "R_Leaf07": {
           "parent": "R_Fan",
           "pivot": [
-            26,
+            26.0,
             5,
             23
           ],
@@ -1331,7 +1331,7 @@
         "R_Leaf08": {
           "parent": "R_Fan",
           "pivot": [
-            17,
+            17.0,
             5,
             13
           ],
@@ -1340,7 +1340,7 @@
         "L_Arm": {
           "parent": "Frame",
           "pivot": [
-            -7,
+            -7.0,
             0,
             5
           ],
@@ -1349,7 +1349,7 @@
         "L_Fan": {
           "parent": "L_Arm",
           "pivot": [
-            -22,
+            -22.0,
             4,
             20
           ],
@@ -1358,7 +1358,7 @@
         "L_Leaf01": {
           "parent": "L_Fan",
           "pivot": [
-            -37,
+            -37.0,
             5,
             30
           ],
@@ -1367,7 +1367,7 @@
         "L_Leaf02": {
           "parent": "L_Fan",
           "pivot": [
-            -34,
+            -34.0,
             5,
             26
           ],
@@ -1376,7 +1376,7 @@
         "L_Leaf03": {
           "parent": "L_Fan",
           "pivot": [
-            -29,
+            -29.0,
             5,
             21
           ],
@@ -1385,7 +1385,7 @@
         "L_Leaf04": {
           "parent": "L_Fan",
           "pivot": [
-            -24,
+            -24.0,
             5,
             16
           ],
@@ -1394,7 +1394,7 @@
         "L_Leaf05": {
           "parent": "L_Fan",
           "pivot": [
-            -18,
+            -18.0,
             5,
             10
           ],
@@ -1403,7 +1403,7 @@
         "L_Leaf06": {
           "parent": "L_Fan",
           "pivot": [
-            -13,
+            -13.0,
             5,
             6
           ],
@@ -1412,7 +1412,7 @@
         "L_Leaf07": {
           "parent": "L_Fan",
           "pivot": [
-            -26,
+            -26.0,
             5,
             23
           ],
@@ -1421,7 +1421,7 @@
         "L_Leaf08": {
           "parent": "L_Fan",
           "pivot": [
-            -17,
+            -17.0,
             5,
             13
           ],
@@ -1435,14 +1435,14 @@
           "surface_voxel_faces": 1690
         },
         "R_Arm": {
-          "voxels": 628,
-          "triangles": 840,
-          "surface_voxel_faces": 728
+          "voxels": 622,
+          "triangles": 830,
+          "surface_voxel_faces": 726
         },
         "R_Fan": {
-          "voxels": 411,
-          "triangles": 538,
-          "surface_voxel_faces": 584
+          "voxels": 561,
+          "triangles": 918,
+          "surface_voxel_faces": 886
         },
         "R_Leaf01": {
           "voxels": 552,
@@ -1485,14 +1485,14 @@
           "surface_voxel_faces": 474
         },
         "L_Arm": {
-          "voxels": 628,
-          "triangles": 840,
-          "surface_voxel_faces": 728
+          "voxels": 622,
+          "triangles": 830,
+          "surface_voxel_faces": 726
         },
         "L_Fan": {
-          "voxels": 411,
-          "triangles": 540,
-          "surface_voxel_faces": 584
+          "voxels": 561,
+          "triangles": 922,
+          "surface_voxel_faces": 886
         },
         "L_Leaf01": {
           "voxels": 552,

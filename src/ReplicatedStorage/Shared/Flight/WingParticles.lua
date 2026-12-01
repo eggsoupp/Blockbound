@@ -194,6 +194,25 @@ T.Puff = {
 
 WingParticles.Templates = T
 
+--[[
+	The launch, shared by FlightClient (the body) and WingAnimator (wings and
+	effects), which both time it from the moment Flying turns on: the wings
+	wind up for `windup` seconds while the body hangs, then the downstroke
+	throws it up by `lift` studs/s (and `push` along the move input), which
+	the flight's momentum eases away.
+]]
+WingParticles.Launch = {
+	windup = 0.16, -- seconds of wind-up before the downstroke
+	lift = 46, -- studs/s up on the downstroke
+	push = 26, -- studs/s along the move input, if any
+	hang = 2, -- studs/s up while winding up (a fall is caught)
+	lean = -12, -- degrees the body rocks back while winding up
+	fovKick = 9, -- degrees of field of view, eased back
+	dust = 18, -- puffs off the ground
+	secondRing = 0.14, -- seconds after the downstroke: a ring as the body clears it
+	linesFor = 0.45, -- seconds the speed lines stream after the launch
+}
+
 function WingParticles.make(name, overrides)
 	local template = T[name]
 	local emitter = Instance.new("ParticleEmitter")

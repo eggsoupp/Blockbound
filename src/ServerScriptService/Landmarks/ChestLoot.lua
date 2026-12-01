@@ -33,9 +33,9 @@ local ChestLoot = {}
 ChestLoot.Forbidden = { ScrollChest = true, GelatinousCrown = true }
 
 ChestLoot.Tiers = {
-	Cache = { common = { 2, 3 }, good = { 0, 1 }, amount = 1 },
-	Stash = { common = { 2, 4 }, good = { 1, 1 }, amount = 1.3 },
-	Hoard = { common = { 3, 4 }, good = { 2, 3 }, amount = 1.8, gear = true },
+	Cache = { common = { 2, 3 }, good = { 0, 1 }, amount = 1, accessory = 0.06 },
+	Stash = { common = { 2, 4 }, good = { 1, 1 }, amount = 1.3, accessory = 0.15 },
+	Hoard = { common = { 3, 4 }, good = { 2, 3 }, amount = 1.8, gear = true, accessory = 0.35 },
 }
 
 local LEGENDARY = { "BloodmoonGiantSword", "DragonSword", "ValhallaAxe", "VoidReaver", "Thunderveil", "LightLance" }
@@ -276,7 +276,46 @@ ChestLoot.Biomes = {
 		legendaryChance = 0.02,
 		legendary = LEGENDARY,
 	},
+
+	-- The legend, one world in fifty: the richest chests there are.
+	StarfallHollow = {
+		common = {
+			{ "GoldOre", 3, 6, 3 }, { "MythrilOre", 2, 4, 3 }, { "IronIngot", 3, 5, 2 },
+			{ "HealthPotion", 2, 4, 2 }, { "ManaPotion", 2, 4, 2 },
+		},
+		good = {
+			{ "MythrilIngot", 2, 3, 3 }, { "EssenceShard", 4, 8, 3 }, { "VoidCrystal", 1, 2, 2 },
+			{ "GoldIngot", 3, 5, 1 },
+		},
+		gearChance = 0.85,
+		gear = {
+			{ "MagicSword", 2 }, { "LightningSword", 2 }, { "MythrilPickaxe", 2 }, { "MythrilArmor", 1 },
+		},
+		legendaryChance = 0.06,
+		legendary = LEGENDARY,
+	},
 }
+
+--[[
+	Accessories (Shared.Accessories.AccessoryCatalog `chests`): every biome
+	gets an `accessories` pool, weighted rarest-last. A tier's `accessory` is
+	the chance one comes out; `hoard` rows (wings) only from a Hoard.
+]]
+local ACCESSORY_WEIGHT = { Common = 5, Uncommon = 4, Rare = 3, Epic = 2, Legendary = 1 }
+do
+	local AccessoryCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Accessories"):WaitForChild("AccessoryCatalog"))
+	for _, entry in ipairs(AccessoryCatalog.Entries) do
+		for _, biome in ipairs(entry.chests or {}) do
+			local loot = ChestLoot.Biomes[biome]
+			if loot then
+				loot.accessories = loot.accessories or {}
+				table.insert(loot.accessories, { entry.id, ACCESSORY_WEIGHT[entry.rarity] or 1, hoard = entry.hoard })
+			else
+				warn(string.format("[ChestLoot] accessory %s names unknown chest biome '%s'", entry.id, tostring(biome)))
+			end
+		end
+	end
+end
 
 local function usable(item, where)
 	local definition = ItemDefinitions[item]
@@ -294,8 +333,8 @@ local function usable(item, where)
 end
 
 for biome, loot in pairs(ChestLoot.Biomes) do
-	for _, field in ipairs({ "common", "good", "gear" }) do
-		local list = loot[field]
+	for _, field in ipairs({ "common", "good", "gear", "accessories" }) do
+		local list = loot[field] or {}
 		for index = #list, 1, -1 do
 			if not usable(list[index][1], biome .. "." .. field) then
 				table.remove(list, index)
@@ -370,6 +409,22 @@ function ChestLoot.roll(biome: string, tierName: string, random: Random): { { it
 	draw(loot.common, tier.common)
 	draw(loot.good, tier.good)
 
+	-- An accessory, before the gear, so the gear stays the last thing out.
+	if loot.accessories and random:NextNumber() < (tier.accessory or 0) then
+		local taken = {}
+		if not tier.gear then
+			for index, row in ipairs(loot.accessories) do
+				if row.hoard then
+					taken[index] = true
+				end
+			end
+		end
+		local index = pick(loot.accessories, 2, random, taken)
+		if index then
+			give(loot.accessories[index][1], 1)
+		end
+	end
+
 	-- Last, so it is the last thing out of the chest.
 	if tier.gear then
 		if loot.legendary and #loot.legendary > 0 and random:NextNumber() < (loot.legendaryChance or 0) then
@@ -388,8 +443,8 @@ end
 function ChestLoot.itemSources(): { [string]: string }
 	local out = {}
 	for biome, loot in pairs(ChestLoot.Biomes) do
-		for _, field in ipairs({ "common", "good", "gear" }) do
-			for _, row in ipairs(loot[field]) do
+		for _, field in ipairs({ "common", "good", "gear", "accessories" }) do
+			for _, row in ipairs(loot[field] or {}) do
 				out[row[1]] = biome .. " structure chests"
 			end
 		end

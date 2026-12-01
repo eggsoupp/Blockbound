@@ -772,6 +772,12 @@ LandformConfig.SurfaceContourVariationBlocks = 3
 LandformConfig.ShoreBlock = "Sand"
 LandformConfig.ShoreHeightBlocks = 2
 
+-- The spawn guarantee (Landform step 7) lifts low ground near spawn to at
+-- least this many blocks above SeaLevel: clear of the ShoreHeightBlocks
+-- beach band, so the starting area is grass with a bank down to any sea
+-- rather than a sand flat level with it.
+LandformConfig.SpawnDryHeightBlocks = 6
+
 -- Bare ice (BiomeMap): the block frozen water and the floor of an ice basin
 -- show, and what a cliff face must reach before it shows rock.
 LandformConfig.IceBlock = "Ice"

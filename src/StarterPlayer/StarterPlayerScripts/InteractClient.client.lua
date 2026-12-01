@@ -21,6 +21,7 @@
 	  header  landmarks (`header`): icon, word and the prompt's ObjectText
 	  label   "Interact", over the prompt that is showing and only then; click
 	          or tap it, or click the object itself with nothing in hand
+	          (or, inside a landmark's ring, click or tap anywhere)
 
 	Campfires, lanterns, doors, stations, chests and scrolls have no ring and
 	no header: just the label when you are close enough to use them.
@@ -428,11 +429,18 @@ local function pointsAtShown(ray: Ray): boolean
 	return hit ~= nil and (hit.Instance == entry.adornee or hit.Instance:IsDescendantOf(entry.adornee))
 end
 
+-- A landmark's ring is its prompt's range (SpawnHub sizes them so): while
+-- the player stands in one, a click anywhere in the world uses it.
+local function inShownRing(): boolean
+	local entry = shown and entries[shown]
+	return entry ~= nil and entry.style.ring ~= nil
+end
+
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or MenuState.isAnyOpen() or not shown then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 and pointsAtShown(Pointer.ray()) then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 and (inShownRing() or pointsAtShown(Pointer.ray())) then
 		beginHold(shown)
 		holdingByMouse = true
 	end
@@ -448,7 +456,7 @@ Pointer.onTap(function(screenPoint: Vector2)
 		return
 	end
 	local camera = Workspace.CurrentCamera
-	if camera and pointsAtShown(camera:ScreenPointToRay(screenPoint.X, screenPoint.Y)) then
+	if inShownRing() or (camera and pointsAtShown(camera:ScreenPointToRay(screenPoint.X, screenPoint.Y))) then
 		tapUse(shown)
 	end
 end)

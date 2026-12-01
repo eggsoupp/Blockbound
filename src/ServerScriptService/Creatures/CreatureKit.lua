@@ -23,6 +23,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
 
 local CombatService = require(ServerScriptService:WaitForChild("CombatService"))
+local StatusService = require(ServerScriptService:WaitForChild("StatusService"))
 local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
 
 local STUD_SIZE = TerrainConfig.StudSize
@@ -211,6 +212,11 @@ end
 ]]
 local slowTokens = setmetatable({}, { __mode = "k" })
 
+-- An enemy hit's damage-over-time `style` shown on the player's status bar.
+function CreatureKit.afflict(player: Player, style: string?, seconds: number)
+	StatusService.afflict(player, style, seconds)
+end
+
 function CreatureKit.slow(player: Player, multiplier: number, seconds: number)
 	local character = player.Character
 	if not character then
@@ -219,6 +225,7 @@ function CreatureKit.slow(player: Player, multiplier: number, seconds: number)
 	local token = {}
 	slowTokens[character] = token
 	character:SetAttribute("SpeedMultiplier", multiplier)
+	StatusService.apply(player, "Slowed", seconds, true)
 	task.delay(seconds, function()
 		if slowTokens[character] == token and character.Parent then
 			slowTokens[character] = nil

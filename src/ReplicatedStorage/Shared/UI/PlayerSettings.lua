@@ -59,6 +59,9 @@ PlayerSettings.Definitions = {
 		options = { "Low", "High" },
 		default = if Responsive.isTouch() then "Low" else "High",
 	},
+	-- Field of view in degrees, one for each view (Shared.UI.CameraFov).
+	fovFirst = { kind = "range", min = 50, max = 110, step = 1, default = 70 },
+	fovThird = { kind = "range", min = 50, max = 110, step = 1, default = 70 },
 }
 
 -- How long after the last change the save is sent.
@@ -78,6 +81,9 @@ local function valid(key: string, value: any): boolean
 	end
 	if definition.kind == "volume" then
 		return type(value) == "number" and value == value and value >= 0 and value <= 1
+	end
+	if definition.kind == "range" then
+		return type(value) == "number" and value == value and value >= definition.min and value <= definition.max
 	end
 	if definition.kind == "choice" then
 		return table.find(definition.options, value) ~= nil
@@ -117,8 +123,13 @@ end
 
 -- Changes a setting, applies it, tells listeners, and saves it shortly after.
 function PlayerSettings.set(key: string, value: any)
-	if PlayerSettings.Definitions[key] and PlayerSettings.Definitions[key].kind == "volume" and type(value) == "number" then
-		value = math.clamp(value, 0, 1)
+	local definition = PlayerSettings.Definitions[key]
+	if definition and type(value) == "number" then
+		if definition.kind == "volume" then
+			value = math.clamp(value, 0, 1)
+		elseif definition.kind == "range" then
+			value = math.clamp(math.round(value / definition.step) * definition.step, definition.min, definition.max)
+		end
 	end
 	if not valid(key, value) or values[key] == value then
 		return

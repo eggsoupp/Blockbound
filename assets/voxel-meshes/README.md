@@ -39,6 +39,13 @@ unions they replaced:
 | WingMeshes | 107425431430490 |
 | DecorMeshes | 100933337975383 |
 | AltarMeshes (the five biome altars, added later to `TerrainAssets.Decor`) | 99990541120564 |
+| SpawnKeepMeshes (`VillageAssets` Shopkeeper, ShopkeeperStall, StarfallShrine; 2026-11-26) | 116073743497965 |
+
+The 2026-11-26 swap was made because those three had been rebuilt as unions
+and took up to half a minute to appear on live servers. Their union copies
+are in `ServerStorage.UnionBackup` as `<Name>_union`. A rebuilt village piece
+must be swapped again: write a bundle of just the changed models with
+`build_bundle("village", {...}, ...)`, upload it, then run `SwapUnions.run`.
 
 ## Rebuilding after a design change
 

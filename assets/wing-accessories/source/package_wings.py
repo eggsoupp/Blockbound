@@ -19,7 +19,7 @@ for item in place.iter('Item'):
 (root/'source-review.json').write_text(json.dumps({'item_source':str(defs.relative_to(repo)),
     'items':items,'place':'blockbound.rbxlx','place_instances_with_wing_in_name':matches,
     'reference_policy':'No UI sprites/images used. Original models from item names and descriptions.',
-    'native_inspection':'AngelWings and the complete seven-set AllWings scene loaded in MagicaVoxel 0.99.7.2.'},indent=2))
+    'validation':'See validation.json for checks of the current native scenes and animated rigs.'},indent=2))
 validation=json.loads((root/'validation.json').read_text());assert validation['status']=='passed'
 entries=[]
 for p in sorted(root.rglob('*')):

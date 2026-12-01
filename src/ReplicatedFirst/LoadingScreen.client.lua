@@ -6,7 +6,7 @@
 	middle (plain Parts in a ViewportFrame: nothing to download), the title,
 	and one slim progress bar. It preloads what the first minute of play
 	needs, holds until the world the player spawns into is really there, and
-	gets out of the way: GONE WITHIN FIFTEEN AND A HALF SECONDS of this script
+	gets out of the way: GONE WITHIN TWENTY-ONE AND A HALF SECONDS of this script
 	starting, on any device, whatever the network is doing - and as soon as
 	everything below is in, which on a good join is much sooner.
 
@@ -24,6 +24,10 @@
 	              (assets/voxel-meshes): a union's geometry cannot be preloaded
 	              or waited for, a MeshPart's MeshId can. A union put back
 	              there would pop in after the screen again
+	  the village the open world's whole spawn village (StarfallHub): the
+	              wishing shrine, the merchant, the Shopkeeper and their
+	              stalls, every asset of it (PreloadPlan:landmark). Never
+	              written off as slow: waited for up to the deadline
 	  wings       when wings are worn, that pair's template, then the server's
 	              WornWings model on the character (WingService)
 	  your own    the equipped abilities' effects, the rest of the bag's
@@ -34,10 +38,10 @@
 	  0.0     the screen is up, plain-coloured (nothing has to download for it)
 	  ~0.1    the pixel art is in: the bar re-skins itself with PixelUI
 	  ...     everything above in -> it continues on its own
-	  14      DEADLINE: it continues regardless of what is still loading
+	  20      DEADLINE: it continues regardless of what is still loading
 	  +0.15   the bar runs to full
-	  +0.35   the fade; at worst gone at 14.5
-	  15.5    HARD CAP: the gui is destroyed even if a tween never finished
+	  +0.35   the fade; at worst gone at 20.5
+	  21.5    HARD CAP: the gui is destroyed even if a tween never finished
 
 	Extras (every tool, the weapon shot library on a computer: tier 3) start
 	once the essentials are in, and never hold the screen. Whatever is unfinished when the
@@ -88,10 +92,10 @@ local TEST_HOLD = script:GetAttribute("TestHold") == true
 ]]
 local TIMING = {
 	minimum = 0.9, -- never a flash: the title is up at least this long
-	deadline = if TEST_HOLD then math.huge else 14, -- continue whatever is still loading
+	deadline = if TEST_HOLD then math.huge else 20, -- continue whatever is still loading
 	fill = 0.15, -- the bar's run to full once continuing
 	fade = 0.35,
-	hardCap = if TEST_HOLD then math.huge else 15.5, -- destroyed now even if something above went wrong
+	hardCap = if TEST_HOLD then math.huge else 21.5, -- destroyed now even if something above went wrong
 	waitInventory = 4.0, -- the hotbar is essential, but the server is not
 	-- Nor an essential running longer than this. At join even a cached image
 	-- can take ~2.5 s to come back.
@@ -186,6 +190,7 @@ local STATUS = {
 	["weapon effects"] = "Loading weapon effects",
 	["your character"] = "Dressing your character",
 	["the world"] = "Building the village",
+	["the village"] = "Lighting the Starfall Shrine",
 	["your inventory"] = "Unpacking your inventory",
 	["the ground"] = "Laying the ground",
 	["its plants"] = "Growing the trees",
@@ -533,6 +538,7 @@ local world = {
 	dressed = false, -- its appearance queued for preload
 	wingsWanted = nil, -- the pair worn in the accessory column, if any
 	wingsQueued = false,
+	villageQueued = false, -- the whole spawn village queued (PreloadPlan:landmark)
 	readyAt = nil,
 }
 
@@ -996,6 +1002,21 @@ local function stepWorld()
 		mark("terrain")
 	end
 
+	-- The spawn village, all of it and not only what is near the spawn
+	-- point: the wishing shrine, the merchant, the Shopkeeper and their
+	-- stalls. A Persistent model, so it arrives whole. Held for to the
+	-- deadline, never written off as slow.
+	if not world.villageQueued then
+		local hub = workspace:FindFirstChild("StarfallHub")
+		if hub then
+			world.villageQueued = true
+			local ok, found = pcall(plan.landmark, plan, hub, "the village")
+			if ok then
+				marks.villageAssets = found
+			end
+		end
+	end
+
 	if world.streamed and not world.nearbyQueued then
 		world.nearbyQueued = true
 		local ok, found = pcall(plan.nearby, plan, world.position, WORLD_RADIUS, "the world")
@@ -1184,7 +1205,7 @@ local function report(): string
 		end
 	end
 	return string.format(
-		"device=%s join=%.2fs ready=%s finish=%.2fs(%s) gone=%.2fs terrain=%.2f screenJobs=%d/%d extras=%d/%d nearbyParts=%s nearbyAssets=%s wingsWanted=%s assetsOk=%d failed=%d engineQueuePeak=%d gameLoaded=%s frames=%d longestFrame=%.0fms marks=[%s] slowest=[%s]",
+		"device=%s join=%.2fs ready=%s finish=%.2fs(%s) gone=%.2fs terrain=%.2f screenJobs=%d/%d extras=%d/%d nearbyParts=%s nearbyAssets=%s villageAssets=%s wingsWanted=%s assetsOk=%d failed=%d engineQueuePeak=%d gameLoaded=%s frames=%d longestFrame=%.0fms marks=[%s] slowest=[%s]",
 		device,
 		JOIN_TIME,
 		if essentialsAt then string.format("%.2fs", essentialsAt) else "never",
@@ -1198,6 +1219,7 @@ local function report(): string
 		extras,
 		tostring(marks.nearbyParts),
 		tostring(marks.nearbyAssets),
+		tostring(marks.villageAssets),
 		tostring(world.wingsWanted),
 		queue and queue.loaded or 0,
 		queue and queue.failed or 0,

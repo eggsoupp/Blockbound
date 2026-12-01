@@ -560,6 +560,23 @@ EnemyDrops.Tables = {
 	},
 }
 
+-- Accessories: each Shared.Accessories.AccessoryCatalog `drops` row is one
+-- more line in that enemy's table.
+do
+	local Shared = script.Parent:WaitForChild("Shared")
+	local AccessoryCatalog = require(Shared:WaitForChild("Accessories"):WaitForChild("AccessoryCatalog"))
+	for _, entry in ipairs(AccessoryCatalog.Entries) do
+		for _, drop in ipairs(entry.drops or {}) do
+			local rows = EnemyDrops.Tables[drop[1]]
+			if not rows then
+				rows = {}
+				EnemyDrops.Tables[drop[1]] = rows
+			end
+			table.insert(rows, { item = entry.id, chance = drop[2], min = 1, max = 1, accessory = true })
+		end
+	end
+end
+
 function EnemyDrops.roll(enemyName: string, random: Random): { { item: string, amount: number } }
 	local rows = EnemyDrops.Tables[enemyName]
 	local dropped = {}

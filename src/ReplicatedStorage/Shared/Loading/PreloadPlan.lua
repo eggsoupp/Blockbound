@@ -277,7 +277,7 @@ end
 	is wanted sooner now, its whole job moves up (a hotbar tool found in the
 	first pass's batch of tools becomes essential, batch and all).
 ]]
-function Plan:_batch(entries, label: string, tier: number)
+function Plan:_batch(entries, label: string, tier: number, hold: boolean?)
 	local batch, weight, keys = {}, 0, {}
 
 	local function flush()
@@ -290,6 +290,9 @@ function Plan:_batch(entries, label: string, tier: number)
 		end
 		self.serial += 1
 		local job = self:_add({ key = label .. "#" .. self.serial, label = label, items = items, weight = weight }, tier)
+		if hold then
+			job.holdScreen = true
+		end
 		for _, entry in ipairs(batch) do
 			self.owners[entry.key] = job
 		end
@@ -301,6 +304,10 @@ function Plan:_batch(entries, label: string, tier: number)
 		if owner then
 			if tier < owner.tier then
 				self.queue:add(owner, tier)
+			end
+			-- Already queued by another pass: that job is now held for too.
+			if hold then
+				owner.holdScreen = true
 			end
 		elseif not keys[entry.key] then
 			keys[entry.key] = true
@@ -395,6 +402,12 @@ function Plan:essentials()
 		local art = {}
 		if normalise(Theme.ItemAtlas) then
 			table.insert(art, Theme.ItemAtlas)
+		end
+		-- The weapons' and tools' slot pictures (Shared.UI.ItemRenders).
+		local renders = UI:FindFirstChild("ItemRenders")
+		local ItemRenders = renders and load(renders)
+		if ItemRenders and normalise(ItemRenders.Atlas) then
+			table.insert(art, ItemRenders.Atlas)
 		end
 		for _, id in pairs(Theme.Pixel and Theme.Pixel.Images or {}) do
 			if normalise(id) then
@@ -537,6 +550,8 @@ local function contentKey(item: Instance): string?
 		key = item.Texture
 	elseif item:IsA("SpecialMesh") then
 		key = item.MeshId .. "|" .. item.TextureId
+	elseif item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") then
+		key = item.Texture
 	elseif item:IsA("SurfaceAppearance") then
 		-- Its maps cannot be read from a script; one per parent's mesh.
 		local parent = item.Parent
@@ -585,6 +600,33 @@ function Plan:nearby(position: Vector3, radius: number, label: string?)
 	end
 	self:_batch(entries, label or "the world", 1)
 	return #entries, #parts
+end
+
+--[[
+	Every asset of a whole model, whatever its size: the spawn village
+	(StarfallHub) with the wishing shrine, the merchant and the Shopkeeper.
+	Unlike `nearby` its jobs are never written off as slow (holdScreen): the
+	screen waits for them up to its deadline, because the village is the
+	first thing a player looks at. They used to appear up to half a minute
+	after joining a live server.
+]]
+function Plan:landmark(root: Instance, label: string?)
+	local entries, seen = {}, {}
+	for _, item in ipairs(root:GetDescendants()) do
+		local key = contentKey(item)
+		if key and not seen[key] then
+			seen[key] = true
+			table.insert(entries, {
+				key = key,
+				weight = 1,
+				make = function()
+					return item
+				end,
+			})
+		end
+	end
+	self:_batch(entries, label or "the village", 1, true)
+	return #entries
 end
 
 -- The character as it stands: avatar clothes and accessories, the worn

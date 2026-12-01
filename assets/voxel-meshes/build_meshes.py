@@ -22,7 +22,7 @@ so only the shape matters, not where the mesh sits.
 
 Usage, from Blender (MCP execute or the text editor):
   exec(open(r".../build_meshes.py").read())
-  build(kind, name, out_dir)   # kind "village" | "wings"; returns stats
+  build(kind, name, out_dir)   # kind "village" | "wings" | "decor" | "armor"; returns stats
 """
 
 import os
@@ -35,6 +35,7 @@ SOURCES = {
     "village": (os.path.join(ROOT, "voxel-village", "roblox", "data"), 0.25),
     "wings": (os.path.join(ROOT, "wing-accessories", "roblox", "data"), 0.05),
     "decor": (os.path.join(ROOT, "voxel-decor", "roblox", "data"), 0.25),
+    "armor": (os.path.join(ROOT, "voxel-armor", "roblox", "data"), 0.1),
 }
 
 BOX = re.compile(r"(-?\d+),(-?\d+),(-?\d+),(\d+),(\d+),(\d+),(\d+)")
@@ -54,6 +55,14 @@ def parse(kind, name):
         for m in re.finditer(r'\{name="([^"]+)",parent=[^,]*,pivot=\{[^}]*\},voxels=\d+,boxes="([^"]*)"', text):
             pieces.append((m.group(1), _boxes(m.group(2))))
         return pieces, colours, voxel
+
+    if kind == "armor":
+        # armor.py: colors="r,g,b;..."; pieces = { {name=..,part=..,offset={..},size={..},boxes=".."}, ... }
+        colours = [tuple(int(c) for c in t.split(",")) for t in re.search(r'colors="([^"]*)"', text).group(1).split(";")]
+        for m in re.finditer(r'\{name="([^"]+)",part="[^"]*",offset=\{[^}]*\},size=\{[^}]*\},boxes="([^"]*)"', text):
+            pieces.append((m.group(1), _boxes(m.group(2))))
+        size = re.search(r"voxel = ([0-9.]+)", text)
+        return pieces, colours, (float(size.group(1)) if size else voxel)
 
     # Village: colours = { { r, g, b, glow }, ... }; parts = { { name = ..., boxes = "..." }, ... }
     block = re.search(r"colors = \{(.*?)\n\t\},", text, re.S).group(1)

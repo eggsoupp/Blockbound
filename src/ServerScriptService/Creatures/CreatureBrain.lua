@@ -454,8 +454,17 @@ local waterRay = RaycastParams.new()
 waterRay.FilterType = Enum.RaycastFilterType.Include
 waterRay.IgnoreWater = false
 
+local isWaterAt = require(game:GetService("ServerScriptService"):WaitForChild("TerrainManager")).IsWaterAt
+local STUD = TerrainConfig.StudSize
+
 -- Water is Roblox Terrain; the blocks are Parts. Any terrain hit is water.
+-- The chunk data first: the ray starts barely a block over the floor, inside
+-- anything deeper, and a ray that starts in water never hits it - so the
+-- shore's creatures used to wander out onto the sea bed.
 local function wet(x: number, y: number, z: number): boolean
+	if isWaterAt(math.floor(x / STUD), math.floor(y / STUD + 0.5), math.floor(z / STUD)) then
+		return true
+	end
 	waterRay.FilterDescendantsInstances = { workspace.Terrain }
 	return workspace:Raycast(Vector3.new(x, y + 5, z), Vector3.new(0, -4.5, 0), waterRay) ~= nil
 end

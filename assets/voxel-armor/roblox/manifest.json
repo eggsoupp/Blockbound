@@ -1,0 +1,4072 @@
+{
+ "Bronze": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "LeftLowerArm": {
+    "boxes": 59,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "LeftLowerLeg": {
+    "boxes": 36,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 419
+   },
+   "LeftUpperArm": {
+    "boxes": 153,
+    "offset": [
+     -0.1725,
+     0.006,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.405,
+     1.0,
+     1.875
+    ],
+    "voxels": 627
+   },
+   "LeftUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "LowerTorso": {
+    "boxes": 43,
+    "offset": [
+     0.0,
+     -0.1375,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.875,
+     1.405
+    ],
+    "voxels": 540
+   },
+   "RightHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "RightLowerArm": {
+    "boxes": 59,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "RightLowerLeg": {
+    "boxes": 36,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 419
+   },
+   "RightUpperArm": {
+    "boxes": 153,
+    "offset": [
+     0.1725,
+     0.006,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.405,
+     1.0,
+     1.875
+    ],
+    "voxels": 627
+   },
+   "RightUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "UpperTorso": {
+    "boxes": 157,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.875
+    ],
+    "voxels": 1990
+   }
+  }
+ },
+ "Cactus": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 16,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "LeftLowerArm": {
+    "boxes": 42,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "LeftLowerLeg": {
+    "boxes": 41,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 421
+   },
+   "LeftUpperArm": {
+    "boxes": 45,
+    "offset": [
+     -0.0475,
+     0.256,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.155,
+     1.0,
+     1.875
+    ],
+    "voxels": 643
+   },
+   "LeftUpperLeg": {
+    "boxes": 16,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 369
+   },
+   "LowerTorso": {
+    "boxes": 42,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.11
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.28
+    ],
+    "voxels": 380
+   },
+   "RightHand": {
+    "boxes": 16,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "RightLowerArm": {
+    "boxes": 42,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "RightLowerLeg": {
+    "boxes": 41,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 421
+   },
+   "RightUpperArm": {
+    "boxes": 45,
+    "offset": [
+     0.0475,
+     0.256,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.155,
+     1.0,
+     1.875
+    ],
+    "voxels": 643
+   },
+   "RightUpperLeg": {
+    "boxes": 16,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 369
+   },
+   "UpperTorso": {
+    "boxes": 83,
+    "offset": [
+     0.0,
+     0.05,
+     -0.1875
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.625
+    ],
+    "voxels": 1824
+   }
+  }
+ },
+ "Cloth": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "LeftLowerArm": {
+    "boxes": 42,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "LeftLowerLeg": {
+    "boxes": 48,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 429
+   },
+   "LeftUpperArm": {
+    "boxes": 34,
+    "offset": [
+     0.0775,
+     0.131,
+     -0.0625
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     0.905,
+     0.75,
+     1.625
+    ],
+    "voxels": 430
+   },
+   "LeftUpperLeg": {
+    "boxes": 19,
+    "offset": [
+     0.0,
+     0.171,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.5,
+     1.28
+    ],
+    "voxels": 233
+   },
+   "LowerTorso": {
+    "boxes": 30,
+    "offset": [
+     0.0,
+     -0.075,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.75,
+     1.405
+    ],
+    "voxels": 480
+   },
+   "RightHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "RightLowerArm": {
+    "boxes": 42,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "RightLowerLeg": {
+    "boxes": 48,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 429
+   },
+   "RightUpperArm": {
+    "boxes": 34,
+    "offset": [
+     -0.0775,
+     0.131,
+     -0.0625
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     0.905,
+     0.75,
+     1.625
+    ],
+    "voxels": 430
+   },
+   "RightUpperLeg": {
+    "boxes": 19,
+    "offset": [
+     0.0,
+     0.171,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.5,
+     1.28
+    ],
+    "voxels": 233
+   },
+   "UpperTorso": {
+    "boxes": 208,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.875
+    ],
+    "voxels": 1940
+   }
+  }
+ },
+ "Cobalt": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "LeftLowerArm": {
+    "boxes": 50,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.1875
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.625
+    ],
+    "voxels": 487
+   },
+   "LeftLowerLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 414
+   },
+   "LeftUpperArm": {
+    "boxes": 219,
+    "offset": [
+     -0.1875,
+     0.131,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.625,
+     1.5,
+     1.875
+    ],
+    "voxels": 945
+   },
+   "LeftUpperLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 340
+   },
+   "LowerTorso": {
+    "boxes": 32,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 418
+   },
+   "RightHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "RightLowerArm": {
+    "boxes": 50,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.1875
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.625
+    ],
+    "voxels": 487
+   },
+   "RightLowerLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 414
+   },
+   "RightUpperArm": {
+    "boxes": 219,
+    "offset": [
+     0.1875,
+     0.131,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.625,
+     1.5,
+     1.875
+    ],
+    "voxels": 945
+   },
+   "RightUpperLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 340
+   },
+   "UpperTorso": {
+    "boxes": 165,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.875
+    ],
+    "voxels": 1984
+   }
+  }
+ },
+ "Copper": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "LeftLowerArm": {
+    "boxes": 44,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.5
+    ],
+    "voxels": 428
+   },
+   "LeftLowerLeg": {
+    "boxes": 16,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 428
+   },
+   "LeftUpperArm": {
+    "boxes": 29,
+    "offset": [
+     -0.0475,
+     0.1935,
+     -0.0625
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.155,
+     0.875,
+     1.625
+    ],
+    "voxels": 571
+   },
+   "LeftUpperLeg": {
+    "boxes": 14,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 341
+   },
+   "LowerTorso": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 402
+   },
+   "RightHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "RightLowerArm": {
+    "boxes": 44,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.5
+    ],
+    "voxels": 428
+   },
+   "RightLowerLeg": {
+    "boxes": 16,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 428
+   },
+   "RightUpperArm": {
+    "boxes": 29,
+    "offset": [
+     0.0475,
+     0.1935,
+     -0.0625
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.155,
+     0.875,
+     1.625
+    ],
+    "voxels": 571
+   },
+   "RightUpperLeg": {
+    "boxes": 14,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 341
+   },
+   "UpperTorso": {
+    "boxes": 121,
+    "offset": [
+     0.0,
+     0.05,
+     -0.1875
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.625
+    ],
+    "voxels": 1828
+   }
+  }
+ },
+ "Corrupted": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "LeftLowerArm": {
+    "boxes": 42,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "LeftLowerLeg": {
+    "boxes": 34,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 418
+   },
+   "LeftUpperArm": {
+    "boxes": 67,
+    "offset": [
+     -0.1725,
+     0.381,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.405,
+     1.25,
+     1.875
+    ],
+    "voxels": 589
+   },
+   "LeftUpperLeg": {
+    "boxes": 24,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 353
+   },
+   "LowerTorso": {
+    "boxes": 25,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 380
+   },
+   "RightHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "RightLowerArm": {
+    "boxes": 42,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "RightLowerLeg": {
+    "boxes": 34,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 418
+   },
+   "RightUpperArm": {
+    "boxes": 67,
+    "offset": [
+     0.1725,
+     0.381,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.405,
+     1.25,
+     1.875
+    ],
+    "voxels": 589
+   },
+   "RightUpperLeg": {
+    "boxes": 24,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 353
+   },
+   "UpperTorso": {
+    "boxes": 120,
+    "offset": [
+     0.0,
+     0.05,
+     -0.1875
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.625
+    ],
+    "voxels": 1874
+   }
+  }
+ },
+ "Crimson": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "LeftLowerArm": {
+    "boxes": 58,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.1875
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.625
+    ],
+    "voxels": 520
+   },
+   "LeftLowerLeg": {
+    "boxes": 123,
+    "offset": [
+     -0.0475,
+     -0.049,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.155,
+     1.0,
+     1.5
+    ],
+    "voxels": 528
+   },
+   "LeftUpperArm": {
+    "boxes": 231,
+    "offset": [
+     -0.1875,
+     0.1935,
+     -0.25
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.625,
+     1.375,
+     2.0
+    ],
+    "voxels": 1057
+   },
+   "LeftUpperLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.1085,
+     -0.1725
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.405
+    ],
+    "voxels": 408
+   },
+   "LowerTorso": {
+    "boxes": 62,
+    "offset": [
+     0.0,
+     0.175,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.5,
+     1.405
+    ],
+    "voxels": 436
+   },
+   "RightHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "RightLowerArm": {
+    "boxes": 58,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.1875
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.625
+    ],
+    "voxels": 520
+   },
+   "RightLowerLeg": {
+    "boxes": 123,
+    "offset": [
+     0.0475,
+     -0.049,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.155,
+     1.0,
+     1.5
+    ],
+    "voxels": 528
+   },
+   "RightUpperArm": {
+    "boxes": 231,
+    "offset": [
+     0.1875,
+     0.1935,
+     -0.25
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.625,
+     1.375,
+     2.0
+    ],
+    "voxels": 1057
+   },
+   "RightUpperLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.1085,
+     -0.1725
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.405
+    ],
+    "voxels": 408
+   },
+   "UpperTorso": {
+    "boxes": 189,
+    "offset": [
+     0.0,
+     0.05,
+     -0.25
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     2.25
+    ],
+    "voxels": 2226
+   }
+  }
+ },
+ "Emerald": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "LeftLowerArm": {
+    "boxes": 42,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "LeftLowerLeg": {
+    "boxes": 47,
+    "offset": [
+     0.0,
+     0.076,
+     -0.1875
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     1.0,
+     1.625
+    ],
+    "voxels": 452
+   },
+   "LeftUpperArm": {
+    "boxes": 107,
+    "offset": [
+     -0.1725,
+     0.4435,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.405,
+     1.375,
+     1.875
+    ],
+    "voxels": 635
+   },
+   "LeftUpperLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "LowerTorso": {
+    "boxes": 27,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 418
+   },
+   "RightHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "RightLowerArm": {
+    "boxes": 42,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "RightLowerLeg": {
+    "boxes": 47,
+    "offset": [
+     0.0,
+     0.076,
+     -0.1875
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     1.0,
+     1.625
+    ],
+    "voxels": 452
+   },
+   "RightUpperArm": {
+    "boxes": 107,
+    "offset": [
+     0.1725,
+     0.4435,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.405,
+     1.375,
+     1.875
+    ],
+    "voxels": 635
+   },
+   "RightUpperLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "UpperTorso": {
+    "boxes": 150,
+    "offset": [
+     0.0,
+     0.05,
+     -0.25
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     2.0
+    ],
+    "voxels": 2046
+   }
+  }
+ },
+ "Frost": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "LeftLowerArm": {
+    "boxes": 59,
+    "offset": [
+     -0.0475,
+     -0.0885,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.875,
+     1.5
+    ],
+    "voxels": 464
+   },
+   "LeftLowerLeg": {
+    "boxes": 42,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 468
+   },
+   "LeftUpperArm": {
+    "boxes": 117,
+    "offset": [
+     -0.2975,
+     0.506,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.655,
+     1.5,
+     1.875
+    ],
+    "voxels": 662
+   },
+   "LeftUpperLeg": {
+    "boxes": 24,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 355
+   },
+   "LowerTorso": {
+    "boxes": 32,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 418
+   },
+   "RightHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "RightLowerArm": {
+    "boxes": 59,
+    "offset": [
+     0.0475,
+     -0.0885,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.875,
+     1.5
+    ],
+    "voxels": 464
+   },
+   "RightLowerLeg": {
+    "boxes": 42,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 468
+   },
+   "RightUpperArm": {
+    "boxes": 117,
+    "offset": [
+     0.2975,
+     0.506,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.655,
+     1.5,
+     1.875
+    ],
+    "voxels": 662
+   },
+   "RightUpperLeg": {
+    "boxes": 24,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 355
+   },
+   "UpperTorso": {
+    "boxes": 224,
+    "offset": [
+     0.0,
+     0.05,
+     -0.125
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.75
+    ],
+    "voxels": 2244
+   }
+  }
+ },
+ "Gold": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "LeftLowerArm": {
+    "boxes": 67,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 495
+   },
+   "LeftLowerLeg": {
+    "boxes": 49,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 439
+   },
+   "LeftUpperArm": {
+    "boxes": 290,
+    "offset": [
+     -0.1875,
+     0.0685,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.625,
+     1.625,
+     1.875
+    ],
+    "voxels": 978
+   },
+   "LeftUpperLeg": {
+    "boxes": 24,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 355
+   },
+   "LowerTorso": {
+    "boxes": 53,
+    "offset": [
+     0.0,
+     -0.0125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.625,
+     1.405
+    ],
+    "voxels": 454
+   },
+   "RightHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "RightLowerArm": {
+    "boxes": 67,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 495
+   },
+   "RightLowerLeg": {
+    "boxes": 49,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 439
+   },
+   "RightUpperArm": {
+    "boxes": 290,
+    "offset": [
+     0.1875,
+     0.0685,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.625,
+     1.625,
+     1.875
+    ],
+    "voxels": 978
+   },
+   "RightUpperLeg": {
+    "boxes": 24,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 355
+   },
+   "UpperTorso": {
+    "boxes": 188,
+    "offset": [
+     0.0,
+     0.05,
+     -0.125
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     2.0
+    ],
+    "voxels": 2030
+   }
+  }
+ },
+ "Hallowed": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "LeftLowerArm": {
+    "boxes": 59,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "LeftLowerLeg": {
+    "boxes": 36,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 419
+   },
+   "LeftUpperArm": {
+    "boxes": 265,
+    "offset": [
+     -0.1875,
+     0.131,
+     -0.125
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.875,
+     1.25,
+     2.0
+    ],
+    "voxels": 1048
+   },
+   "LeftUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "LowerTorso": {
+    "boxes": 62,
+    "offset": [
+     0.0,
+     -0.2625,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     1.125,
+     1.405
+    ],
+    "voxels": 558
+   },
+   "RightHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "RightLowerArm": {
+    "boxes": 59,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "RightLowerLeg": {
+    "boxes": 36,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 419
+   },
+   "RightUpperArm": {
+    "boxes": 265,
+    "offset": [
+     0.1875,
+     0.131,
+     -0.125
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.875,
+     1.25,
+     2.0
+    ],
+    "voxels": 1048
+   },
+   "RightUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "UpperTorso": {
+    "boxes": 222,
+    "offset": [
+     0.0,
+     -0.2625,
+     -0.25
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     2.125,
+     2.25
+    ],
+    "voxels": 2848
+   }
+  }
+ },
+ "Iron": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "LeftLowerArm": {
+    "boxes": 43,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.5
+    ],
+    "voxels": 430
+   },
+   "LeftLowerLeg": {
+    "boxes": 27,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 422
+   },
+   "LeftUpperArm": {
+    "boxes": 206,
+    "offset": [
+     -0.1875,
+     0.131,
+     -0.125
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.625,
+     1.25,
+     1.75
+    ],
+    "voxels": 853
+   },
+   "LeftUpperLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 340
+   },
+   "LowerTorso": {
+    "boxes": 35,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 432
+   },
+   "RightHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "RightLowerArm": {
+    "boxes": 43,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.5
+    ],
+    "voxels": 430
+   },
+   "RightLowerLeg": {
+    "boxes": 27,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 422
+   },
+   "RightUpperArm": {
+    "boxes": 206,
+    "offset": [
+     0.1875,
+     0.131,
+     -0.125
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.625,
+     1.25,
+     1.75
+    ],
+    "voxels": 853
+   },
+   "RightUpperLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 340
+   },
+   "UpperTorso": {
+    "boxes": 137,
+    "offset": [
+     0.0,
+     0.05,
+     0.0
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.75
+    ],
+    "voxels": 2080
+   }
+  }
+ },
+ "Jade": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 213
+   },
+   "LeftLowerArm": {
+    "boxes": 55,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 482
+   },
+   "LeftLowerLeg": {
+    "boxes": 45,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 447
+   },
+   "LeftUpperArm": {
+    "boxes": 62,
+    "offset": [
+     -0.11,
+     0.256,
+     -0.0625
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.28,
+     1.0,
+     1.625
+    ],
+    "voxels": 671
+   },
+   "LeftUpperLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "LowerTorso": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 428
+   },
+   "RightHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 213
+   },
+   "RightLowerArm": {
+    "boxes": 55,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 482
+   },
+   "RightLowerLeg": {
+    "boxes": 45,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 447
+   },
+   "RightUpperArm": {
+    "boxes": 62,
+    "offset": [
+     0.11,
+     0.256,
+     -0.0625
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.28,
+     1.0,
+     1.625
+    ],
+    "voxels": 671
+   },
+   "RightUpperLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "UpperTorso": {
+    "boxes": 158,
+    "offset": [
+     0.0,
+     0.05,
+     -0.25
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     2.0
+    ],
+    "voxels": 2098
+   }
+  }
+ },
+ "Lead": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 22,
+    "offset": [
+     -0.0475,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.155,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "LeftLowerArm": {
+    "boxes": 73,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.1875
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.625
+    ],
+    "voxels": 539
+   },
+   "LeftLowerLeg": {
+    "boxes": 30,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 434
+   },
+   "LeftUpperArm": {
+    "boxes": 203,
+    "offset": [
+     -0.1875,
+     0.1935,
+     -0.125
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.875,
+     1.125,
+     1.75
+    ],
+    "voxels": 1083
+   },
+   "LeftUpperLeg": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 367
+   },
+   "LowerTorso": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 396
+   },
+   "RightHand": {
+    "boxes": 22,
+    "offset": [
+     0.0475,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.155,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "RightLowerArm": {
+    "boxes": 73,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.1875
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.625
+    ],
+    "voxels": 539
+   },
+   "RightLowerLeg": {
+    "boxes": 30,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 434
+   },
+   "RightUpperArm": {
+    "boxes": 203,
+    "offset": [
+     0.1875,
+     0.1935,
+     -0.125
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.875,
+     1.125,
+     1.75
+    ],
+    "voxels": 1083
+   },
+   "RightUpperLeg": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 367
+   },
+   "UpperTorso": {
+    "boxes": 116,
+    "offset": [
+     0.0,
+     0.05,
+     0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.875
+    ],
+    "voxels": 2154
+   }
+  }
+ },
+ "Leather": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 3,
+    "offset": [
+     -0.0625,
+     0.1625,
+     -0.625
+    ],
+    "part": "LeftHand",
+    "size": [
+     0.625,
+     0.125,
+     0.25
+    ],
+    "voxels": 10
+   },
+   "LeftLowerArm": {
+    "boxes": 38,
+    "offset": [
+     -0.0475,
+     -0.151,
+     -0.0625
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.5,
+     1.375
+    ],
+    "voxels": 181
+   },
+   "LeftLowerLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.201,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.5,
+     1.5
+    ],
+    "voxels": 190
+   },
+   "LeftUpperArm": {
+    "boxes": 19,
+    "offset": [
+     0.0,
+     0.1935,
+     -0.0625
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.06,
+     0.625,
+     1.375
+    ],
+    "voxels": 152
+   },
+   "LeftUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 181
+   },
+   "LowerTorso": {
+    "boxes": 59,
+    "offset": [
+     0.0,
+     0.05,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.5,
+     1.405
+    ],
+    "voxels": 454
+   },
+   "RightHand": {
+    "boxes": 3,
+    "offset": [
+     0.0625,
+     0.1625,
+     -0.625
+    ],
+    "part": "RightHand",
+    "size": [
+     0.625,
+     0.125,
+     0.25
+    ],
+    "voxels": 10
+   },
+   "RightLowerArm": {
+    "boxes": 38,
+    "offset": [
+     0.0475,
+     -0.151,
+     -0.0625
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.5,
+     1.375
+    ],
+    "voxels": 181
+   },
+   "RightLowerLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.201,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.5,
+     1.5
+    ],
+    "voxels": 190
+   },
+   "RightUpperArm": {
+    "boxes": 19,
+    "offset": [
+     0.0,
+     0.1935,
+     -0.0625
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.06,
+     0.625,
+     1.375
+    ],
+    "voxels": 152
+   },
+   "RightUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 181
+   },
+   "UpperTorso": {
+    "boxes": 126,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.875
+    ],
+    "voxels": 1400
+   }
+  }
+ },
+ "Mage": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "LeftLowerArm": {
+    "boxes": 42,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "LeftLowerLeg": {
+    "boxes": 48,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 429
+   },
+   "LeftUpperArm": {
+    "boxes": 47,
+    "offset": [
+     0.0,
+     0.1935,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.06,
+     0.875,
+     1.875
+    ],
+    "voxels": 574
+   },
+   "LeftUpperLeg": {
+    "boxes": 30,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 360
+   },
+   "LowerTorso": {
+    "boxes": 37,
+    "offset": [
+     0.0,
+     -0.0125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.625,
+     1.405
+    ],
+    "voxels": 430
+   },
+   "RightHand": {
+    "boxes": 21,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 202
+   },
+   "RightLowerArm": {
+    "boxes": 42,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.0625
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.375
+    ],
+    "voxels": 429
+   },
+   "RightLowerLeg": {
+    "boxes": 48,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 429
+   },
+   "RightUpperArm": {
+    "boxes": 47,
+    "offset": [
+     0.0,
+     0.1935,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.06,
+     0.875,
+     1.875
+    ],
+    "voxels": 574
+   },
+   "RightUpperLeg": {
+    "boxes": 30,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 360
+   },
+   "UpperTorso": {
+    "boxes": 154,
+    "offset": [
+     0.0,
+     0.05,
+     -0.25
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     2.0
+    ],
+    "voxels": 1836
+   }
+  }
+ },
+ "Magma": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 22,
+    "offset": [
+     -0.0475,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.155,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "LeftLowerArm": {
+    "boxes": 142,
+    "offset": [
+     -0.1725,
+     -0.151,
+     -0.1875
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.405,
+     1.0,
+     1.625
+    ],
+    "voxels": 631
+   },
+   "LeftLowerLeg": {
+    "boxes": 69,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 462
+   },
+   "LeftUpperArm": {
+    "boxes": 155,
+    "offset": [
+     -0.125,
+     0.256,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.5,
+     1.25,
+     1.875
+    ],
+    "voxels": 876
+   },
+   "LeftUpperLeg": {
+    "boxes": 34,
+    "offset": [
+     0.0,
+     0.1085,
+     -0.1725
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.405
+    ],
+    "voxels": 405
+   },
+   "LowerTorso": {
+    "boxes": 43,
+    "offset": [
+     0.0,
+     -0.2,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.25,
+     1.0,
+     1.405
+    ],
+    "voxels": 496
+   },
+   "RightHand": {
+    "boxes": 22,
+    "offset": [
+     0.0475,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.155,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "RightLowerArm": {
+    "boxes": 142,
+    "offset": [
+     0.1725,
+     -0.151,
+     -0.1875
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.405,
+     1.0,
+     1.625
+    ],
+    "voxels": 631
+   },
+   "RightLowerLeg": {
+    "boxes": 69,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 462
+   },
+   "RightUpperArm": {
+    "boxes": 155,
+    "offset": [
+     0.125,
+     0.256,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.5,
+     1.25,
+     1.875
+    ],
+    "voxels": 876
+   },
+   "RightUpperLeg": {
+    "boxes": 34,
+    "offset": [
+     0.0,
+     0.1085,
+     -0.1725
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.405
+    ],
+    "voxels": 405
+   },
+   "UpperTorso": {
+    "boxes": 217,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.875
+    ],
+    "voxels": 2030
+   }
+  }
+ },
+ "Mythril": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "LeftLowerArm": {
+    "boxes": 59,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "LeftLowerLeg": {
+    "boxes": 27,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 422
+   },
+   "LeftUpperArm": {
+    "boxes": 198,
+    "offset": [
+     -0.1875,
+     0.1935,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.625,
+     1.625,
+     1.875
+    ],
+    "voxels": 737
+   },
+   "LeftUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 356
+   },
+   "LowerTorso": {
+    "boxes": 41,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 418
+   },
+   "RightHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "RightLowerArm": {
+    "boxes": 59,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "RightLowerLeg": {
+    "boxes": 27,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 422
+   },
+   "RightUpperArm": {
+    "boxes": 198,
+    "offset": [
+     0.1875,
+     0.1935,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.625,
+     1.625,
+     1.875
+    ],
+    "voxels": 737
+   },
+   "RightUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 356
+   },
+   "UpperTorso": {
+    "boxes": 115,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.625
+    ],
+    "voxels": 1906
+   }
+  }
+ },
+ "Platinum": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "LeftLowerArm": {
+    "boxes": 59,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "LeftLowerLeg": {
+    "boxes": 27,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 422
+   },
+   "LeftUpperArm": {
+    "boxes": 264,
+    "offset": [
+     -0.1875,
+     0.0685,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.625,
+     1.375,
+     1.875
+    ],
+    "voxels": 897
+   },
+   "LeftUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 356
+   },
+   "LowerTorso": {
+    "boxes": 37,
+    "offset": [
+     0.0,
+     -0.075,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.75,
+     1.405
+    ],
+    "voxels": 458
+   },
+   "RightHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 214
+   },
+   "RightLowerArm": {
+    "boxes": 59,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 471
+   },
+   "RightLowerLeg": {
+    "boxes": 27,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 422
+   },
+   "RightUpperArm": {
+    "boxes": 264,
+    "offset": [
+     0.1875,
+     0.0685,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.625,
+     1.375,
+     1.875
+    ],
+    "voxels": 897
+   },
+   "RightUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 356
+   },
+   "UpperTorso": {
+    "boxes": 169,
+    "offset": [
+     0.0,
+     0.05,
+     -0.1875
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     2.125
+    ],
+    "voxels": 2060
+   }
+  }
+ },
+ "Silver": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 213
+   },
+   "LeftLowerArm": {
+    "boxes": 57,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 462
+   },
+   "LeftLowerLeg": {
+    "boxes": 36,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 419
+   },
+   "LeftUpperArm": {
+    "boxes": 151,
+    "offset": [
+     -0.0625,
+     0.1935,
+     -0.0625
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.375,
+     1.375,
+     1.625
+    ],
+    "voxels": 626
+   },
+   "LeftUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "LowerTorso": {
+    "boxes": 53,
+    "offset": [
+     0.0,
+     -0.075,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.75,
+     1.405
+    ],
+    "voxels": 470
+   },
+   "RightHand": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 213
+   },
+   "RightLowerArm": {
+    "boxes": 57,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 462
+   },
+   "RightLowerLeg": {
+    "boxes": 36,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 419
+   },
+   "RightUpperArm": {
+    "boxes": 151,
+    "offset": [
+     0.0625,
+     0.1935,
+     -0.0625
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.375,
+     1.375,
+     1.625
+    ],
+    "voxels": 626
+   },
+   "RightUpperLeg": {
+    "boxes": 29,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 354
+   },
+   "UpperTorso": {
+    "boxes": 113,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.625
+    ],
+    "voxels": 1894
+   }
+  }
+ },
+ "Tin": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "LeftLowerArm": {
+    "boxes": 43,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.5
+    ],
+    "voxels": 430
+   },
+   "LeftLowerLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 414
+   },
+   "LeftUpperArm": {
+    "boxes": 34,
+    "offset": [
+     0.0,
+     0.1935,
+     -0.0625
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.06,
+     0.875,
+     1.625
+    ],
+    "voxels": 609
+   },
+   "LeftUpperLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 340
+   },
+   "LowerTorso": {
+    "boxes": 28,
+    "offset": [
+     0.0,
+     0.1125,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.375,
+     1.405
+    ],
+    "voxels": 408
+   },
+   "RightHand": {
+    "boxes": 15,
+    "offset": [
+     0.0,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.06,
+     0.375,
+     1.5
+    ],
+    "voxels": 196
+   },
+   "RightLowerArm": {
+    "boxes": 43,
+    "offset": [
+     0.0,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.06,
+     0.75,
+     1.5
+    ],
+    "voxels": 430
+   },
+   "RightLowerLeg": {
+    "boxes": 26,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.0625
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.375
+    ],
+    "voxels": 414
+   },
+   "RightUpperArm": {
+    "boxes": 34,
+    "offset": [
+     0.0,
+     0.1935,
+     -0.0625
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.06,
+     0.875,
+     1.625
+    ],
+    "voxels": 609
+   },
+   "RightUpperLeg": {
+    "boxes": 18,
+    "offset": [
+     0.0,
+     0.046,
+     -0.0475
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.155
+    ],
+    "voxels": 340
+   },
+   "UpperTorso": {
+    "boxes": 129,
+    "offset": [
+     0.0,
+     0.05,
+     -0.0625
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     1.875
+    ],
+    "voxels": 2064
+   }
+  }
+ },
+ "Void": {
+  "family": "signature",
+  "pieces": {
+   "LeftHand": {
+    "boxes": 22,
+    "offset": [
+     -0.0475,
+     0.0375,
+     -0.125
+    ],
+    "part": "LeftHand",
+    "size": [
+     1.155,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "LeftLowerArm": {
+    "boxes": 59,
+    "offset": [
+     -0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "LeftLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 462
+   },
+   "LeftLowerLeg": {
+    "boxes": 32,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "LeftLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 426
+   },
+   "LeftUpperArm": {
+    "boxes": 78,
+    "offset": [
+     -0.1875,
+     0.4435,
+     -0.1875
+    ],
+    "part": "LeftUpperArm",
+    "size": [
+     1.625,
+     1.375,
+     1.875
+    ],
+    "voxels": 633
+   },
+   "LeftUpperLeg": {
+    "boxes": 22,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "LeftUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 366
+   },
+   "LowerTorso": {
+    "boxes": 45,
+    "offset": [
+     0.0,
+     -0.1375,
+     -0.1725
+    ],
+    "part": "LowerTorso",
+    "size": [
+     2.06,
+     0.875,
+     1.405
+    ],
+    "voxels": 482
+   },
+   "RightHand": {
+    "boxes": 22,
+    "offset": [
+     0.0475,
+     0.0375,
+     -0.125
+    ],
+    "part": "RightHand",
+    "size": [
+     1.155,
+     0.375,
+     1.5
+    ],
+    "voxels": 220
+   },
+   "RightLowerArm": {
+    "boxes": 59,
+    "offset": [
+     0.0475,
+     -0.026,
+     -0.125
+    ],
+    "part": "RightLowerArm",
+    "size": [
+     1.155,
+     0.75,
+     1.5
+    ],
+    "voxels": 462
+   },
+   "RightLowerLeg": {
+    "boxes": 32,
+    "offset": [
+     0.0,
+     0.0135,
+     -0.125
+    ],
+    "part": "RightLowerLeg",
+    "size": [
+     1.06,
+     0.875,
+     1.5
+    ],
+    "voxels": 426
+   },
+   "RightUpperArm": {
+    "boxes": 78,
+    "offset": [
+     0.1875,
+     0.4435,
+     -0.1875
+    ],
+    "part": "RightUpperArm",
+    "size": [
+     1.625,
+     1.375,
+     1.875
+    ],
+    "voxels": 633
+   },
+   "RightUpperLeg": {
+    "boxes": 22,
+    "offset": [
+     0.0,
+     0.046,
+     -0.11
+    ],
+    "part": "RightUpperLeg",
+    "size": [
+     1.06,
+     0.75,
+     1.28
+    ],
+    "voxels": 366
+   },
+   "UpperTorso": {
+    "boxes": 158,
+    "offset": [
+     0.0,
+     0.05,
+     -0.125
+    ],
+    "part": "UpperTorso",
+    "size": [
+     2.06,
+     1.5,
+     2.0
+    ],
+    "voxels": 1930
+   }
+  }
+ }
+}

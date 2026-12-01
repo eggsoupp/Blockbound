@@ -22,7 +22,7 @@
 	SAVED IN THE ONE RECORD
 
 	A section of InventoryStore's record, like the loadout, so it shares its
-	session lock and autosave: { stars, sinceLegendary, sinceEpic, wishes,
+	session lock and autosave: { stars, wishes, coinWishes,
 	welcomed, lastDaily, receipts, history }. A Robux purchase saves before it
 	is confirmed (see Purchases), the same way ability storage does.
 ]]
@@ -42,12 +42,14 @@ local AbilityLoadout = require(ServerScriptService:WaitForChild("AbilityLoadout"
 local CommandFeedback = require(ServerScriptService:WaitForChild("CommandFeedback"))
 local Purchases = require(ServerScriptService:WaitForChild("Purchases"))
 local CombatService = require(ServerScriptService:WaitForChild("CombatService"))
+local CoinService = require(ServerScriptService:WaitForChild("CoinService"))
 
 local WishService = {}
 
 local PullRemote = Remotes.ensure("WishPull", "RemoteFunction")
 local StateRemote = Remotes.ensure("WishState", "RemoteEvent")
 local BuyRemote = Remotes.ensure("WishBuy", "RemoteEvent")
+local CoinBuyRemote = Remotes.ensure("WishCoinBuy", "RemoteFunction")
 
 local MarketplaceService = game:GetService("MarketplaceService")
 
@@ -81,7 +83,7 @@ do
 	for _, name in ipairs(AspectConfig.names()) do
 		local definition = AspectConfig.get(name)
 		local rarity = definition.rarity or "Common"
-		if not excluded[name] and WishConfig.Stars[rarity] then
+		if not excluded[name] and AspectConfig.rollable(name) and table.find(WishConfig.Tiers, rarity) then
 			pools[rarity] = pools[rarity] or {}
 			table.insert(pools[rarity], name)
 		end
@@ -109,11 +111,12 @@ function WishService.state(player)
 	end
 	return {
 		stars = record.stars,
-		sinceLegendary = record.sinceLegendary,
-		sinceEpic = record.sinceEpic,
 		wishes = record.wishes,
 		history = table.clone(record.history),
 		products = products,
+		-- Stars for coins: what the next one and the next ten cost.
+		coinPrice = WishConfig.coinCost(record.coinWishes, 1),
+		coinPrice10 = WishConfig.coinCost(record.coinWishes, 10),
 	}
 end
 
@@ -145,58 +148,37 @@ function WishService.award(player: Player, stars: number, why: string?)
 	return true
 end
 
--- One roll: a rarity by the odds and pity, then an aspect of it.
-local function rollOne(record): (string, string)
-	local legendaryChance = WishConfig.legendaryChance(record.sinceLegendary)
-	local epicDue = record.sinceEpic + 1 >= WishConfig.EpicPity
-
-	local rarity
+-- One roll: a rarity by the odds (no pity: every wish the same), then an
+-- aspect of it.
+local function rollOne(): (string, string)
 	local roll = random:NextNumber()
-	if roll < legendaryChance then
-		rarity = "Legendary"
-	elseif epicDue then
-		rarity = "Epic"
-	else
-		-- The rest of the range, in order; Common takes what is left.
-		local edge = legendaryChance
-		rarity = "Common"
-		for _, tier in ipairs({ "Epic", "Rare", "Uncommon" }) do
-			edge += WishConfig.Rates[tier]
-			if roll < edge then
-				rarity = tier
-				break
-			end
-		end
-	end
-
-	-- A tier with nothing in it falls to the next one down that has something.
-	local start = table.find(WishConfig.Tiers, rarity)
-	local pool
-	for index = start, #WishConfig.Tiers do
-		pool = pools[WishConfig.Tiers[index]]
-		if pool and #pool > 0 then
-			rarity = WishConfig.Tiers[index]
+	local edge = 0
+	local tiers = WishConfig.Tiers
+	local start = #tiers
+	for index, tier in ipairs(tiers) do
+		edge += WishConfig.rate(tier)
+		if roll < edge then
+			start = index
 			break
 		end
 	end
 
-	if rarity == "Legendary" then
-		record.sinceLegendary = 0
-		record.sinceEpic = 0
-	elseif rarity == "Epic" then
-		record.sinceLegendary += 1
-		record.sinceEpic = 0
-	else
-		record.sinceLegendary += 1
-		record.sinceEpic += 1
+	-- A tier with nothing in it falls to the next one down that has
+	-- something, or up when nothing below has.
+	for step = 0, #tiers - 1 do
+		for _, index in ipairs({ start + step, start - step }) do
+			local pool = pools[tiers[index]]
+			if pool and #pool > 0 then
+				return tiers[index], pool[random:NextInteger(1, #pool)]
+			end
+		end
 	end
-
-	return rarity, pool[random:NextInteger(1, #pool)]
+	error("[WishService] no aspect can come out of a wish")
 end
 
 local function pull(player: Player, count)
-	if count ~= 1 and count ~= 10 then
-		return { ok = false, message = "Choose one wish or ten." }
+	if count ~= 1 then
+		return { ok = false, message = "One wish at a time." }
 	end
 
 	local record = records[player]
@@ -215,7 +197,7 @@ local function pull(player: Player, count)
 	record.stars -= cost
 	local results = {}
 	for _ = 1, count do
-		local rarity, name = rollOne(record)
+		local rarity, name = rollOne()
 		local where, isNew = AbilityLoadout.grantWished(player, name)
 		if not where then
 			-- Storage filled up part way: hand back what was not rolled, so a
@@ -270,6 +252,37 @@ StateRemote.OnServerEvent:Connect(function(player, message)
 	end
 	push(player)
 end)
+
+--[[
+	Wish Stars for coins (1 or 10). The price climbs with every star a player
+	has ever bought this way (WishConfig.CoinPrice), so it is worked out here
+	from the saved count; the client's number is only what it showed.
+]]
+local lastCoinBuy = {}
+CoinBuyRemote.OnServerInvoke = function(player, count)
+	if count ~= 1 and count ~= 10 then
+		return { ok = false, message = "Buy one wish or ten." }
+	end
+	if os.clock() - (lastCoinBuy[player] or -10) < 0.3 then
+		return { ok = false, message = "One purchase at a time." }
+	end
+	lastCoinBuy[player] = os.clock()
+	local record = records[player]
+	if not record or InventoryStore.isReadOnly(player) or not CoinService.isReady(player) then
+		return { ok = false, message = "Your save is not ready. Please try again." }
+	end
+	local cost = WishConfig.coinCost(record.coinWishes, count)
+	if not CoinService.spend(player, cost) then
+		return { ok = false, message = string.format("You need %d coins.", cost), state = WishService.state(player) }
+	end
+	record.stars = clampStars(record.stars + count * WishConfig.Cost)
+	record.coinWishes += count
+	InventoryStore.markDirty(player)
+	push(player)
+	CommandFeedback.tell(player, string.format("+%d %s for %d coins", count * WishConfig.Cost,
+		if count * WishConfig.Cost == 1 then "Wish Star" else WishConfig.CurrencyName, cost), "good")
+	return { ok = true, state = WishService.state(player) }
+end
 
 -- A buy button: the prompt is Roblox's; the stars arrive through grantProduct.
 BuyRemote.OnServerEvent:Connect(function(player, productId)
@@ -335,8 +348,6 @@ function WishService.debugSet(player, field, value)
 	end
 	if field == "stars" then
 		record.stars = clampStars(value)
-	elseif field == "pity" then
-		record.sinceLegendary = math.clamp(math.floor(value), 0, WishConfig.LegendaryPity - 1)
 	end
 	InventoryStore.markDirty(player)
 	push(player)
@@ -350,11 +361,10 @@ InventoryStore.registerSection("wish", function(player)
 	end
 	return {
 		stars = record.stars,
-		sinceLegendary = record.sinceLegendary,
-		sinceEpic = record.sinceEpic,
 		wishes = record.wishes,
 		welcomed = record.welcomed,
 		lastDaily = record.lastDaily,
+		coinWishes = record.coinWishes,
 		receipts = table.clone(record.receipts),
 		history = table.clone(record.history),
 	}
@@ -365,8 +375,9 @@ end, function(player, value)
 	if type(value.history) == "table" then
 		for _, entry in ipairs(value.history) do
 			-- Entries from before aspects name abilities, and are dropped.
-			if type(entry) == "table" and AspectConfig.get(entry.name) and WishConfig.Stars[entry.rarity] then
-				table.insert(history, { name = entry.name, rarity = entry.rarity })
+			local name = type(entry) == "table" and AspectConfig.current(entry.name)
+			if name and AspectConfig.get(name) and WishConfig.Stars[entry.rarity] then
+				table.insert(history, { name = name, rarity = entry.rarity })
 			end
 		end
 	end
@@ -381,11 +392,10 @@ end, function(player, value)
 
 	local record = {
 		stars = clampStars(value.stars),
-		sinceLegendary = math.clamp(math.floor(tonumber(value.sinceLegendary) or 0), 0, WishConfig.LegendaryPity - 1),
-		sinceEpic = math.clamp(math.floor(tonumber(value.sinceEpic) or 0), 0, WishConfig.EpicPity - 1),
 		wishes = math.max(0, math.floor(tonumber(value.wishes) or 0)),
 		welcomed = value.welcomed == true,
 		lastDaily = math.floor(tonumber(value.lastDaily) or 0),
+		coinWishes = math.max(0, math.floor(tonumber(value.coinWishes) or 0)),
 		receipts = receipts,
 		history = history,
 	}
@@ -412,6 +422,7 @@ end)
 
 Players.PlayerRemoving:Connect(function(player)
 	busy[player] = nil
+	lastCoinBuy[player] = nil
 	lastPull[player] = nil
 end)
 

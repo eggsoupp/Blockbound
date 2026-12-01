@@ -173,7 +173,14 @@ StructureConfig.ChopSeconds = 1.0
 StructureConfig.TreeKeywords = {
 	-- Bare broadleaves stand in the cold country with the pines (they stood in
 	-- the Swamp until it was removed), ahead of "oak" and "maple" below.
-	{ match = { "maple_tree_leafless", "oak_tree_leafless" }, biome = "Snow" },
+	-- They are the Corruption's dead wood too, three times over each, so most
+	-- of its trees are bare and the purple ones are the odd one out (`also`:
+	-- extra biome pools, the number is the model's weight there).
+	{
+		match = { "maple_tree_leafless", "oak_tree_leafless", "pine_tree_leafless" },
+		biome = "Snow",
+		also = { Corruption = 3 },
+	},
 	-- Autumn colour belongs to the plains, ahead of "pine" and "oak" below.
 	{ match = { "autumn" }, biome = "Plains" },
 	{ match = { "desert", "cactus", "palm" }, biome = "Desert" },
@@ -419,8 +426,9 @@ StructureConfig.GroundCover = {
 		density = 0.005,
 		spacing = 5,
 		radius = 1,
-		surfaces = { "Grass", "Dirt", "Snow", "HallowedDirt", "DryGrass", "FrostGrass" },
-		biomes = { Plains = 1.0, Snow = 1.5, Hallow = 1.5 },
+		surfaces = { "Grass", "Dirt", "Snow", "HallowedDirt", "DryGrass", "FrostGrass", "CorruptedDirt" },
+		-- The Corruption's dead woods are littered with stumps and fallen logs.
+		biomes = { Plains = 1.0, Snow = 1.5, Hallow = 1.5, Corruption = 3.0 },
 		variants = WOODS,
 		scaleVariance = 0.25,
 
@@ -484,6 +492,10 @@ StructureConfig.Definitions = {
 			-- desert is still a desert, not a wood.
 			"DryGrass", "FrostGrass",
 		},
+		-- Sand is ground for trees in the Desert only (palms, cacti), and
+		-- never on a beach: shore sand within LandformConfig.ShoreHeightBlocks
+		-- of the sea (StructureRegistry).
+		sandBiomes = { Desert = true },
 
 		biomes = {
 			Plains = 1.00,
@@ -613,6 +625,9 @@ StructureConfig.Definitions = {
 	{
 		id = "Altar",
 		kind = "Blocks",
+		-- Off: the Slime Emperor summon is shelved for now, so the shrines
+		-- were landmarks with nothing to do. Flip this to bring them back.
+		enabled = false,
 		priority = 60,
 
 		density = 0.00005,

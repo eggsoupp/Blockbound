@@ -1,5 +1,9 @@
 # Wing accessories in Roblox
 
+The current seven rigs are packaged in `WingAssets.rbxm`. The shared Rojo project installs this folder in ReplicatedStorage for World and Island. Their colored meshes use revision 3 of WingMeshes, with the revised designs fitted to their original spans.
+
+Original build workflow
+
 How the seven wing pairs in this folder became the rigged models in
 `ReplicatedStorage.WingAssets` (place assets: save the place to keep them).
 

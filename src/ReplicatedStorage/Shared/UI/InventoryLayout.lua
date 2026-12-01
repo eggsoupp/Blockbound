@@ -127,6 +127,11 @@ local MENU_ROW_MARGIN = 10
 -- The gear column is wider than its slots, so its titles fit inside its panel.
 local GEAR_WIDTH = 104
 
+-- Closed, the hotbar sits with the HUD; open, the bag goes over it (below the
+-- crafting and chest windows at 10).
+local CLOSED_DISPLAY_ORDER = 5
+local OPEN_DISPLAY_ORDER = 7
+
 -- ---------------------------------------------------------------------------
 -- Fitting to the screen
 -- ---------------------------------------------------------------------------
@@ -208,30 +213,62 @@ local BIN_ICON_SCALE = 0.62
 local BIN_ICON_TRANSPARENCY = 0.45
 
 --[[
-	Drawn BEHIND the slot's icon and count rather than instead of them: an
-	empty bin shows what it is, and a bin holding something shows the item over
-	the picture - so the thing about to be destroyed is never hidden by the
-	label saying it is about to be destroyed.
+	What goes in an empty gear slot, drawn the same way as the bin: a faint
+	picture that says what the slot takes. Hidden while the slot holds
+	something (the item is the picture then).
 ]]
-local function drawBinIcon(tile: GuiObject)
+local ARMOR_HINT = {
+	"..##.....##..",
+	".###.###.###.",
+	"####.....####",
+	"####.....####",
+	"###.#####.###",
+	"..#.#####.#..",
+	"..#.#####.#..",
+	"..#.......#..",
+	"..#.#####.#..",
+	"..#.......#..",
+	"..#########..",
+}
+
+local RING_HINT = {
+	"....###....",
+	"...#...#...",
+	"....###....",
+	"..#######..",
+	".##.....##.",
+	"##.......##",
+	"##.......##",
+	"##.......##",
+	".##.....##.",
+	"..#######..",
+}
+
+-- Light on the gear column's dark slots.
+local HINT_TRANSPARENCY = 0.8
+
+-- Pixel art from rows of "#" and ".", as Frames, filling `scale` of the tile.
+local function drawPixels(tile: GuiObject, name: string, sprite: { string }, scale: number, transparency: number, color: Color3): Frame
 	local art = Instance.new("Frame")
-	art.Name = "BinIcon"
+	art.Name = name
 	art.AnchorPoint = Vector2.new(0.5, 0.5)
 	art.Position = UDim2.fromScale(0.5, 0.5)
-	art.Size = UDim2.fromScale(BIN_ICON_SCALE, BIN_ICON_SCALE)
 	art.BackgroundTransparency = 1
 	art.ZIndex = 1
 	art.Parent = tile
 
-	local rows = #BIN_SPRITE
-	local columns = #BIN_SPRITE[1]
+	local rows = #sprite
+	local columns = #sprite[1]
+	-- Square pixels whatever the drawing's proportions.
+	local longest = math.max(rows, columns)
+	art.Size = UDim2.fromScale(scale * columns / longest, scale * rows / longest)
 
-	for row, line in ipairs(BIN_SPRITE) do
+	for row, line in ipairs(sprite) do
 		for column = 1, columns do
 			if string.sub(line, column, column) == "#" then
 				local pixel = Instance.new("Frame")
-				pixel.BackgroundColor3 = Theme.PixelColor.Ink
-				pixel.BackgroundTransparency = BIN_ICON_TRANSPARENCY
+				pixel.BackgroundColor3 = color
+				pixel.BackgroundTransparency = transparency
 				pixel.BorderSizePixel = 0
 				pixel.ZIndex = 1
 				pixel.Position = UDim2.fromScale((column - 1) / columns, (row - 1) / rows)
@@ -240,6 +277,28 @@ local function drawBinIcon(tile: GuiObject)
 			end
 		end
 	end
+	return art
+end
+
+--[[
+	Drawn BEHIND the slot's icon and count rather than instead of them: an
+	empty bin shows what it is, and a bin holding something shows the item over
+	the picture - so the thing about to be destroyed is never hidden by the
+	label saying it is about to be destroyed.
+]]
+local function drawBinIcon(tile: GuiObject)
+	drawPixels(tile, "BinIcon", BIN_SPRITE, BIN_ICON_SCALE, BIN_ICON_TRANSPARENCY, Theme.PixelColor.Ink)
+end
+
+-- A gear slot's hint, shown only while the slot is empty.
+local function drawGearHint(tile: GuiObject, sprite: { string })
+	local art = drawPixels(tile, "Hint", sprite, 0.5, HINT_TRANSPARENCY, Theme.PixelColor.OnWood)
+	local icon = tile:FindFirstChild("icon") :: GuiObject
+	local function sync()
+		art.Visible = not icon.Visible
+	end
+	icon:GetPropertyChangedSignal("Visible"):Connect(sync)
+	sync()
 end
 
 -- ---------------------------------------------------------------------------
@@ -503,7 +562,7 @@ function InventoryLayout.build(playerGui: Instance)
 	gui.Name = "InventoryUI"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 5
+	gui.DisplayOrder = CLOSED_DISPLAY_ORDER
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = playerGui
 
@@ -556,8 +615,14 @@ function InventoryLayout.build(playerGui: Instance)
 
 	newTitle(gear, "ARMOR", 0)
 	local armorColumn = newColumn(gear, "Row6", TITLE_HEIGHT, armorCount)
+	for _, tile in ipairs(armorColumn:GetChildren()) do
+		drawGearHint(tile, ARMOR_HINT)
+	end
 	newTitle(gear, "ACCESSORIES", accessoryTitleTop)
 	local accessoryColumn = newColumn(gear, "Row5", accessoryTitleTop + TITLE_HEIGHT, accessoryCount)
+	for _, tile in ipairs(accessoryColumn:GetChildren()) do
+		drawGearHint(tile, RING_HINT)
+	end
 
 	-- Slot indices, in the order the server numbers them.
 	local slots = {}
@@ -646,6 +711,10 @@ function InventoryLayout.build(playerGui: Instance)
 		-- item's name under the hotbar gets out of the bag's way.
 		setOpen = function(open: boolean)
 			tuckSelection(open)
+			-- Open, the bag is drawn over the HUD bars (ability, health, mana
+			-- and coins share orders 5-6), which otherwise cover its lower rows
+			-- on a short screen.
+			gui.DisplayOrder = if open then OPEN_DISPLAY_ORDER else CLOSED_DISPLAY_ORDER
 			itemLabel.Visible = not (open and Responsive.isTouch())
 		end,
 	}

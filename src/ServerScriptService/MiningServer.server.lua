@@ -34,6 +34,7 @@ local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
 local StationService = require(ServerScriptService:WaitForChild("StationService"))
 local GroundDrops = require(ServerScriptService:WaitForChild("GroundDrops"))
+local GearService = require(ServerScriptService:WaitForChild("GearService"))
 local ItemDefinitions = require(ReplicatedStorage:WaitForChild("ItemDefinitions"))
 
 local RequestMineRE = Remotes.ensure("RequestMineBlock", "RemoteEvent")
@@ -245,6 +246,8 @@ local function mine(player, target, hitPos)
 	if speed <= 0 then
 		speed = 1
 	end
+	-- Accessories (a Miner's Lantern, a Rockjaw Claw) quicken every pickaxe.
+	speed *= 1 + GearService.get(player).miningSpeed
 
 	local miningTime = math.clamp(
 		BlockConfig.getBreakSeconds(blockName) / speed,

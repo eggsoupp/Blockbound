@@ -77,10 +77,12 @@ bloom.Size = 24
 bloom.Threshold = 2
 bloom.Enabled = false
 
+-- Off: at Intensity 0.01 the rays could not be seen, but the effect still
+-- cost a full-screen pass every frame on every device.
 local rays = effect("SunRaysEffect", "SunRays", true)
 rays.Intensity = 0.01
 rays.Spread = 0.8
-rays.Enabled = true
+rays.Enabled = false
 
 for _, child in Lighting:GetChildren() do
 	if child:IsA("DepthOfFieldEffect") then

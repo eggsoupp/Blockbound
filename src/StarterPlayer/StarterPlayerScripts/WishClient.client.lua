@@ -1,8 +1,10 @@
 --[[
 	WishClient
 
-	The Starfall banner window - Wish Stars, pity, the odds, Wish x1 and
-	Wish x10, and the Robux buttons when products are set. It has no top-bar
+	The Starfall banner window - Wish Stars, the odds, one Make a Wish button
+	(pressed with no star, it offers one for coins), and the Robux buttons when
+	products are set. Also the merchant's wares window (VillageWindows
+	"WishShop"): Wish Stars for coins only, no wishing there. It has no top-bar
 	button: it opens at the Starfall Shrine in the spawn village, from the
 	shrine's "Make a Wish" prompt (StarfallWish, built by SpawnHub), and
 	closes when the player walks away. The merchant beside it sells the
@@ -25,6 +27,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local UI = Shared:WaitForChild("UI")
 local Theme = require(UI:WaitForChild("Theme"))
 local PixelUI = require(UI:WaitForChild("PixelUI"))
+local Confirm = require(UI:WaitForChild("Confirm"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local WishConfig = require(Shared:WaitForChild("Wish"):WaitForChild("WishConfig"))
 local Cinematic = require(Shared.Wish:WaitForChild("WishCinematic"))
@@ -32,6 +35,7 @@ local Cinematic = require(Shared.Wish:WaitForChild("WishCinematic"))
 local PullRemote = Remotes.wait("WishPull")
 local StateRemote = Remotes.wait("WishState")
 local BuyRemote = Remotes.wait("WishBuy")
+local CoinBuyRemote = Remotes.wait("WishCoinBuy")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -117,13 +121,10 @@ odds.ZIndex = 3
 text(odds, { text = "THE ODDS", font = Theme.Fonts.Heading, size = Theme.TextSize.Subheading, color = P.Heading,
 	at = UDim2.fromOffset(16, 10), box = UDim2.new(1, -32, 0, 24) })
 
-local rows = {
-	{ "Legendary", WishConfig.Rates.Legendary },
-	{ "Epic", WishConfig.Rates.Epic },
-	{ "Rare", WishConfig.Rates.Rare },
-	{ "Uncommon", WishConfig.Rates.Uncommon },
-	{ "Common", 1 - WishConfig.Rates.Legendary - WishConfig.Rates.Epic - WishConfig.Rates.Rare - WishConfig.Rates.Uncommon },
-}
+local rows = {}
+for _, tier in ipairs(WishConfig.Tiers) do
+	table.insert(rows, { tier, WishConfig.rate(tier) })
+end
 for i, row in ipairs(rows) do
 	local y = 38 + (i - 1) * 28
 	local stars = WishConfig.Stars[row[1]]
@@ -168,92 +169,28 @@ local starsFit = Instance.new("UITextSizeConstraint")
 starsFit.MaxTextSize = 30
 starsFit.Parent = starsText
 
--- The pity as a bar: how far towards the guaranteed Legendary, with a ? at
--- its end whose tooltip has the details.
+-- No pity and no batches: one line on what a wish is, then one big button.
 local BAR_Y = 70
-local HELP = 28
-local track = PixelUI.image(right, "bar_frame")
-track.Position = UDim2.fromOffset(0, BAR_Y)
-track.Size = UDim2.new(1, -(HELP + 8), 0, 24)
-track.ZIndex = 3
-local gl, gt, gr, gb = PixelUI.groove("bar_frame")
-local groove = Instance.new("Frame")
-groove.BackgroundTransparency = 1
-groove.ClipsDescendants = true
-groove.Position = UDim2.fromOffset(gl, BAR_Y + gt)
-groove.Size = UDim2.new(1, -(HELP + 8 + gl + gr), 0, 24 - gt - gb)
-groove.ZIndex = 4
-groove.Parent = right
-local fill = PixelUI.image(groove, "bar_fill")
-fill.Size = UDim2.fromScale(0, 1)
-fill.ImageColor3 = Theme.rarityColor("Legendary")
-fill.ZIndex = 4
-
--- What the bar means, written on it: "PITY 10 / 30".
-local pityCount = text(right, { text = "", font = Theme.Fonts.Number, size = Theme.TextSize.Small, color = P.OnWood,
-	align = Enum.TextXAlignment.Center, at = UDim2.fromOffset(0, BAR_Y), box = UDim2.new(1, -(HELP + 8), 0, 22) })
-pityCount.TextStrokeColor3 = P.Outline
-pityCount.TextStrokeTransparency = 0
-pityCount.ZIndex = 6
-
-local help = PixelUI.button(right, { text = "?", color = "tan", size = UDim2.fromOffset(HELP, HELP + 2) })
-help.button.Name = "Help"
-help.button.AnchorPoint = Vector2.new(1, 0)
-help.button.Position = UDim2.new(1, 0, 0, BAR_Y - 3)
-help.button.ZIndex = 5
-help.label.TextSize = Theme.TextSize.Subheading
-
--- The details, shown while the ? is hovered (or after a tap on a phone).
-local tip = PixelUI.image(window, "tooltip")
-tip.Name = "PityDetails"
-tip.AnchorPoint = Vector2.new(1, 0)
-tip.Position = UDim2.new(1, -26, 0, 44 + BAR_Y + 32)
-tip.Size = UDim2.fromOffset(300, 0)
-tip.AutomaticSize = Enum.AutomaticSize.Y
-tip.ZIndex = 20
-tip.Visible = false
-local tipPad = Instance.new("UIPadding")
-tipPad.PaddingLeft, tipPad.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
-tipPad.PaddingTop, tipPad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
-tipPad.Parent = tip
-local tipText = text(tip, { text = "", color = P.OnWood, size = Theme.TextSize.Small, wrap = true, rich = true,
-	at = UDim2.new(), box = UDim2.new(1, 0, 0, 0) })
-tipText.AutomaticSize = Enum.AutomaticSize.Y
-tipText.TextYAlignment = Enum.TextYAlignment.Top
-tipText.LineHeight = 1.15
-tipText.ZIndex = 21
-
-local function detailsText()
-	if not state then
-		return "Loading your wishes..."
-	end
-	local left = WishConfig.LegendaryPity - state.sinceLegendary
-	local epicLeft = WishConfig.EpicPity - state.sinceEpic
-	return string.format(
-		"Legendary guaranteed within <b>%d</b> %s.\nThe chance rises every wish from wish %d.\n\nEpic or better within <b>%d</b> %s.\n\nWishes made: %d\nEach wish is an aspect. With one in use, it goes to aspect storage.",
-		left, if left == 1 then "wish" else "wishes", WishConfig.SoftPityFrom,
-		epicLeft, if epicLeft == 1 then "wish" else "wishes", state.wishes
-	)
-end
-local function showTip(on)
-	tip.Visible = on
-	if on then
-		tipText.Text = detailsText()
-	end
-end
-help.button.MouseEnter:Connect(function() showTip(true) end)
-help.button.MouseLeave:Connect(function() showTip(false) end)
-help.button.MouseButton1Click:Connect(function() showTip(not tip.Visible) end)
+local note = text(right, { text = "Each wish grants one aspect.", font = Theme.Fonts.Body, size = Theme.TextSize.Small,
+	color = P.OnWood, align = Enum.TextXAlignment.Center, at = UDim2.fromOffset(0, BAR_Y), box = UDim2.new(1, 0, 0, 22) })
+note.TextStrokeColor3 = P.Outline
+note.TextStrokeTransparency = 0.4
 
 local status = text(right, { text = "", color = P.BadLight, size = Theme.TextSize.Small, align = Enum.TextXAlignment.Center,
-	at = UDim2.fromOffset(0, BAR_Y + 28), box = UDim2.new(1, 0, 0, 20) })
+	at = UDim2.fromOffset(0, BAR_Y + 24), box = UDim2.new(1, 0, 0, 20) })
 
 local busy = false
 local wishButtons = {}
 local refresh -- below: redraws everything from `state`
+local offerStar -- below: out of stars, buy one from here
 
 local function doWish(count)
 	if busy or Cinematic.isPlaying() then
+		return
+	end
+	-- No Wish Star to spend: offer one for coins instead of refusing.
+	if state and state.stars < count * WishConfig.Cost then
+		offerStar()
 		return
 	end
 	busy = true
@@ -275,16 +212,16 @@ local function doWish(count)
 	refresh()
 end
 
-for i, count in ipairs(WishConfig.Batches) do
+for _, count in ipairs(WishConfig.Batches) do
 	local handle = PixelUI.button(right, {
-		text = string.format("Wish x%d", count),
+		text = "Make a Wish",
 		color = "green",
-		size = UDim2.new(0.5, -6, 0, 56),
+		size = UDim2.new(1, 0, 0, 72),
 		onClick = function()
 			doWish(count)
 		end,
 	})
-	handle.button.Position = UDim2.fromOffset((i - 1) * 167, BAR_Y + 52)
+	handle.button.Position = UDim2.fromOffset(0, BAR_Y + 50)
 	handle.button.ZIndex = 4
 	handle.label.TextSize = Theme.TextSize.Heading
 	handle.label.Size = UDim2.new(1, 0, 0.62, 0)
@@ -299,10 +236,157 @@ for i, count in ipairs(WishConfig.Batches) do
 	wishButtons[count] = handle
 end
 
+-- ---------------------------------------------------------------------------
+-- The merchant's wares: Wish Stars for coins, and nothing else. The
+-- merchant's "Buy wishes" opens this, never the banner: wishes are made at
+-- the shrine. Each star costs more than the last, up to a cap
+-- (WishConfig.CoinPrice); the server says the current prices in the state.
+-- ---------------------------------------------------------------------------
+
+local WARES_W, WARES_H = 380, 236
+
+local wares = PixelUI.image(screen, "frame_wood")
+wares.Name = "Wares"
+wares.AnchorPoint = Vector2.new(0.5, 0.5)
+wares.Position = UDim2.fromScale(0.5, 0.5)
+wares.Size = UDim2.fromOffset(WARES_W, WARES_H)
+wares.Visible = false
+wares.ZIndex = 2
+local waresScale = Instance.new("UIScale")
+waresScale.Parent = wares
+local function rescaleWares()
+	local view = workspace.CurrentCamera.ViewportSize
+	waresScale.Scale = math.clamp(math.min((view.X - 24) / WARES_W, (view.Y - 90) / WARES_H, 1.15), 0.45, 1.15)
+end
+rescaleWares()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescaleWares)
+
+local waresHeader = PixelUI.header(wares, "WISH STARS")
+waresHeader.Position = UDim2.new(0.5, 0, 0, 0)
+waresHeader.ZIndex = 4
+for _, child in ipairs(waresHeader:GetDescendants()) do
+	if child:IsA("GuiObject") then
+		child.ZIndex = 5
+	end
+end
+local waresClose = PixelUI.closeButton(wares, function()
+	wares.Visible = false
+end)
+waresClose.Position = UDim2.new(1, -10, 0, 10)
+waresClose.ZIndex = 6
+
+local waresPurse = PixelUI.image(wares, "inset_wood")
+waresPurse.Position = UDim2.fromOffset(24, 46)
+waresPurse.Size = UDim2.new(1, -48, 0, 48)
+waresPurse.ZIndex = 3
+local waresStars = text(waresPurse, { text = "", font = Theme.Fonts.Number, size = 22, color = P.OnWood,
+	align = Enum.TextXAlignment.Center, at = UDim2.fromOffset(12, 5), box = UDim2.new(1, -24, 1, -10) })
+waresStars.TextStrokeColor3 = P.Outline
+waresStars.TextStrokeTransparency = 0
+-- Shrinks for big counts rather than running off the panel.
+waresStars.TextScaled = true
+local waresFit = Instance.new("UITextSizeConstraint")
+waresFit.MaxTextSize = 22
+waresFit.Parent = waresStars
+
+local waresNote = text(wares, { text = "Wishes are made at the Starfall Shrine.", font = Theme.Fonts.Body,
+	size = Theme.TextSize.Small, color = P.OnWood, align = Enum.TextXAlignment.Center,
+	at = UDim2.fromOffset(24, 100), box = UDim2.new(1, -48, 0, 20) })
+waresNote.TextStrokeColor3 = P.Outline
+waresNote.TextStrokeTransparency = 0.4
+local waresStatus = text(wares, { text = "", color = P.BadLight, size = Theme.TextSize.Small, align = Enum.TextXAlignment.Center,
+	at = UDim2.fromOffset(24, WARES_H - 40), box = UDim2.new(1, -48, 0, 20) })
+
+local coinButtons = {}
+local function coinWord(n)
+	return if n == 1 then "coin" else "coins"
+end
+local function formatCoins(n)
+	local out = tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return if string.sub(out, 1, 1) == "," then string.sub(out, 2) else out
+end
+
+-- Buys `count` stars; true when bought. Shared by the wares and the shrine's
+-- offer when a player has none.
+local function buyStars(count, onStatus)
+	if busy then
+		return false
+	end
+	busy = true
+	onStatus("")
+	refresh()
+	local ok, reply = pcall(CoinBuyRemote.InvokeServer, CoinBuyRemote, count)
+	busy = false
+	local bought = false
+	if ok and type(reply) == "table" then
+		if reply.state then
+			state = reply.state
+		end
+		bought = reply.ok == true
+		if not bought and reply.message then
+			onStatus(reply.message)
+		end
+	else
+		onStatus("The merchant is busy. Please try again.")
+	end
+	refresh()
+	return bought
+end
+
+for i, count in ipairs({ 1, 10 }) do
+	local handle = PixelUI.button(wares, {
+		text = "",
+		color = "green",
+		size = UDim2.fromOffset((WARES_W - 60) / 2, 60),
+		onClick = function()
+			buyStars(count, function(message)
+				waresStatus.Text = message
+			end)
+		end,
+	})
+	handle.button.Position = UDim2.fromOffset(24 + (i - 1) * ((WARES_W - 60) / 2 + 12), 128)
+	handle.button.ZIndex = 4
+	handle.label.TextSize = Theme.TextSize.Subheading
+	handle.label.Size = UDim2.new(1, 0, 0.6, 0)
+	local cost = text(handle.content, {
+		text = "", font = Theme.Fonts.Body, size = Theme.TextSize.Small, align = Enum.TextXAlignment.Center,
+		at = UDim2.new(0, 0, 0.52, 0), box = UDim2.new(1, 0, 0.42, 0),
+	})
+	handle.onPaint(function(set)
+		cost.TextColor3 = set.text
+	end)
+	coinButtons[count] = { handle = handle, cost = cost }
+end
+
+-- At the shrine with no Wish Star: offer one for coins, then wish with it.
+function offerStar()
+	local price = state and state.coinPrice
+	local coins = player:GetAttribute("Coins") or 0
+	if not price then
+		return
+	end
+	if coins < price then
+		status.Text = string.format("No Wish Stars. One costs %s coins at the Starfall Merchant.", formatCoins(price))
+		return
+	end
+	Confirm.ask({
+		title = "Buy a Wish Star?",
+		-- Two lines at most: the dialog does not grow to fit.
+		body = string.format("You have none. One costs %s %s; you have %s.", formatCoins(price), coinWord(price), formatCoins(coins)),
+		accept = "Buy & Wish",
+	}, function(accepted)
+		if accepted and buyStars(1, function(message)
+			status.Text = message
+		end) then
+			doWish(1)
+		end
+	end)
+end
+
 -- The Robux buttons, one per product the server says is on sale.
 local shop = Instance.new("Frame")
 shop.BackgroundTransparency = 1
-shop.Position = UDim2.fromOffset(0, BAR_Y + 118)
+shop.Position = UDim2.fromOffset(0, BAR_Y + 132)
 shop.Size = UDim2.new(1, 0, 0, 36)
 shop.ZIndex = 4
 shop.Parent = right
@@ -345,21 +429,26 @@ end
 function refresh()
 	local stars = state and state.stars or 0
 	starsText.Text = string.format("%d %s", stars, if stars == 1 then "Wish Star" else WishConfig.CurrencyName)
-	if not state then
-		fill.Size = UDim2.fromScale(0, 1)
-		pityCount.Text = ""
-	else
-		fill.Size = UDim2.fromScale(state.sinceLegendary / WishConfig.LegendaryPity, 1)
-		pityCount.Text = string.format("PITY %d / %d", state.sinceLegendary, WishConfig.LegendaryPity)
+	if state then
 		buildShop(state.products or {})
-		if tip.Visible then
-			tipText.Text = detailsText()
-		end
 	end
-	for count, handle in pairs(wishButtons) do
-		handle.setEnabled(not busy and state ~= nil and stars >= count * WishConfig.Cost)
+	-- Enabled with no stars too: pressing it then offers one for coins.
+	for _, handle in pairs(wishButtons) do
+		handle.setEnabled(not busy and state ~= nil)
+	end
+	local coins = player:GetAttribute("Coins") or 0
+	waresStars.Text = string.format("%d %s  ·  %s %s", stars, if stars == 1 then "Wish Star" else WishConfig.CurrencyName,
+		formatCoins(coins), coinWord(coins))
+	for count, entry in pairs(coinButtons) do
+		local price = state and (if count == 1 then state.coinPrice else state.coinPrice10)
+		entry.cost.Text = if price then string.format("%s %s", formatCoins(price), coinWord(price)) else "..."
+		entry.handle.label.Text = string.format("Buy %d", count)
+		entry.handle.setEnabled(not busy and price ~= nil and coins >= price)
 	end
 end
+player:GetAttributeChangedSignal("Coins"):Connect(function()
+	refresh()
+end)
 
 refresh()
 
@@ -375,15 +464,12 @@ StateRemote:FireServer()
 
 local openedAt = nil -- the prompt's part while the window is open from it
 
-ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeringPlayer)
-	if triggeringPlayer ~= player or prompt.Name ~= "StarfallWish" then
-		return
-	end
-	local hub = workspace:FindFirstChild("StarfallHub")
-	if not hub or not prompt:IsDescendantOf(hub) then
-		return
-	end
-	openedAt = prompt.Parent
+local VillageWindows = require(UI:WaitForChild("VillageWindows"))
+
+-- The banner, opened from the shrine's dialogue
+-- (StarterPlayerScripts.VillageDialogue); `host` is the prompt's part.
+VillageWindows.on("Wish", function(host)
+	openedAt = host
 	window.Visible = true
 	status.Text = ""
 	Cinematic.preload()
@@ -400,3 +486,27 @@ RunService.Heartbeat:Connect(function()
 		openedAt = nil
 	end
 end)
+
+-- The merchant's wares, opened from his dialogue ("Buy wishes"); closes when
+-- the player walks away from him.
+local waresAt = nil
+VillageWindows.on("WishShop", function(host)
+	waresAt = host
+	waresStatus.Text = ""
+	wares.Visible = true
+	StateRemote:FireServer()
+end)
+RunService.Heartbeat:Connect(function()
+	if not wares.Visible or not waresAt then
+		return
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not waresAt.Parent or (root and (root.Position - waresAt.Position).Magnitude > WALK_AWAY) then
+		wares.Visible = false
+		waresAt = nil
+	end
+end)
+
+-- Open menus while they show (no movement lock): see VillageWindows.track.
+VillageWindows.track("Wish", window)
+VillageWindows.track("WishShop", wares)

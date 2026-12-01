@@ -17,6 +17,7 @@ local TerrainGrid = require(TerrainShared:WaitForChild("TerrainGrid"))
 local BiomeMap = require(TerrainShared:WaitForChild("BiomeMap"))
 local IslandShape = require(TerrainShared:WaitForChild("IslandShape"))
 local CaveConfig = require(TerrainShared:WaitForChild("CaveConfig"))
+local LandformConfig = require(TerrainShared:WaitForChild("LandformConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
@@ -75,8 +76,10 @@ local function plateauHeight()
 		return villageHeight
 	end
 	local heights = {}
-	for bx = -VILLAGE_FLAT, VILLAGE_FLAT - 1 do
-		for bz = -VILLAGE_FLAT, VILLAGE_FLAT - 1 do
+	-- Every other column each way: the median of ~530 samples, the same cost
+	-- as the old 13-block village's full survey (this runs once, unsliced).
+	for bx = -VILLAGE_FLAT, VILLAGE_FLAT - 1, 2 do
+		for bz = -VILLAGE_FLAT, VILLAGE_FLAT - 1, 2 do
 			local x, z = bx + 0.5, bz + 0.5
 			if x * x + z * z <= VILLAGE_FLAT * VILLAGE_FLAT then
 				table.insert(heights, (ColumnSource.sampleColumn(bx, bz)))
@@ -88,23 +91,72 @@ local function plateauHeight()
 	return villageHeight
 end
 
--- Height and water of a column after the plateau, or the inputs unchanged.
--- Only called on a cache miss, so its cost is per column, not per query.
-local function villageColumn(blockX, blockZ, height, water)
+--[[
+	THE LEVEE PASS
+
+	Water must be held. A lake fitted to its hollow, or a river cut below its
+	banks, can still leave a dry column beside it whose ground is LOWER than
+	the water's surface; Terrain water does not flow, so that stood a sheer
+	face of water in the air - one block tall (a lone 4x4x4 "waterfall"
+	cube) up to a whole lake hanging over a drop.
+
+	So a dry column BiomeMap marks as near water (a river's flood plain, or
+	below a nearby lake's level) looks at its four neighbours and is raised
+	to the highest water standing beside it: a bank. Only those columns pay
+	the four extra samples, and the answer depends on raw columns alone, so
+	it is the same whichever order chunks are built in.
+]]
+local function leveeHeight(blockX, blockZ, height)
+	local raise = height
+	for i = 1, 4 do
+		local nx = blockX + (if i == 1 then 1 elseif i == 2 then -1 else 0)
+		local nz = blockZ + (if i == 3 then 1 elseif i == 4 then -1 else 0)
+		local h, _, _, _, _, w = ColumnSource.sampleColumn(nx, nz)
+		if w > h and w > raise then
+			raise = w
+		end
+	end
+	if raise > height then
+		Profiler.count("Terrain.leveeRaised")
+	end
+	return raise
+end
+
+-- The plateau's own ground: a column raised out of water (or off a beach)
+-- keeps the block it had down there unless told otherwise, which left the
+-- plateau a disc of sand and seabed dirt where spawn met the sea.
+local VILLAGE_TOP, VILLAGE_UNDER = "Grass", "Dirt"
+local SHORE_BLOCK = LandformConfig.ShoreBlock
+
+-- Height, water and surface blocks of a column after the plateau, or the
+-- inputs unchanged. Only called on a cache miss, so its cost is per column,
+-- not per query. Inside the flat circle the ground is always grass over dirt;
+-- in the blend ring only a column that was wet or beach turns to grass.
+local function villageColumn(blockX, blockZ, height, water, top, under)
 	local x, z = blockX + 0.5, blockZ + 0.5
 	local d2 = x * x + z * z
 	if d2 >= VILLAGE_OUTER_SQUARED then
-		return height, water
+		return height, water, top, under
 	end
 	local target = plateauHeight()
 	local d = math.sqrt(d2)
 	if d <= VILLAGE_FLAT then
-		return target, math.min(water, target)
+		return target, math.min(water, target), VILLAGE_TOP, VILLAGE_UNDER
 	end
 	local t = (d - VILLAGE_FLAT) / (VILLAGE_OUTER - VILLAGE_FLAT)
 	local ease = t * t * (3 - 2 * t)
 	local eased = math.floor(target + (height - target) * ease + 0.5)
-	return eased, math.min(water, eased)
+	-- Still under the water there (the plateau meets the sea): the ring is a
+	-- shore sloping into it. Drying it out instead left a sheer wall of water
+	-- standing at the ring's edge. Lakes and rivers never come this close
+	-- (the spawn guarantee keeps them out), only the sea.
+	if water > eased then
+		return eased, water, top, under
+	end
+	if water > height or top == SHORE_BLOCK then
+		top, under = VILLAGE_TOP, VILLAGE_UNDER
+	end
+	return eased, water, top, under
 end
 
 -- The plateau's ground height in blocks (open world only).
@@ -225,10 +277,13 @@ local function getGeneratedColumn(blockX, blockZ)
 		rotateColumnGenerations()
 	end
 
-	local biome, top, under, variant, water
-	height, biome, top, under, variant, water = ColumnSource.sampleColumn(blockX, blockZ)
+	local biome, top, under, variant, water, nearWater
+	height, biome, top, under, variant, water, nearWater = ColumnSource.sampleColumn(blockX, blockZ)
+	if nearWater then
+		height = leveeHeight(blockX, blockZ, height)
+	end
 	if VILLAGE_ENABLED then
-		height, water = villageColumn(blockX, blockZ, height, water)
+		height, water, top, under = villageColumn(blockX, blockZ, height, water, top, under)
 	end
 
 	--[[

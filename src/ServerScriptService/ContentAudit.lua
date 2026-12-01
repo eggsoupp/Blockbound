@@ -85,6 +85,14 @@ ContentAudit.TestOnlyItems = {
 ContentAudit.UseHandlers = {
 	ScrollChest = { script = "ScrollChest", remote = "ScrollChestRequest" },
 	GelatinousCrown = { script = "AltarSummon", remote = "AltarUseRequest" },
+	LesserHealingPotion = { script = "PotionService", remote = "PotionRequest" },
+	HealthPotion = { script = "PotionService", remote = "PotionRequest" },
+	GreaterHealingPotion = { script = "PotionService", remote = "PotionRequest" },
+	SuperHealingPotion = { script = "PotionService", remote = "PotionRequest" },
+	LesserManaPotion = { script = "PotionService", remote = "PotionRequest" },
+	ManaPotion = { script = "PotionService", remote = "PotionRequest" },
+	GreaterManaPotion = { script = "PotionService", remote = "PotionRequest" },
+	SuperManaPotion = { script = "PotionService", remote = "PotionRequest" },
 }
 
 --[[
@@ -129,6 +137,8 @@ ContentAudit.KnownItemFields = {
 	modelId = true, icon = true, description = true, value = true, buffs = true,
 	displayName = true, look = true, dropOnly = true, sprite = true, catalogOnly = true,
 	gearGroup = true, decor = true,
+	-- Accessories (Shared.Accessories.AccessoryCatalog).
+	dayBuffs = true, nightBuffs = true, effects = true, accessoryTier = true,
 }
 
 -- Ids in this range were typed in as placeholders before there was any art;

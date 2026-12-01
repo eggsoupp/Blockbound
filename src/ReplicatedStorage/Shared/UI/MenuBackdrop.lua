@@ -74,7 +74,8 @@
 		local guide = MenuBackdrop.new(smallSquareFrame, { look = "guide" })
 		guide:burst(nil, 0.5)  -- a gentle attention pulse
 
-	Shared.UI.TutorialPanel puts a small copy of this on the gameplay HUD, so
+	The old tutorial card (TutorialPanel, replaced by TutorialBar) put a small
+	copy of this on the gameplay HUD; the look is kept for that use, so
 	the shape the player meets behind the Tab menu is the one that talks to
 	them. It is the same geometry, projection, drift and burst; what differs is
 	a LOOK - how much of its host the solid fills, no wash and no starfield,

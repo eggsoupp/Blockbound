@@ -169,6 +169,8 @@ TerrainManager.PlaceBlock = BlockEdits.PlaceBlock
 TerrainManager.IsSolidAt = BlockEdits.IsSolidAt
 TerrainManager.IsObstacleAt = BlockEdits.IsObstacleAt
 TerrainManager.CheckBuildZone = BlockEdits.CheckBuildZone
+-- Plain function, no self: TerrainManager.IsWaterAt(blockX, by, blockZ).
+TerrainManager.IsWaterAt = TerrainWater.isWaterAt
 TerrainManager.SetOccupied = BlockEdits.SetOccupied
 
 TerrainManager.MineMeteorCrater = TerrainExcavation.MineMeteorCrater

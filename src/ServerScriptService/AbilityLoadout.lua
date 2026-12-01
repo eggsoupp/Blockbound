@@ -193,7 +193,8 @@ local function loadSection(player: Player, value)
 
 	local aspectName
 	if type(value.aspect) == "string" then
-		aspectName = if AspectConfig.get(value.aspect) then value.aspect else nil
+		local saved = AspectConfig.current(value.aspect)
+		aspectName = if AspectConfig.get(saved) then saved else nil
 	else
 		-- Before aspects: an array of ability names.
 		local extras = {}
@@ -378,12 +379,13 @@ end, function(player, value)
 		if type(value.claimed) == "table" then
 			for _, name in ipairs(value.claimed) do
 				if type(name) == "string" then
-					spent[name] = true
+					spent[AspectConfig.current(name)] = true
 				end
 			end
 		end
 		if type(value.passes) == "table" then
-			for _, name in ipairs(value.passes) do
+			for _, saved in ipairs(value.passes) do
+				local name = AspectConfig.current(saved)
 				if type(name) == "string" and AspectConfig.get(name) and #held < HELD_MAX then
 					table.insert(held, name)
 				end
@@ -394,7 +396,8 @@ end, function(player, value)
 	passes[player] = held
 
 	if type(value) == "table" and type(value.permanent) == "table" then
-		for _, name in ipairs(value.permanent) do
+		for _, saved in ipairs(value.permanent) do
+			local name = AspectConfig.current(saved)
 			if type(name) == "string" and AspectConfig.get(name) then
 				owned[name] = true
 			end
@@ -410,10 +413,11 @@ end, function(player, value)
 	if type(value) == "table" then
 		if type(value.aspects) == "table" then
 			-- Duplicates are kept: they are the bought extra copies.
-			for _, name in ipairs(value.aspects) do
+			for _, saved in ipairs(value.aspects) do
 				if #entry >= HELD_MAX then
 					break
 				end
+				local name = AspectConfig.current(saved)
 				if type(name) == "string" and AspectConfig.get(name) then
 					table.insert(entry, name)
 				end

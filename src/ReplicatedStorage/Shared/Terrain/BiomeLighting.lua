@@ -485,4 +485,25 @@ BiomeLighting.Weather = {
 	},
 }
 
+--[[
+	The spawn town (SpawnHub), laid over the biome by how close the player is
+	to its centre: full inside InnerStuds, gone by OuterStuds. A touch dimmer
+	and warmer than the open plains, so the plaza tiles and plaster do not
+	glare, and lamplit at night. Open world only (an island has its backdrop).
+]]
+BiomeLighting.Village = {
+	InnerStuds = 100,
+	OuterStuds = 135,
+	day = {
+		OutdoorAmbient = rgb(138, 134, 132),
+		ExposureCompensation = -0.32,
+		Tint = rgb(255, 246, 232),
+		GradeBrightness = -0.02,
+	},
+	night = {
+		ExposureCompensation = 0.08,
+		Tint = rgb(240, 232, 236),
+	},
+}
+
 return BiomeLighting

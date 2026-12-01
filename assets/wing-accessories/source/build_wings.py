@@ -14,7 +14,7 @@ REPO = ROOT.parents[1]
 SCALE = .0625
 RGB = [(37,32,40),(70,55,51),(117,85,53),(168,118,54),(220,170,78),(255,220,137)]
 THEMES = {
-    'Angel': [(102,117,145),(151,166,190),(200,212,225),(229,234,239),(255,249,224),(225,183,91)],
+    'Angel': [(123,131,153),(187,189,197),(220,217,211),(244,240,226),(255,251,239),(227,186,102)],
     'Bat': [(31,24,45),(52,36,66),(77,49,88),(107,66,112),(155,111,155),(195,157,168)],
     'Demon': [(31,26,34),(65,26,41),(114,29,47),(170,42,55),(224,76,67),(242,178,123)],
     'Fairy': [(62,65,128),(102,102,183),(141,137,220),(181,193,241),(213,248,244),(110,224,208)],
@@ -117,6 +117,18 @@ class Wing:
         self.ell(fan,elbow,(3.4,3.3,3.4),self.c+2)
         return fan
     def finish(self):
+        # Original in-game rest spans, measured across the assembled pairs.
+        # Fit the new silhouettes outboard of the socket, including pivots.
+        span={'Angel':139,'Bat':137,'Demon':149,'Fairy':105,
+              'Flame':139,'Frost':137,'Leaf':135}[self.theme]
+        last=max(x for name,vox in self.parts.items() if name.startswith('R_') for x,y,z in vox)
+        stretch=(span//2+1-8)/(last+1-8)
+        def edge(x):return x+max(0,x-8)*(stretch-1)
+        for name,vox in list(self.parts.items()):
+            if not name.startswith('R_'):continue
+            self.parts[name]={(xx,y,z):c for (x,y,z),c in vox.items()
+                              for xx in range(round(edge(x)),round(edge(x+1)))}
+            self.bones[name]['pivot'][0]=edge(self.bones[name]['pivot'][0])
         self.mirror()
         # Later pieces own exact voxel overlaps. Faces remain closed at every hinge.
         occupied=set()
@@ -139,20 +151,40 @@ class Wing:
             keep=max(groups,key=len)
             self.parts[name]={p:c for p,c in vox.items() if p in keep}
         assert all(self.parts.values())
+        assert 2*max(x for vox in self.parts.values() for x,y,z in vox)+1==span
 
 
 def angel(w):
-    w.arm((27,4,24),w.c+1)
-    w.blade('R_Fan',(14,13),(40,32),7,[w.c+1,w.c+2,w.c+4])
+    w.arm((27,4,24),w.c+2)
+    # Broad flight surface under the feathers, rising from shoulder to wrist.
+    w.sheet('R_Fan',[(14,10),(20,21),(28,30),(39,35),(53,39),(63,42),
+                      (55,29),(49,22),(43,16),(34,9),(25,3),(17,2)],
+            lambda x,z:4+.04*x,3,w.c+2,w.c+1)
+    def feather(n,a,b,width,depth):
+        a=np.array(a,float);v=np.array(b,float)-a
+        u=v/np.linalg.norm(v);normal=np.array([-u[1],u[0]])
+        def shaft(t):return a+t*v+normal*(.10*np.linalg.norm(v)*math.sin(math.pi*t))
+        profile=[(0,0),(.12,.58),(.32,1),(.51,.90),(.70,.67),(.86,.35),(1,0)]
+        poly=[shaft(t)+normal*width*r*.70 for t,r in profile]
+        poly.extend(shaft(t)-normal*width*r for t,r in reversed(profile[1:-1]))
+        def vane(x,z,d):
+            t=np.clip((np.array([x,z])-a)@u/np.linalg.norm(v),0,1)
+            signed=(np.array([x,z])-shaft(t))@normal
+            return w.c+(4 if signed>.7 else 3 if signed>-width*.5 else 2)
+        w.sheet(n,poly,depth,3,vane)
+        path=[(*shaft(t)[:1],depth+1.5,shaft(t)[1]) for t in (0,.25,.52,.78)]
+        w.tube(n,path,[1.2,1,.8,.72],w.c+4)
     for i,(a,b,width) in enumerate([
-        ((29,26),(69,44),5),((31,24),(70,30),6),((30,20),(67,15),6),
-        ((27,16),(60,0),6),((24,12),(52,-13),6),((20,8),(42,-22),5.5),
-        ((16,6),(31,-26),5),((12,6),(22,-22),4.5)]):
+        ((40,31),(78,48),6),((37,29),(77,34),7),((34,27),(73,18),8),
+        ((31,24),(65,4),8),((28,20),(54,-8),8),((24,16),(43,-15),7),
+        ((19,12),(31,-18),6),((15,9),(21,-16),5)]):
         n=w.part(f'R_Feather{i+1:02}','R_Fan',(*a[:1],4,a[1]),'Primary feather splay / trailing follow-through')
-        w.blade(n,a,b,width,[w.c+1,w.c+3,w.c+4])
+        feather(n,a,b,width,5+i*.36)
     # A raised, overlapping covert row covers the structural hinge.
-    for a,b in [((11,7),(18,16)),((16,13),(25,23)),((22,20),(34,29)),((28,25),(42,31))]:
-        w.blade('R_Arm',a,b,4,[w.c+2,w.c+3,w.c+4])
+    for i,(a,b) in enumerate([((12,10),(18,1)),((16,16),(25,4)),((20,21),(32,9)),
+                              ((25,25),(40,15)),((31,29),(48,21)),((37,31),(56,27))]):
+        feather('R_Arm' if i<3 else 'R_Fan',a,b,4.8,10)
+    w.tube('R_Arm',[(8,4,6),(16,6,17),(25,6,24)],[1.5,1.2,.75],w.c+5)
 
 
 def membrane(w,demon=False):
@@ -167,7 +199,10 @@ def membrane(w,demon=False):
                  (52,-14),(43,-8),(36,-6),(30,-10),(27,-23),(22,-14),(17,-10),(12,-14)]
         tips=[(68,17),(52,-14),(27,-23),(12,-14)]
     def depth(x,z):return 3+.10*(x-15)+2*math.sin(x*.08+z*.06)
-    def color(x,z,d):return w.c+1 if d<2 else w.c+2+(1 if ((x+z)//12)%3==0 else 0)
+    def color(x,z,d):
+        # Membrane pleats radiate from the wrist toward each scallop.
+        angle=math.atan2(z-elbow[2],x-elbow[0])
+        return w.c+1 if d<2 else w.c+2+int(math.cos(angle*(9 if demon else 7))>.20)
     w.sheet('R_Fan',outline,depth,2.2,color,w.c)
     ex,ey,ez=elbow
     for k,(x,z) in enumerate(tips):
@@ -204,6 +239,7 @@ def fairy(w):
         # Opaque opal cells read reliably as voxels in both renderers.
         cx,cz=(35,32) if key=='Upper' else (31,-13)
         w.sheet(n,[(cx-6,cz),(cx,cz+7),(cx+6,cz),(cx,cz-7)],depth(cx,cz)+2,1,w.c+5,w.c+4)
+        w.ell(n,(cx,depth(cx,cz)+3,cz),(2.7,1,3.8),w.c+1)
         for x,z in [(cx-8,cz-7),(cx+6,cz+8)]:w.ell(n,(x,depth(x,z)+2,z),(1.4,1,1.4),w.c+4)
     for s in [-1,1]:w.tube('Frame',[(s*3,2,9),(s*6,3,16),(s*4,4,20)],[1,.9,.75],5)
 
@@ -221,6 +257,8 @@ def flame(w):
         w.sheet(n,poly,lambda x,z:7+.045*x,3.5,w.c+2,w.c+1)
         inner=[a,a+v*.32-nn*width*.35,a+v*.79,a+v*.46+nn*width*.3]
         w.sheet(n,inner,lambda x,z:10+.045*x,1.5,w.c+4,w.c+3)
+        fork=[a+v*.35,a+v*.57+nn*width*.62,a+v*.83+nn*width*1.35,a+v*.53+nn*width*.18]
+        w.sheet(n,fork,lambda x,z:8+.045*x,2,w.c+3,w.c+2)
         w.tube(n,[(a[0],12,a[1]),(*(a+v*.43)[:1],12,(a+v*.43)[1])],[1.4,.75],w.c+5)
 
 
@@ -232,6 +270,8 @@ def frost(w):
         ((25,10),(55,-14),9),((19,5),(39,-28),8),((13,4),(22,-26),7)]):
         n=w.part(f'R_Crystal{i+1:02}','R_Fan',(a[0],5,a[1]),'Rigid ice crystal / spread')
         w.blade(n,a,b,width,[w.c+1,w.c+3,w.c+5],crystal=True)
+        if i in (0,2,4):
+            w.blade(n,(a[0]+4,a[1]),(a[0]+12,a[1]+12),3.8,[w.c+1,w.c+4,w.c+5],crystal=True)
     for a,b in [((13,10),(12,24)),((18,17),(20,34)),((26,23),(32,39))]:
         w.blade('R_Arm',a,b,4,[w.c+1,w.c+3,w.c+4],crystal=True)
 
@@ -246,6 +286,8 @@ def leaf(w):
         n=w.part(f'R_Leaf{i+1:02}','R_Fan',(a[0],5,a[1]),'Leaf fan / subtle rustle')
         w.blade(n,a,b,width,[w.c+1,w.c+2+(i%2),w.c+4],leaf=True)
     for z in [-6,0,6]:w.ell('Frame',(0,5,z),(2.8,1.5,2.1),w.c+2)
+    for a,b in [((18,16),(10,25)),((33,23),(40,38))]:
+        w.blade('R_Fan',a,b,4,[w.c+1,w.c+3,w.c+4],leaf=True)
 
 
 def save_vox(path,parts):
@@ -434,7 +476,7 @@ def main():
         d.text((28,20),theme.upper()+' WINGS',font=font(25,True),fill=(239,235,219))
         d.text((28,432),f'{len(w.parts)} articulated pieces  /  {dims[0]} x {dims[1]} x {dims[2]} voxels',font=font(16),fill=(154,171,190))
         thumbs.append(thumb)
-        offset=np.array([(idx%3)*170,(idx//3)*130,0])
+        offset=np.array([(idx%3)*220,(idx//3)*130,0])
         for n,v in w.parts.items():gallery[theme+' / '+n]={tuple(np.array(p)+offset):c for p,c in v.items()}
         print(theme,json.dumps({'parts':len(w.parts),'voxels':int(len(pts)),'triangles':sum(r['triangles'] for r in report.values())}),flush=True)
     save_vox(ROOT/'AllWings.vox',gallery)

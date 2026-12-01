@@ -422,6 +422,9 @@ RequestHarvest.OnServerEvent:Connect(function(player, target)
 	-- hit, so a birch throws pale chips and an oak throws brown ones without
 	-- anybody configuring either.
 	broadcast(target.Position, target.Color, health.Value <= 0)
+	if spec.tag == "TreePart" then
+		TutorialService.TreeChopped(player)
+	end
 
 	if health.Value > 0 then
 		return

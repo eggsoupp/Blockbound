@@ -1245,7 +1245,8 @@ end
 
 	Returns: height (integer blocks - the top of the SOLID ground), biomeName,
 	topBlockName, underBlockName, variantName (nil when the biome declares
-	none), waterTop (block y of the water surface, 0 when dry).
+	none), waterTop (block y of the water surface, 0 when dry), nearWater (a
+	dry column a neighbour's water might stand above: see GeneratedColumns).
 
 	Multiple values rather than a table on purpose - this runs 256 times per
 	chunk and the table would be pure garbage.
@@ -1296,7 +1297,7 @@ function BiomeMap.sampleColumn(bx, bz)
 	end
 
 	local detail = Landform.detail(bx, bz)
-	local height, waterTop, mountainTerm, shoreLevel, face, bankMix, lakeLevel, lakeReach, stone =
+	local height, waterTop, mountainTerm, shoreLevel, face, bankMix, lakeLevel, lakeReach, stone, lakeAbove =
 		Landform.compose(
 			bx, bz,
 			continentHere, rangeValue, ridgeValue, hillValue, riverValue, basinValue,
@@ -1471,7 +1472,14 @@ function BiomeMap.sampleColumn(bx, bz)
 		top,
 		under,
 		variantAt(reported, variantValue, bx, bz),
-		waterTop
+		waterTop,
+		-- nearWater: a DRY column below the water it is near (its river's
+		-- surface, its lake, a lake just past its rim), so a neighbour's water
+		-- could stand above it.
+		-- GeneratedColumns raises such a bank to the water (its levee pass).
+		-- (At or below: the next column's surface can sit a block higher than
+		-- this one's, as roughness varies, which is the one-block leak.)
+		waterTop <= height and ((bankMix > 0 and shoreLevel >= height) or lakeAbove)
 end
 
 --[[

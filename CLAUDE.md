@@ -204,6 +204,18 @@ damage and health, applied once by `EnemyService.setTier` (spawner and
 Gold 45, Mythril 75) against `CombatConfig.DefenseScale` is the other half;
 `recommendedDefense` per biome is the matching step.
 
+### Worn armour and the body
+
+`ServerScriptService/ArmorWear` welds the armour slot's suit onto the body as
+voxel MeshParts made at run time (`CreateMeshPartAsync`) from
+`Shared/Armor/ArmorMeshes` (generated; never edit by hand) through
+`Shared/Armor/ArmorLooks` (item name -> suit and pieces). Designs, rebuild
+and upload steps: `assets/voxel-armor/README.md`. The pieces fit the classic
+blocky R15 body, which `ServerScriptService/AvatarStyle` gives every player
+(the default R15 body with the avatar's skin, classic clothes and
+rigid accessories; the animated head is hidden under a welded `ClassicHead`). Anything worn on the back reads the
+character's `ArmorBack` attribute (WingService does).
+
 ### Weather
 
 `ServerScriptService/WeatherService` rolls a storm once per quarter day
@@ -287,6 +299,23 @@ awakened there; IslandLobby keeps and saves it as the plot's `Backdrop`.
 - Unload time is charged to the generation allowance
   (ChunkStreaming.processPendingUnloads), so an unload and a full allowance
   of generation do not stack in one frame.
+- **Client: no ViewportFrame per slot or row.** A ViewportFrame renders again
+  each time it is shown, at about 0.5 ms of render CPU. A bag of ~30 weapons
+  was a 120-300 ms hitch on every inventory open. An item with a model gets a
+  picture on the `Shared.UI.ItemRenders` atlas instead
+  (`assets/item-icons/renders`).
+- **Client: write Lighting, Atmosphere and effect properties only when they
+  change.** Each write redoes the engine's lighting work. WorldLighting skips
+  writes under a visible step.
+- **Spawn-visible models are MeshParts, not unions.** A union cannot be
+  preloaded, and on live servers the village's unions took ~30 s to appear
+  (`assets/voxel-meshes`).
+- **Heavy trees carry a far copy.** Roblox's automatic LOD does nothing for
+  the pack trees, which drew ~87% of the triangles. A new or changed tree
+  template needs a `FarLOD` (`assets/voxel-trees/lod`,
+  `StarterPlayerScripts/TreeLOD`); without one it draws full detail
+  everywhere. Anything that walks a tree model's parts must skip `FarLOD`
+  (no collision, no query, invisible on the server).
 
 ## Checks
 

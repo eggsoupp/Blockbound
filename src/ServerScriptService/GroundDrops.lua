@@ -414,6 +414,9 @@ local function step()
 
 		if root and humanoid and humanoid.Health > 0 then
 			local origin = root.Position
+			-- An Explorer's Compass reaches further (GearService: PickupScale).
+			local reach = player:GetAttribute("PickupScale") or 1
+			reach *= reach
 
 			for _, entry in pairs(drops) do
 				if
@@ -423,7 +426,7 @@ local function step()
 					and (entry.owner == nil or entry.owner == player or now >= entry.publicAt)
 				then
 					local offset = entry.position - origin
-					if offset:Dot(offset) <= entry.reachSquared then
+					if offset:Dot(offset) <= entry.reachSquared * reach then
 						collect(player, entry, now)
 					end
 				end

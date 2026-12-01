@@ -82,6 +82,9 @@ local CombatFeedback = Remotes.ensure("CombatFeedback", "RemoteEvent")
 -- numbers out of a shared generator - the spawner, the size jitter.
 local dropRandom = Random.new()
 
+-- Told about every credited kill; see EnemyService.onKilled.
+local killListeners = {}
+
 local STUD_SIZE = TerrainConfig.StudSize
 
 local EnemyService = {}
@@ -1569,7 +1572,13 @@ function EnemyService.findStandingSpot(x: number, z: number, nearY: number, band
 	local terrainRoot = workspace:FindFirstChild("GeneratedTerrain")
 
 	-- Not under water: a lake bed is solid ground with open "air" above it as
-	-- far as the blocks are concerned, but the water is Roblox Terrain.
+	-- far as the blocks are concerned, but the water is Roblox Terrain. The
+	-- chunk data answers for loaded chunks: the ray below starts only
+	-- STANDING_ROOM blocks up, inside any deeper water, and a ray that starts
+	-- in water never hits it (that was every sea bed spawning mobs).
+	if TerrainManager.IsWaterAt(blockX, floorBlock, blockZ) then
+		return nil
+	end
 	spotWaterRay.FilterDescendantsInstances = { workspace.Terrain }
 	local wet = workspace:Raycast(
 		Vector3.new(x, groundY + STANDING_ROOM * studs, z),
@@ -1907,6 +1916,15 @@ end
 	another - drops nothing, which is correct rather than a gap: there is nobody
 	for it to drop TO.
 ]]
+--[[
+	Calls `listener(dealer, name, position, isBoss)` after every kill that
+	has someone to credit (Accessories.AccessoryService: luck, on-kill
+	effects). Spawned, so a listener can never hold up a death.
+]]
+function EnemyService.onKilled(listener)
+	table.insert(killListeners, listener)
+end
+
 function EnemyService.damage(model, amount, dealer)
 	local entry = entries[model]
 	if not entry then
@@ -2005,6 +2023,9 @@ function EnemyService.damage(model, amount, dealer)
 		if entry.dealer then
 			require(game:GetService("ServerScriptService").TutorialService).EnemyDefeated(entry.dealer)
 			require(game:GetService("ServerScriptService").Bestiary).killed(entry.dealer, entry.name)
+			for _, listener in ipairs(killListeners) do
+				task.spawn(listener, entry.dealer, entry.name, where, entry.def.boss == true)
+			end
 		end
 
 		removeEntry(model, "died")

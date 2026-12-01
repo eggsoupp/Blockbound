@@ -127,7 +127,10 @@ EnemyConfig.DropFlightSeconds = 0.55
 	  a landform           "Lakeland": where the ground is that landform its
 	                       creatures replace the biome's (the old Swamp's live
 	                       in the Plains' lakes and nowhere else on the Plains)
-	  a cave biome         "LushHollow", "MushroomGrotto", "GlacialRift",
+	  "Beach"              the dry sand strip along any clean sea shore, in
+	                       any biome; over the landform and biome there
+	                       (BiomeMap.describe's place). Tiered as its biome.
+	  a cave biome        "LushHollow", "MushroomGrotto", "GlacialRift",
 	                       "MagmaDepths", "PrismaticGeode" (CaveBiomeConfig)
 	  "Caves"              any cave outside a cave biome (and a cave biome that
 	                       has no creatures of its own)
@@ -1222,7 +1225,8 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "FootedPiranha",
 
-		spawnBiomes = { "Lakeland", Plains = "Storm" },
+		-- The shore's own: most beach sites are a school of these.
+		spawnBiomes = { "Lakeland", Plains = "Storm", Beach = { weight = 4 } },
 		stormWeight = 3,
 		packSize = NumberRange.new(2, 4),
 
@@ -1327,7 +1331,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "CrabMonster",
 
-		spawnBiomes = { "Lakeland" },
+		spawnBiomes = { "Lakeland", "Beach" },
 		spawnWeight = 0.5,
 		stormWeight = 2,
 		packSize = NumberRange.new(1, 1),

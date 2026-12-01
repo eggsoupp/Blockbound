@@ -14,6 +14,7 @@ in-game Tool of that shape. Same mesh, same grip, only the TextureID differs.
 | MythrilSword | IronSword | steelSword | 74211573321764 | 87814484289740 |
 | VoidReaver | DarkSword | darkSword | 140280593257424 | 84415402510278 |
 | FlameHammer | SteelHammer | steelHammer | 99019830295611 | 91115997855075 |
+| StoneAxe | WoodAxe | woodenAxe | 116531093394318 | 103807545416520 |
 
 All uploaded 2026-11-23 to group 275555347 through Open Cloud.
 

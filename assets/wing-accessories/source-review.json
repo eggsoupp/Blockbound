@@ -3,37 +3,37 @@
   "items": [
     {
       "id": "AngelWings",
-      "line": 1570,
+      "line": 1592,
       "description": "A pair of angel wings mounted on a wearable frame. Grants 20 seconds of flight while worn."
     },
     {
       "id": "BatWings",
-      "line": 1691,
+      "line": 1713,
       "description": "A pair of bat wings mounted on a wearable frame. Grants 13 seconds of flight while worn."
     },
     {
       "id": "DemonWings",
-      "line": 2523,
+      "line": 2542,
       "description": "A pair of demon wings mounted on a wearable frame. Grants 19 seconds of flight while worn."
     },
     {
       "id": "FairyWings",
-      "line": 2672,
+      "line": 2691,
       "description": "A pair of fairy wings mounted on a wearable frame. Grants 14 seconds of flight while worn."
     },
     {
       "id": "FlameWings",
-      "line": 2752,
+      "line": 2771,
       "description": "A pair of flame wings mounted on a wearable frame. Grants 18 seconds of flight while worn."
     },
     {
       "id": "FrostWings",
-      "line": 2913,
+      "line": 2931,
       "description": "A pair of frost wings mounted on a wearable frame. Grants 15 seconds of flight while worn."
     },
     {
       "id": "LeafWings",
-      "line": 3531,
+      "line": 3550,
       "description": "A pair of leaf wings mounted on a wearable frame. Grants 12 seconds of flight while worn."
     }
   ],
@@ -49,5 +49,5 @@
     }
   ],
   "reference_policy": "No UI sprites/images used. Original models from item names and descriptions.",
-  "native_inspection": "AngelWings and the complete seven-set AllWings scene loaded in MagicaVoxel 0.99.7.2."
+  "validation": "See validation.json for checks of the current native scenes and animated rigs."
 }

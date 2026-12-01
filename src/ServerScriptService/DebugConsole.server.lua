@@ -89,7 +89,7 @@
 	                      and saved through the same path a real receipt takes
 	  /bbstorage reset    in Studio only: take those purchases back off the save
 	  /wish stars <n>     in Studio only: set your Wish Stars (the save is live)
-	  /wish pity <n>      in Studio only: wishes since your last Legendary
+	  /coins <n>          in Studio only: add n coins (CoinService; the save is live)
 	  /givewishes <n> [player]
 	                      give Wish Stars (one per wish) to yourself, or to the
 	                      player whose name starts with that; "all" for everyone.
@@ -804,13 +804,26 @@ local function onChatted(player, message)
 		local value = tonumber(words[3])
 		if not RunService:IsStudio() then
 			reply(player, "wish", "Only in Studio.", "bad")
-		elseif (words[2] == "stars" or words[2] == "pity") and value then
+		elseif words[2] == "stars" and value then
 			local WishService = require(ServerScriptService:WaitForChild("WishService"))
 			local done = WishService.debugSet(player, words[2], value)
 			reply(player, "wish", if done then string.format("%s set to %d.", words[2], value) else "Your save has not loaded.",
 				if done then "good" else "bad")
 		else
-			reply(player, "wish", "Usage: /wish stars <n> | pity <n>", "bad")
+			reply(player, "wish", "Usage: /wish stars <n>", "bad")
+		end
+	elseif command == "/coins" then
+		-- Studio only, like /wish: free coins on a live server would be free wares.
+		local value = math.floor(tonumber(words[2]) or 0)
+		if not RunService:IsStudio() then
+			reply(player, "coins", "Only in Studio.", "bad")
+		elseif value > 0 then
+			local CoinService = require(ServerScriptService:WaitForChild("CoinService"))
+			local done = CoinService.add(player, value)
+			reply(player, "coins", if done then string.format("+%d coins.", value) else "Your save has not loaded.",
+				if done then "good" else "bad")
+		else
+			reply(player, "coins", "Usage: /coins <n>", "bad")
 		end
 	elseif command == "/givewishes" or command == "/givewish" then
 		-- Adds rather than sets, through WishService.award, so the stars land
@@ -853,8 +866,17 @@ local function onChatted(player, message)
 			end
 		end
 	elseif command == "/tutorial" then
-		TutorialService.Reset(player)
-		reply(player, "tutorial", "Tutorial restarted from the first step.", "good")
+		if words[2] == "log" then
+			-- What TutorialTelemetry sent this server (kept in Studio only).
+			local lines = require(ServerScriptService:WaitForChild("TutorialTelemetry")).recent()
+			for _, line in ipairs(lines) do
+				print("[tutorial log]", line)
+			end
+			reply(player, "tutorial", string.format("%d telemetry line(s) printed to the output.", #lines), "good")
+		else
+			TutorialService.Reset(player)
+			reply(player, "tutorial", "Tutorial restarted from the first step. /tutorial log prints telemetry.", "good")
+		end
 	elseif command == "/despawn" then
 		local removed = EnemyService.despawnAll()
 		reply(player, "despawn", string.format(

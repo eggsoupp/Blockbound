@@ -47,6 +47,7 @@ local CAVE = BiomeLighting.Cave
 local BIOMES = BiomeLighting.Biomes
 local CAVE_BIOMES = BiomeLighting.CaveBiomes
 local WEATHER = BiomeLighting.Weather
+local VILLAGE = BiomeLighting.Village
 local DETECT = BiomeLighting.CaveDetect
 local RATES = BiomeLighting.Rates
 
@@ -54,6 +55,7 @@ local GLOW = BiomeLighting.CaveGlow
 
 local HOLDS = { "SignusDuskGrade", "WishGrade" }
 local COVER_INTERVAL = 0.25
+local villageWeight = 0
 
 local FIELDS = {}
 for key in DAY do
@@ -184,33 +186,70 @@ local function held()
 	return Lighting:GetAttribute("LightingHold") == true
 end
 
+--[[
+	Written only when a value has moved by something you could see: a 1/255
+	step in a colour, NUMBER_STEP in a number. Writing all fifteen every frame
+	cost far more than the Lua: each Lighting or Atmosphere write makes the
+	engine redo its lighting and sky work (Lighting.Ambient alone measured
+	~0.04 ms per write in Studio), even when the value had barely moved. The
+	look eases slowly, so most frames now write nothing at all.
+]]
+local COLOR_STEP = 1 / 255
+local NUMBER_STEP = 0.003
+
+-- object -> { [property] = last value written }; cleared to force a full write.
+local written = setmetatable({}, { __mode = "k" })
+
+local function set(object: Instance, property: string, value)
+	local last = written[object]
+	if not last then
+		last = {}
+		written[object] = last
+	end
+	local previous = last[property]
+	if previous ~= nil then
+		if typeof(value) == "Color3" then
+			if math.abs(value.R - previous.R) < COLOR_STEP
+				and math.abs(value.G - previous.G) < COLOR_STEP
+				and math.abs(value.B - previous.B) < COLOR_STEP
+			then
+				return
+			end
+		elseif math.abs(value - previous) < NUMBER_STEP then
+			return
+		end
+	end
+	last[property] = value
+	object[property] = value
+end
+
 local function write(look)
-	Lighting.Ambient = look.Ambient
-	Lighting.OutdoorAmbient = look.OutdoorAmbient
-	Lighting.Brightness = look.Brightness
-	Lighting.ExposureCompensation = look.ExposureCompensation
-	Lighting.EnvironmentDiffuseScale = look.EnvironmentDiffuseScale
+	set(Lighting, "Ambient", look.Ambient)
+	set(Lighting, "OutdoorAmbient", look.OutdoorAmbient)
+	set(Lighting, "Brightness", look.Brightness)
+	set(Lighting, "ExposureCompensation", look.ExposureCompensation)
+	set(Lighting, "EnvironmentDiffuseScale", look.EnvironmentDiffuseScale)
 
 	if not (atmosphere and atmosphere.Parent) then
 		atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	end
 	if atmosphere then
-		atmosphere.Color = look.AirColor
-		atmosphere.Decay = look.AirDecay
-		atmosphere.Density = look.AirDensity
-		atmosphere.Offset = look.AirOffset
-		atmosphere.Haze = look.AirHaze
-		atmosphere.Glare = look.AirGlare
+		set(atmosphere, "Color", look.AirColor)
+		set(atmosphere, "Decay", look.AirDecay)
+		set(atmosphere, "Density", look.AirDensity)
+		set(atmosphere, "Offset", look.AirOffset)
+		set(atmosphere, "Haze", look.AirHaze)
+		set(atmosphere, "Glare", look.AirGlare)
 	end
 
 	if not (grade and grade.Parent) then
 		grade = Lighting:FindFirstChild("BlockboundColor")
 	end
 	if grade then
-		grade.TintColor = look.Tint
-		grade.Saturation = look.Saturation
-		grade.Contrast = look.Contrast
-		grade.Brightness = look.GradeBrightness
+		set(grade, "TintColor", look.Tint)
+		set(grade, "Saturation", look.Saturation)
+		set(grade, "Contrast", look.Contrast)
+		set(grade, "Brightness", look.GradeBrightness)
 	end
 end
 
@@ -266,6 +305,17 @@ RunService.Heartbeat:Connect(function(dt)
 		biomeWeights[name] = if firstFrame then want else approach(weight, want, RATES.Biome, dt)
 	end
 
+	-- The spawn town: by distance from its centre, open world only.
+	local villageWant = 0
+	local hub = if player:GetAttribute("Backdrop") == nil then workspace:FindFirstChild("StarfallHub") else nil
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if hub and root then
+		local offset = root.Position - hub:GetPivot().Position
+		local d = Vector2.new(offset.X, offset.Z).Magnitude
+		villageWant = 1 - math.clamp((d - VILLAGE.InnerStuds) / (VILLAGE.OuterStuds - VILLAGE.InnerStuds), 0, 1)
+	end
+	villageWeight = if firstFrame then villageWant else approach(villageWeight, villageWant, RATES.Biome, dt)
+
 	-- The storm, dressed for where the player is (WeatherConfig.KindFor).
 	local storming = workspace:GetAttribute("Weather") ~= nil
 	local stormWant = if storming then 1 else 0
@@ -295,6 +345,10 @@ RunService.Heartbeat:Connect(function(dt)
 			overlay(target, mood.day, weight * day)
 		end
 	end
+	if villageWeight > 0.001 then
+		overlay(target, VILLAGE.night, villageWeight * (1 - day))
+		overlay(target, VILLAGE.day, villageWeight * day)
+	end
 	for name, weight in weatherWeights do
 		local share = weight * stormWeight
 		if share > 0.001 then
@@ -316,7 +370,11 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	firstFrame = false
 
-	if not held() then
+	if held() then
+		-- A cinematic is writing the same properties; once it lets go,
+		-- everything is written again rather than trusted to be ours.
+		table.clear(written)
+	else
 		write(current)
 	end
 end)

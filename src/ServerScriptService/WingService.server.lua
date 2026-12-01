@@ -50,6 +50,15 @@ local function assetFor(itemName)
 	return itemName and assets and assets:FindFirstChild(itemName)
 end
 
+-- Where the frame is held on the torso. Worn armour stands out behind the
+-- back by the character's ArmorBack attribute (ArmorWear), so the wings move
+-- back with it rather than sinking into the chest piece.
+local function mountC0(character, torso)
+	local back = torso:FindFirstChild("BodyBackAttachment")
+	local armour = tonumber(character:GetAttribute("ArmorBack")) or 0
+	return (if back then back.CFrame else CFrame.new(0, 0.2, torso.Size.Z / 2)) * MOUNT_OFFSET * CFrame.new(0, 0, armour)
+end
+
 local function remove(character)
 	local worn = character:FindFirstChild(MODEL_NAME)
 	if worn then
@@ -90,12 +99,11 @@ local function attach(character, itemName)
 		return
 	end
 
-	local back = torso:FindFirstChild("BodyBackAttachment")
 	local joint = Instance.new("Motor6D")
 	joint.Name = "WingMount"
 	joint.Part0 = torso
 	joint.Part1 = frame
-	joint.C0 = (if back then back.CFrame else CFrame.new(0, 0.2, torso.Size.Z / 2)) * MOUNT_OFFSET
+	joint.C0 = mountC0(character, torso)
 	joint.C1 = wingMount.CFrame
 	joint.Parent = torso
 
@@ -126,6 +134,16 @@ local function sweep()
 					attach(character, wanted)
 				else
 					remove(character)
+				end
+			elseif wanted then
+				-- armour put on or taken off under the wings
+				local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+				local joint = torso and torso:FindFirstChild("WingMount")
+				if joint then
+					local c0 = mountC0(character, torso)
+					if joint.C0 ~= c0 then
+						joint.C0 = c0
+					end
 				end
 			end
 			-- Lost the means to fly (Dev Flight needs no wings, so this is CanFly).

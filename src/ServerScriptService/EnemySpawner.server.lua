@@ -55,6 +55,7 @@ local TerrainGrid = require(TerrainShared:WaitForChild("TerrainGrid"))
 local BiomeMap = require(TerrainShared:WaitForChild("BiomeMap"))
 local CaveMap = require(TerrainShared:WaitForChild("CaveMap"))
 local CaveBiomeMap = require(TerrainShared:WaitForChild("CaveBiomeMap"))
+local EnemyScale = require(Shared:WaitForChild("Combat"):WaitForChild("BiomeProgression")).EnemyScale
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
@@ -359,8 +360,14 @@ local function surfaceSpot(site, clearance: Vector3, try: number): Vector3?
 		return nil
 	end
 
-	local ok, height = pcall(BiomeMap.sampleColumn, math.floor(x / STUD), math.floor(z / STUD))
+	local ok, height, _biome, _top, _under, _variant, waterTop =
+		pcall(BiomeMap.sampleColumn, math.floor(x / STUD), math.floor(z / STUD))
 	if not ok or type(height) ~= "number" then
+		return nil
+	end
+	-- A sea, lake or river column, as generated: never stand a creature on
+	-- its bed (findStandingSpot asks the loaded chunk too).
+	if type(waterTop) == "number" and waterTop > height then
 		return nil
 	end
 
@@ -423,14 +430,22 @@ local function habitatAt(site, spot: Vector3): ({ Habitant }?, string?)
 		return (zone and habitats[zone]) or habitats.Caves, zone or "Caves"
 	end
 
-	local ok, biome, _place, landform = pcall(BiomeMap.describe, bx, bz)
+	-- The place first ("Beach": the shore's own, footed piranhas and crabs),
+	-- then the landform, then the biome. How hard they are is the landform's
+	-- when EnemyScale lists it (Lakeland), else the biome's: a landform's
+	-- name alone ("Dunes", "Frost Peaks") used to tier them as Plains ones.
+	local ok, biome, place, landform = pcall(BiomeMap.describe, bx, bz)
 	if not ok or type(biome) ~= "string" then
 		return nil, nil
 	end
-	if landform and habitats[landform] then
-		return habitats[landform], landform
+	local tier = if landform and EnemyScale[landform] then landform else biome
+	if place and habitats[place] then
+		return habitats[place], tier
 	end
-	return habitats[biome], biome
+	if landform and habitats[landform] then
+		return habitats[landform], tier
+	end
+	return habitats[biome], tier
 end
 
 --[[

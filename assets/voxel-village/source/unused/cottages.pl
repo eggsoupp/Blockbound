@@ -1,6 +1,8 @@
-# NOT BUILT: the two cottages, taken out of the village on 2026-11-12. To bring
-# one back, move this file into designs/ and place it in SpawnHub.
-# ---------------------------------------------------------------- cottages
+# NOT BUILT: the cottages, taken out of the town on 2026-11-25 (every path in
+# the town must lead to something usable). To bring them back, move this
+# file into designs/ and place them in SpawnHub.
+use strict; use warnings;
+use VoxLib; use DecorKit; use VillageKit;
 
 # Timber-framed plaster cottage on a cobblestone footing, door at the front
 # (-Z), warm lit windows with flower boxes, a gable roof along X and a
@@ -103,3 +105,6 @@ sub cottage {
 
 cottage('CottageThatch', 'straw', 1);
 cottage('CottageTile', 'roof_tile', -1);
+cottage('CottageSlate', 'roof_slate', 1);
+cottage('CottageMoss', 'roof_moss', -1);
+1;

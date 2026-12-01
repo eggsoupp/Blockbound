@@ -30,8 +30,9 @@
 	Every piece faces whoever put it down (its +Z front toward them), a quarter
 	turn at a time, and keeps that facing in the save.
 
-	`sprite` reuses an icon already in the item atlas; anything without one is
-	drawn in the bag from its own model.
+	Every piece has a pixel icon on the item atlas named `decor_<id>` (drawn
+	after its model in assets/item-icons, icons.txt). `sprite` names a
+	different atlas icon instead.
 ]]
 
 local DecorCatalog = {}
@@ -69,7 +70,7 @@ DecorCatalog.Entries = {
 	row("Brazier", "Brazier", "Uncommon", "light", "An iron bowl of burning coals on three legs.",
 		{ ingredients = { IronIngot = 4, Coal = 2 }, station = ANVIL }),
 	row("Candle", "Candles", "Common", "light", "Three wax candles on a dish. A soft light for a table.",
-		{ ingredients = { Wax = 3, String = 1 }, station = CT }, { sprite = "candle" }),
+		{ ingredients = { Wax = 3, String = 1 }, station = CT }),
 	row("StoneFireplace", "Stone Fireplace", "Uncommon", "light", "A stone-brick hearth with a wooden mantel and a fire inside.",
 		{ ingredients = { StoneBricks = 8, WoodPlank = 2, Coal = 1 }, station = CT }),
 	row("JackOLantern", "Jack-o'-Lantern", "Common", "light", "A carved pumpkin with a candle inside.",
@@ -117,9 +118,9 @@ DecorCatalog.Entries = {
 	row("Barrel", "Barrel", "Common", "plain", "An iron-hooped barrel.",
 		{ ingredients = { WoodPlank = 6, IronIngot = 1 }, station = CT }),
 	row("SupplyCrate", "Supply Crate", "Common", "plain", "A braced wooden crate. Stack them in a storeroom.",
-		{ ingredients = { WoodPlank = 6, Nails = 2 }, station = CT }, { sprite = "crate_wood" }),
+		{ ingredients = { WoodPlank = 6, Nails = 2 }, station = CT }),
 	row("IronCrate", "Iron Crate", "Uncommon", "plain", "A sealed iron crate with a gold lock plate.",
-		{ ingredients = { SupplyCrate = 1, IronIngot = 3 }, station = ANVIL }, { sprite = "crate_iron" }),
+		{ ingredients = { SupplyCrate = 1, IronIngot = 3 }, station = ANVIL }),
 	row("Wardrobe", "Wardrobe", "Uncommon", "plain", "A tall two-door wardrobe, two blocks high.",
 		{ ingredients = { WoodPlank = 10, Nails = 2, GoldIngot = 1 }, station = CT }),
 	row("Dresser", "Dresser", "Common", "plain", "Three drawers with gold pulls.",
@@ -204,7 +205,7 @@ DecorCatalog.Entries = {
 	row("Easel", "Easel", "Common", "plain", "A painting of hills, a lake and the sun, still on its easel.",
 		{ ingredients = { Stick = 4, Canvas = 1, Dye = 2 }, station = CT }),
 	row("MagicMirror", "Magic Mirror", "Epic", "plain", "A tall gilded mirror with a faint glow.",
-		{ ingredients = { GoldIngot = 3, Glass = 2, EssenceShard = 1 }, station = FORGE }),
+		{ ingredients = { GoldIngot = 3, Glass = 2, EssenceShard = 1 }, station = FORGE }, { sprite = "magic_mirror" }),
 	row("Telescope", "Telescope", "Rare", "plain", "A brass telescope on a tripod, pointed at the sky.",
 		{ ingredients = { CopperIngot = 4, Lens = 1, Gear = 1, Stick = 3 }, station = ANVIL }),
 	row("Bathtub", "Bathtub", "Rare", "plain", "A clawfoot tub full of bubbles. There's a duck in it.",
@@ -248,6 +249,7 @@ DecorCatalog.ById = {}
 DecorCatalog.AltarByBackdrop = {}
 for index, entry in ipairs(DecorCatalog.Entries) do
 	entry.order = index
+	entry.sprite = entry.sprite or ("decor_" .. entry.id)
 	DecorCatalog.ById[entry.id] = entry
 	if entry.kind == "altar" then
 		DecorCatalog.AltarByBackdrop[entry.backdrop] = entry

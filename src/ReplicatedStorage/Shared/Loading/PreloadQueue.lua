@@ -193,7 +193,8 @@ end
 	Jobs of exactly `tier` still worth waiting for: not finished, and not
 	running for longer than `slowAfter` seconds. A job that slow is an asset
 	that is failing or crawling; it keeps loading, but nothing should wait on
-	it. A job marked holdScreen (tests) is never written off.
+	it. A job marked holdScreen (tests, and PreloadPlan:landmark) is never
+	written off.
 ]]
 function PreloadQueue:waitingOn(tier: number, slowAfter: number): number
 	local now = os.clock()

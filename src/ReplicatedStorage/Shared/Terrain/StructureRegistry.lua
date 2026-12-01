@@ -78,6 +78,11 @@ local TerrainFolder = script.Parent
 local StructureConfig = require(TerrainFolder:WaitForChild("StructureConfig"))
 local BiomeConfig = require(TerrainFolder:WaitForChild("BiomeConfig"))
 local TerrainGrid = require(TerrainFolder:WaitForChild("TerrainGrid"))
+local LandformConfig = require(TerrainFolder:WaitForChild("LandformConfig"))
+
+-- The beach: shore sand no higher than this (see BiomeMap's `beach`).
+local SHORE_BLOCK = LandformConfig.ShoreBlock
+local SHORE_TOP = LandformConfig.SeaLevel + LandformConfig.ShoreHeightBlocks
 
 local StructureRegistry = {}
 
@@ -264,7 +269,7 @@ local function buildModelPools(def)
 			table.insert(pools.__all, model)
 			total += 1
 
-			local matchedBiome, matchedVariant, variantOnly = nil, nil, false
+			local matchedBiome, matchedVariant, variantOnly, also = nil, nil, false, nil
 			if def.modelKeywords then
 				local lower = string.lower(model.Name)
 				for _, entry in ipairs(def.modelKeywords) do
@@ -279,6 +284,7 @@ local function buildModelPools(def)
 						matchedBiome = entry.biome
 						matchedVariant = entry.variant
 						variantOnly = entry.variantOnly == true
+						also = entry.also
 						break
 					end
 				end
@@ -314,6 +320,27 @@ local function buildModelPools(def)
 				end
 			else
 				table.insert(pools.__default, model)
+			end
+
+			-- `also = { Biome = n }`: the model grows there too, n times over
+			-- in that pool, which is its weight against the biome's own (the
+			-- Corruption's dead trees outnumber its purple ones).
+			-- Sorted: pool order is what a roll indexes, so it must not
+			-- depend on pairs.
+			if also then
+				local names = {}
+				for biomeName in pairs(also) do
+					table.insert(names, biomeName)
+				end
+				table.sort(names)
+				for _, biomeName in ipairs(names) do
+					local pool = pools[biomeName]
+					if pool then
+						for _ = 1, math.max(1, math.floor(also[biomeName])) do
+							table.insert(pool, model)
+						end
+					end
+				end
 			end
 		end
 	end
@@ -407,6 +434,8 @@ local function prepareDefinition(def, index)
 		end
 		entry.surfaces = set
 	end
+	-- Sand counts as ground only in these biomes, and never on the beach.
+	entry.sandBiomes = def.sandBiomes
 
 	--[[
 		Highest density multiplier any biome - or any sub-biome of it - can
@@ -797,6 +826,17 @@ local function getCandidates(cx, cz, slice)
 									surfaceBlock ~= nil
 									and entry.surfaces
 									and not entry.surfaces[surfaceBlock]
+								then
+									perBiome = 0
+								end
+
+								-- Not on the beach, nor on the sand of a
+								-- biome that has no sand trees: a Plains oak
+								-- on a sea shore was the wrong picture.
+								if
+									entry.sandBiomes
+									and surfaceBlock == SHORE_BLOCK
+									and (surfaceY <= SHORE_TOP or not entry.sandBiomes[biome])
 								then
 									perBiome = 0
 								end

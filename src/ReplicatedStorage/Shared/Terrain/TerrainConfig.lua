@@ -166,14 +166,16 @@ TerrainConfig.SpawnGuaranteeBlocks = 64
 	                      for a bench and a step, not for a wall round spawn.
 ]]
 TerrainConfig.SpawnZones = {
-	ProtectedBlocks = 12,
+	-- Covers the whole spawn town (VillageFlatBlocks) and a little more, so
+	-- trees and rocks stay off it too (TerrainManager allowStructureAt).
+	ProtectedBlocks = 28,
 	StarterBlocks = 64,
 	StarterBuildHeight = 3,
 	-- Spawn village ground (GeneratedColumns): a level circle this many blocks
 	-- in radius, at the median natural height inside it, then a ring this
 	-- wide easing back to the natural ground in whole-block terraces.
-	VillageFlatBlocks = 13,
-	VillageBlendBlocks = 9,
+	VillageFlatBlocks = 26,
+	VillageBlendBlocks = 10,
 }
 
 --[[

@@ -320,6 +320,12 @@ function AspectInventoryWindow.new(parent: Instance, onBack: () -> ())
 				row.cost.Text = AbilityConfig.statsText(ability)
 			end
 		end
+		if #abilities == 0 then
+			-- An aspect whose abilities are not made yet (AspectConfig.rollable).
+			local row = abilityRow(1)
+			row.name.Visible = true
+			row.name.Text = "No abilities yet"
+		end
 
 		infoPermanent.Visible = AbilityStorage.isPermanent(selected)
 

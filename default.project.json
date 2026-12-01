@@ -38,8 +38,17 @@
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$ignoreUnknownInstances": true,
+        "AccessoryFX": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/AccessoryFX.client.lua"
+        },
+        "AccessoryMovement": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/AccessoryMovement.client.lua"
+        },
         "WorldBorderClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/WorldBorderClient.client.lua"
+        },
+        "FirstPerson": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/FirstPerson.client.lua"
         },
         "AimFacing": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/AimFacing.client.lua"
@@ -143,6 +152,15 @@
         "ShopClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/ShopClient.client.lua"
         },
+        "CoinCounter": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/CoinCounter.client.lua"
+        },
+        "ShopkeeperClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/ShopkeeperClient.client.lua"
+        },
+        "VillageDialogue": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/VillageDialogue.client.lua"
+        },
         "TradeClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/TradeClient.client.lua"
         },
@@ -206,6 +224,12 @@
             "Disabled": false
           }
         },
+        "EyeTendrils": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/EyeTendrils.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
         "VoxelRigFX": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/VoxelRigFX.client.lua",
           "$properties": {
@@ -232,6 +256,24 @@
         },
         "GroundCoverLOD": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/GroundCoverLOD.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "TreeLOD": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/TreeLOD.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "StatusBar": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/StatusBar.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "PotionClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/PotionClient.client.lua",
           "$properties": {
             "Disabled": false
           }
@@ -338,6 +380,9 @@
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$ignoreUnknownInstances": true,
+      "WingAssets": {
+        "$path": "assets/wing-accessories/roblox/WingAssets.rbxm"
+      },
       "SignusLibrary": {
         "$path": "assets/signus-hallow/roblox/SignusLibrary.rbxm"
       },
@@ -352,6 +397,9 @@
       },
       "WishVFXLibrary": {
         "$path": "assets/vfx-library/WishVFXLibrary.rbxm"
+      },
+      "AccessoryVFXLibrary": {
+        "$path": "assets/vfx-library/AccessoryVFXLibrary.rbxm"
       },
       "WorldBorderForceField": {
         "$path": "assets/vfx-library/WorldBorderForceField.rbxm"
@@ -410,6 +458,46 @@
       "Shared": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true,
+        "Status": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "StatusEffects": {
+            "$path": "src/ReplicatedStorage/Shared/Status/StatusEffects.lua"
+          }
+        },
+        "Potions": {
+          "$path": "src/ReplicatedStorage/Shared/Potions"
+        },
+        "Armor": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "ArmorLooks": {
+            "$path": "src/ReplicatedStorage/Shared/Armor/ArmorLooks.lua"
+          },
+          "ArmorMeshes": {
+            "$path": "src/ReplicatedStorage/Shared/Armor/ArmorMeshes.lua"
+          }
+        },
+        "Accessories": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "AccessoryCatalog": {
+            "$path": "src/ReplicatedStorage/Shared/Accessories/AccessoryCatalog.lua"
+          },
+          "AccessoryOrbit": {
+            "$path": "src/ReplicatedStorage/Shared/Accessories/AccessoryOrbit.lua"
+          },
+          "AccessoryText": {
+            "$path": "src/ReplicatedStorage/Shared/Accessories/AccessoryText.lua"
+          }
+        },
+        "Economy": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "ItemPrices": {
+            "$path": "src/ReplicatedStorage/Shared/Economy/ItemPrices.lua"
+          }
+        },
         "Terrain": {
           "$className": "Folder",
           "$ignoreUnknownInstances": true,
@@ -579,6 +667,9 @@
           },
           "RecipeBook": {
             "$path": "src/ReplicatedStorage/Shared/Crafting/RecipeBook.lua"
+          },
+          "RecipeCategories": {
+            "$path": "src/ReplicatedStorage/Shared/Crafting/RecipeCategories.lua"
           }
         },
         "Building": {
@@ -651,6 +742,12 @@
           "Notices": {
             "$path": "src/ReplicatedStorage/Shared/UI/Notices.lua"
           },
+          "VillageDialogue": {
+            "$path": "src/ReplicatedStorage/Shared/UI/VillageDialogue.lua"
+          },
+          "VillageWindows": {
+            "$path": "src/ReplicatedStorage/Shared/UI/VillageWindows.lua"
+          },
           "Motion": {
             "$path": "src/ReplicatedStorage/Shared/UI/Motion.lua"
           },
@@ -678,6 +775,9 @@
           "PlayerSettings": {
             "$path": "src/ReplicatedStorage/Shared/UI/PlayerSettings.lua"
           },
+          "CameraFov": {
+            "$path": "src/ReplicatedStorage/Shared/UI/CameraFov.lua"
+          },
           "InventoryLayout": {
             "$path": "src/ReplicatedStorage/Shared/UI/InventoryLayout.lua"
           },
@@ -701,6 +801,9 @@
           },
           "ItemSprites": {
             "$path": "src/ReplicatedStorage/Shared/UI/ItemSprites.lua"
+          },
+          "ItemRenders": {
+            "$path": "src/ReplicatedStorage/Shared/UI/ItemRenders.lua"
           },
           "ItemPreview": {
             "$path": "src/ReplicatedStorage/Shared/UI/ItemPreview.lua"
@@ -741,14 +844,20 @@
           "TutorialSteps": {
             "$path": "src/ReplicatedStorage/Shared/UI/TutorialSteps.lua"
           },
-          "TutorialPanel": {
-            "$path": "src/ReplicatedStorage/Shared/UI/TutorialPanel.lua"
+          "TutorialBar": {
+            "$path": "src/ReplicatedStorage/Shared/UI/TutorialBar.lua"
           },
           "TutorialChoice": {
             "$path": "src/ReplicatedStorage/Shared/UI/TutorialChoice.lua"
           },
           "TutorialMarker": {
             "$path": "src/ReplicatedStorage/Shared/UI/TutorialMarker.lua"
+          },
+          "TutorialCoach": {
+            "$path": "src/ReplicatedStorage/Shared/UI/TutorialCoach.lua"
+          },
+          "TutorialTrail": {
+            "$path": "src/ReplicatedStorage/Shared/UI/TutorialTrail.lua"
           }
         },
         "Tools": {
@@ -773,6 +882,9 @@
         "Inventory": {
           "$className": "Folder",
           "$ignoreUnknownInstances": true,
+          "HotbarRequest": {
+            "$path": "src/ReplicatedStorage/Shared/Inventory/HotbarRequest.lua"
+          },
           "InventoryMirror": {
             "$path": "src/ReplicatedStorage/Shared/Inventory/InventoryMirror.lua"
           },
@@ -1323,6 +1435,9 @@
       "TutorialService": {
         "$path": "src/ServerScriptService/TutorialService.lua"
       },
+      "TutorialTelemetry": {
+        "$path": "src/ServerScriptService/TutorialTelemetry.lua"
+      },
       "Bestiary": {
         "$path": "src/ServerScriptService/Bestiary.lua"
       },
@@ -1343,6 +1458,16 @@
       },
       "EnemyFeedback": {
         "$path": "src/ServerScriptService/EnemyFeedback.lua"
+      },
+      "Accessories": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "AccessoryService": {
+          "$path": "src/ServerScriptService/Accessories/AccessoryService.lua"
+        }
+      },
+      "InitAccessories": {
+        "$path": "src/ServerScriptService/InitAccessories.server.lua"
       },
       "InitCombat": {
         "$path": "src/ServerScriptService/InitCombat.server.lua",
@@ -1429,6 +1554,12 @@
       "AbilityService": {
         "$path": "src/ServerScriptService/AbilityService.lua"
       },
+      "ArmorWear": {
+        "$path": "src/ServerScriptService/ArmorWear.server.lua"
+      },
+      "AvatarStyle": {
+        "$path": "src/ServerScriptService/AvatarStyle.server.lua"
+      },
       "WingService": {
         "$path": "src/ServerScriptService/WingService.server.lua",
         "$properties": {
@@ -1446,6 +1577,12 @@
       },
       "AspectShop": {
         "$path": "src/ServerScriptService/AspectShop.server.lua"
+      },
+      "CoinService": {
+        "$path": "src/ServerScriptService/CoinService.lua"
+      },
+      "ShopkeeperService": {
+        "$path": "src/ServerScriptService/ShopkeeperService.server.lua"
       },
       "Purchases": {
         "$path": "src/ServerScriptService/Purchases.lua"
@@ -1488,6 +1625,9 @@
       },
       "ManaService": {
         "$path": "src/ServerScriptService/ManaService.lua"
+      },
+      "StatusService": {
+        "$path": "src/ServerScriptService/StatusService.lua"
       },
       "Landmarks": {
         "$className": "Folder",
@@ -1872,6 +2012,12 @@
       },
       "ScrollService": {
         "$path": "src/ServerScriptService/ScrollService.lua"
+      },
+      "PotionService": {
+        "$path": "src/ServerScriptService/PotionService.server.lua",
+        "$properties": {
+          "Disabled": false
+        }
       },
       "ScrollChest": {
         "$path": "src/ServerScriptService/ScrollChest.server.lua",

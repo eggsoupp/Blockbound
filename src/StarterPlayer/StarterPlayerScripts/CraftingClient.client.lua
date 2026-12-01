@@ -1,33 +1,36 @@
 --[[
 	CraftingClient
 
-	The crafting window. One place's recipes on the left, and the chosen recipe
-	on the right: a live look at what it makes, what it costs against what you
-	are carrying, and a button that makes it once or as many times as you ask.
+	The crafting window. Categories down the left (Shared.Crafting.
+	RecipeCategories), a grid of what can be made in the middle, and the
+	chosen recipe on the right: what it costs against what you carry, and a
+	button that makes it once or as many times as you ask.
 
-	Two ways in, and they never mix:
+	ONE LIST, HOWEVER IT IS OPENED
 
-		B          hand recipes, the ones that need no station. Anywhere.
-		E          beside a placed station, through its prompt: that station's
-		           recipes, and only while you stay beside it.
+	B (or the touch Craft button) and E at a placed station open the same
+	window, and it always offers everything that can be made where you stand:
+	the hand recipes, plus the recipes of every crafting station within its
+	useRange. Walk up to a furnace with the window open and its recipes join
+	the grid; walk away and they leave it. Nothing closes because you stepped
+	back from a station - the hand recipes are still there. The header names
+	what you are crafting with.
 
-	Standing near a station does nothing by itself - there is no list of
-	stations to browse from B. Every row and count is built at run time from
-	CraftingRecipes and StationConfig, so adding a recipe or a station changes
-	nothing here.
+	Every row and count is built at run time from CraftingRecipes,
+	StationConfig and RecipeCategories, so adding a recipe, a station or an
+	item changes nothing here.
 
 	WHAT THE CLIENT DECIDES, AND WHAT IT DOES NOT
 
 	It reads the shared RecipeBook - the same module the server reads - so the
-	list can never offer a recipe the server has not heard of. Everything it
+	grid can never offer a recipe the server has not heard of. Everything it
 	shows about affordability and range is a courtesy: the server re-checks
 	materials, station and range on every craft, and all this ever sends is a
 	recipe id. Crafting several is several requests, one after another, each
 	waiting for the last one's answer.
 
 	Drawn from the pixel-art kit (Shared.UI.PixelUI) on Shared.UI.Theme's fonts
-	and rarity colours, so it shares the inventory's slots and frames: a wooden
-	window, parchment insets for the list and the recipe, and the kit's buttons.
+	and rarity colours, so it shares the inventory's slots and frames.
 ]]
 
 local Players = game:GetService("Players")
@@ -39,19 +42,18 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local RecipeBook = require(Shared:WaitForChild("Crafting"):WaitForChild("RecipeBook"))
+local RecipeCategories = require(Shared.Crafting:WaitForChild("RecipeCategories"))
 local StationConfig = require(Shared.Crafting:WaitForChild("StationConfig"))
 local Theme = require(Shared:WaitForChild("UI"):WaitForChild("Theme"))
 local Motion = require(Shared.UI:WaitForChild("Motion"))
 local SlotArt = require(Shared.UI:WaitForChild("SlotArt"))
 local PixelUI = require(Shared.UI:WaitForChild("PixelUI"))
 local ItemPreview = require(Shared.UI:WaitForChild("ItemPreview"))
-local InventoryMirror =
-	require(Shared:WaitForChild("Inventory"):WaitForChild("InventoryMirror"))
+local InventoryMirror = require(Shared:WaitForChild("Inventory"):WaitForChild("InventoryMirror"))
 local MenuState = require(Shared.UI:WaitForChild("MenuState"))
 local Responsive = require(Shared.UI:WaitForChild("Responsive"))
 local Sounds = require(Shared:WaitForChild("Audio"):WaitForChild("Sounds"))
 local ItemDefinitions = require(ReplicatedStorage:WaitForChild("ItemDefinitions"))
-local WeaponClasses = require(Shared:WaitForChild("Combat"):WaitForChild("WeaponClasses"))
 
 -- The same resolver the inventory slots use, so an item is drawn the same way
 -- on both screens. See Shared.UI.ItemThumbnails.
@@ -60,11 +62,10 @@ local ItemThumbnails = require(Shared.UI:WaitForChild("ItemThumbnails"))
 --[[
 	Set true to trace opening, closing and craft requests.
 
-	Worth knowing when something here goes quiet: the remotes below are created
-	by CraftingServer, so if that script is stuck or erroring, these waits never
-	return and this whole file stops before it connects any input. An "Infinite
-	yield possible on Remotes:WaitForChild" warning naming one of them means the
-	problem is on the server, not here.
+	The remotes below are created by CraftingServer, so if that script is stuck
+	or erroring these waits never return and nothing here connects. An
+	"Infinite yield possible on Remotes:WaitForChild" warning naming one of
+	them means the problem is on the server.
 ]]
 local DEBUG = false
 local function log(...)
@@ -73,8 +74,6 @@ local function log(...)
 	end
 end
 
-log("waiting for crafting remotes")
-
 local RequestCraft = Remotes.wait("RequestCraft")
 local CraftingResult = Remotes.wait("CraftingResult")
 local RequestFullInventory = Remotes.wait("RequestFullInventory")
@@ -82,6 +81,7 @@ local RequestFullInventory = Remotes.wait("RequestFullInventory")
 log("remotes ready")
 
 local MENU_NAME = "Crafting"
+local HAND = StationConfig.HandStation
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -91,36 +91,40 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- ---------------------------------------------------------------------------
 
 local L = {
-	width = 744,
-	height = 650,
+	width = 726,
+	height = 500,
 	-- Clear of the window frame's border (24) with a little to spare.
-	pad = 30,
-	gutter = 16,
-	radius = 8,
+	pad = 28,
+	gutter = 10,
 
-	-- The frame's top border and the header row under the title banner.
-	headerHeight = 84,
-	headerRowTop = 24,
+	-- The frame's top border and the "crafting with" row under the banner.
+	headerHeight = 76,
+	headerRowTop = 26,
 
-	searchHeight = 42,
-	filterWidth = 150,
-	rowHeight = 62,
-	rowGap = 6,
+	railWidth = 140,
+	railRow = 38,
+	railGap = 4,
 
-	detailWidth = 300,
+	searchHeight = 36,
+	filterWidth = 108,
+	tile = 44,
+	tileGap = 5,
+	columns = 5,
+
+	detailWidth = 220,
 	-- Clear of an inset's border (12).
-	detailPad = 18,
-	heroHeight = 120,
-	ingredientHeight = 46,
-	stepperHeight = 36,
-	buttonHeight = 50,
+	detailPad = 14,
+	heroHeight = 84,
+	ingredientHeight = 36,
+	stepperHeight = 30,
+	buttonHeight = 44,
 }
 
-L.bodyTop = L.headerHeight + 6
-L.bodyHeight = L.height - L.bodyTop - L.pad
-L.listX = L.pad
+L.bodyTop = L.headerHeight + 4
+L.railX = L.pad
+L.gridX = L.pad + L.railWidth + L.gutter
 L.detailX = L.width - L.pad - L.detailWidth
-L.listWidth = L.detailX - L.gutter - L.listX
+L.gridWidth = L.detailX - L.gutter - L.gridX
 
 -- Never smaller than designed on an ordinary screen, bigger on a tall one, and
 -- shrunk only when the window would not otherwise fit.
@@ -128,10 +132,9 @@ local DESIGN_HEIGHT = 1080
 local MIN_SCALE = 0.5
 
 -- On a touch screen too short for the whole window: the size it keeps, and the
--- shortest it gets (the detail column's picture, words, one ingredient and the
--- craft button).
+-- shortest it gets.
 local TOUCH_SCALE = 0.66
-local TOUCH_MIN_HEIGHT = 580
+local TOUCH_MIN_HEIGHT = 420
 
 -- Crafting several: the gap between requests (the server refuses anything
 -- under 0.12s), how long to wait for an answer before giving up on a batch,
@@ -140,13 +143,13 @@ local CRAFT_GAP = 0.15
 local CRAFT_TIMEOUT = 3
 local MAX_BATCH = 99
 
--- How often, while the window is open, to check the player is still beside
--- the station and that a batch is still hearing back.
+-- How often, while the window is open, to look for stations in range and
+-- check a batch is still hearing back.
 local WATCH_INTERVAL = 0.5
 
--- Studs past a station's useRange before its window closes on you: enough
--- that a step back while reading does not shut it.
-local STATION_SLACK = 4
+-- A station already in the list stays in it until you are this many studs
+-- past its useRange, so standing right at the edge does not flicker it.
+local STATION_SLACK = 2
 
 -- Margin kept between the window and the tutorial guide, when that is up.
 local GUIDE_MARGIN = 16
@@ -157,9 +160,6 @@ local TOAST_SECONDS = 3
 -- Text colours: dark ink on parchment, cream on wood.
 local P = Theme.PixelColor
 
--- The thin bars under each ingredient: a groove of dark wood.
-local GROOVE = Color3.fromRGB(90, 53, 32)
-
 -- The search box is drawn a touch dim, and lights up while it is typed in.
 local SEARCH_IDLE = Color3.fromRGB(238, 238, 238)
 local SEARCH_FOCUSED = Color3.new(1, 1, 1)
@@ -169,17 +169,23 @@ local SEARCH_FOCUSED = Color3.new(1, 1, 1)
 -- ---------------------------------------------------------------------------
 
 local isOpen = false
-local activeStation = nil -- nil means hand crafting
+local openedAtStation = false -- E shuts it only when E opened it
+local closedAt = -math.huge -- when E last shut the window; see the prompt below
+
+local sources = { [HAND] = true } -- what is being crafted with: hand + stations in range
+local sourceKey = HAND
+
+local category = RecipeCategories.All
 local selectedRecipe = nil
 local heldCounts = {} -- itemName -> count, from the last inventory snapshot
 local searchQuery = "" -- lowercased search text; "" means no filter
 local craftableOnly = false
 local quantity = 1
-local stationPart = nil -- the placed station's part the window was opened at
-local closedAt = -math.huge -- when E last shut the window; see the prompt below
 
-local rows = {} -- recipeId -> row parts
-local visibleRecipes = {} -- the list as drawn, top to bottom
+local available = {} -- every recipe usable here, in book order
+local tiles = {} -- recipeId -> tile parts, for the grid as drawn
+local shown = {} -- the grid's recipes, in the order drawn
+local railRows = {} -- category id -> rail row parts
 
 -- The batch being crafted, if any: { recipe, total, done, sentAt }.
 local batch = nil
@@ -187,23 +193,6 @@ local batch = nil
 -- ---------------------------------------------------------------------------
 -- Small builders
 -- ---------------------------------------------------------------------------
-
-local function corner(parent, radius)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = if typeof(radius) == "UDim" then radius else UDim.new(0, radius)
-	c.Parent = parent
-	return c
-end
-
-local function stroke(parent, color, thickness, transparency)
-	local s = Instance.new("UIStroke")
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Color = color
-	s.Thickness = thickness or 1
-	s.Transparency = transparency or 0
-	s.Parent = parent
-	return s
-end
 
 local function frame(parent, name, color, transparency)
 	local f = Instance.new("Frame")
@@ -229,51 +218,30 @@ local function text(parent, name, font, size, color)
 	return label
 end
 
-local function button(parent, name)
-	local b = Instance.new("TextButton")
-	b.Name = name
-	b.AutoButtonColor = false
-	b.BorderSizePixel = 0
-	b.Text = ""
-	b.Parent = parent
-	return b
+local function listLayout(parent, direction, padding)
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = direction
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, padding)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = parent
+	return layout
 end
 
---[[
-	One inventory-style tile: the slot art, the item centred inside it at the
-	inventory's 48/64, and a count in the bottom-right corner.
-]]
-local function newSlotTile(parent, pixels)
-	local tile = Instance.new("ImageLabel")
-	tile.Name = "Tile"
-	tile.BackgroundTransparency = 1
-	tile.BorderSizePixel = 0
-	tile.Size = UDim2.fromOffset(pixels, pixels)
-	tile.Parent = parent
-	SlotArt.apply(tile)
-
+local function iconLabel(parent, pixels)
 	local icon = Instance.new("ImageLabel")
-	icon.Name = "icon"
+	icon.Name = "Icon"
 	icon.BackgroundTransparency = 1
-	icon.Size = UDim2.fromScale(0.75, 0.75)
-	icon.Position = UDim2.fromScale(0.125, 0.125)
-	icon.ZIndex = tile.ZIndex + 1
-	icon.Parent = tile
-
-	local count = text(tile, "num", Theme.Fonts.Number, Theme.TextSize.Count, Color3.new(1, 1, 1))
-	count.Size = UDim2.fromScale(0.92, 0.32)
-	count.Position = UDim2.fromScale(0, 0.66)
-	count.TextStrokeTransparency = 0.4
-	count.TextXAlignment = Enum.TextXAlignment.Right
-	count.ZIndex = tile.ZIndex + 2
-
-	return tile, icon, count
+	icon.Size = UDim2.fromOffset(pixels, pixels)
+	icon.Parent = parent
+	return icon
 end
 
 --[[
-	Draws an item into an icon: a live 3D view where the item has a model and
-	there is room under ItemPreview's cap, a flat image otherwise - the same
-	order the inventory uses, so a pickaxe looks like the same pickaxe here.
+	Draws an item into an icon: its pixel sprite where it has one, a live 3D
+	view for the weapons and tools that do not (while there is room under
+	ItemPreview's cap), a flat image otherwise - the inventory's order, so a
+	pickaxe looks like the same pickaxe here.
 ]]
 local function showItem(icon, itemName)
 	if itemName and ItemPreview.fillSlot(icon, itemName) then
@@ -289,6 +257,16 @@ local function showItem(icon, itemName)
 	end)
 end
 
+-- Dims an item icon, live view included.
+local function dimIcon(icon, dim)
+	local transparency = if dim then 0.45 else 0
+	icon.ImageTransparency = transparency
+	local live = icon:FindFirstChild("LiveIcon")
+	if live then
+		live.ImageTransparency = transparency
+	end
+end
+
 local function displayName(itemName)
 	local def = ItemDefinitions[itemName]
 	if def and type(def.displayName) == "string" and def.displayName ~= "" then
@@ -301,12 +279,6 @@ end
 local function rarityOf(itemName)
 	local def = ItemDefinitions[itemName]
 	return (def and def.rarity) or "Common"
-end
-
-local function stationColor(stationId)
-	local def = StationConfig.get(stationId)
-	local look = def and def.appearance
-	return (look and (look.topColor or look.color)) or Theme.Color.TextDim
 end
 
 -- ---------------------------------------------------------------------------
@@ -347,6 +319,55 @@ local function matchesSearch(recipe)
 		or string.find(string.lower(displayName(item)), searchQuery, 1, true) ~= nil
 end
 
+local function inCategory(recipe, id)
+	return id == RecipeCategories.All or RecipeCategories.of(recipe.output.item) == id
+end
+
+--[[
+	The hand, plus every crafting station within its useRange - the same
+	centre-to-root distance the server checks (StationService.isNear), with
+	a little slack for one already in the list. Chests and furniture are in
+	the same world folder but carry StorageId / DecorId, not StationId.
+]]
+local function findSources()
+	local found = { [HAND] = true }
+
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	local folder = workspace:FindFirstChild(StationConfig.WorldFolderName)
+	if not (hrp and folder) then
+		return found
+	end
+
+	for _, instance in ipairs(folder:GetChildren()) do
+		local id = instance:GetAttribute("StationId")
+		local def = id and StationConfig.get(id)
+		if def and not def.storage and not def.decor and not found[id] then
+			local centre = if instance:IsA("Model")
+				then instance:GetBoundingBox().Position
+				elseif instance:IsA("BasePart") then instance.Position
+				else nil
+			local reach = def.useRange + (if sources[id] then STATION_SLACK else 0)
+			if centre and (centre - hrp.Position).Magnitude <= reach then
+				found[id] = true
+			end
+		end
+	end
+
+	return found
+end
+
+-- The sources in display order: the hand first, then StationConfig's order.
+local function orderedSources(set)
+	local list = { HAND }
+	for _, id in ipairs(StationConfig.Order) do
+		if set[id] then
+			table.insert(list, id)
+		end
+	end
+	return list
+end
+
 -- ---------------------------------------------------------------------------
 -- Window
 -- ---------------------------------------------------------------------------
@@ -375,20 +396,17 @@ root.Size = UDim2.fromOffset(L.width, L.height)
 local rootScale = Instance.new("UIScale")
 rootScale.Parent = root
 
--- A soft shadow: three dark layers, each a little wider and fainter.
-local SHADOW_LAYERS = {
-	{ grow = 6, transparency = 0.78 },
-	{ grow = 14, transparency = 0.87 },
-	{ grow = 24, transparency = 0.93 },
-}
+-- A soft shadow: dark layers, each a little wider and fainter.
 local shadows = {}
-for index, layer in ipairs(SHADOW_LAYERS) do
+for index, layer in ipairs({ { grow = 6, t = 0.78 }, { grow = 14, t = 0.87 }, { grow = 24, t = 0.93 } }) do
 	local shade = frame(root, "Shadow" .. index, Color3.new(0, 0, 0), 1)
 	shade.AnchorPoint = Vector2.new(0.5, 0.5)
 	shade.Position = UDim2.new(0.5, 0, 0.5, 8)
 	shade.Size = UDim2.new(1, layer.grow, 1, layer.grow)
-	corner(shade, L.radius + layer.grow / 2)
-	shadows[index] = { frame = shade, transparency = layer.transparency }
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0, 8 + layer.grow / 2)
+	round.Parent = shade
+	shadows[index] = { frame = shade, transparency = layer.t }
 end
 
 -- The wooden window. Its background stays transparent: the art is the panel.
@@ -397,7 +415,6 @@ window.Name = "Window"
 window.AnchorPoint = Vector2.new(0.5, 0.5)
 window.Position = UDim2.fromScale(0.5, 0.5)
 window.Size = UDim2.fromScale(1, 1)
--- Above the shadow layers, which are its earlier siblings.
 window.ZIndex = 2
 
 -- === Header =================================================================
@@ -405,157 +422,216 @@ window.ZIndex = 2
 local header = frame(window, "Header")
 header.Size = UDim2.new(1, 0, 0, L.headerHeight)
 
--- The title is the green banner across the frame's top edge.
-local banner, title = PixelUI.header(window, "Crafting")
+local banner = PixelUI.header(window, "Crafting")
 banner.Position = UDim2.new(0.5, 0, 0, 0)
 banner.ZIndex = 3
 
-local headerRowHeight = L.headerHeight - L.headerRowTop
+local headerMid = L.headerRowTop + (L.headerHeight - L.headerRowTop) / 2
 
--- A small slot tinted with the station's colour, its initial on it.
-local stationBadge = Instance.new("ImageLabel")
-stationBadge.Name = "StationBadge"
-stationBadge.BackgroundTransparency = 1
-stationBadge.Position = UDim2.fromOffset(L.pad, L.headerRowTop + (headerRowHeight - 42) / 2)
-stationBadge.Size = UDim2.fromOffset(42, 42)
-stationBadge.Parent = header
-SlotArt.apply(stationBadge)
+-- "Crafting with [Hand] [Crafting Table] [Furnace]" - what the grid is drawn from.
+local sourceRow = frame(header, "Sources")
+sourceRow.AnchorPoint = Vector2.new(0, 0.5)
+sourceRow.Position = UDim2.fromOffset(L.pad, headerMid)
+sourceRow.Size = UDim2.new(1, -(L.pad * 2 + 150), 0, 30)
+sourceRow.ClipsDescendants = true
+listLayout(sourceRow, Enum.FillDirection.Horizontal, 6)
 
-local badgeLetter = text(stationBadge, "Letter", Theme.Fonts.Heading, 22, Color3.new(1, 1, 1))
-badgeLetter.Size = UDim2.fromScale(1, 1)
-badgeLetter.TextXAlignment = Enum.TextXAlignment.Center
-badgeLetter.TextStrokeColor3 = Color3.fromRGB(43, 24, 16)
-badgeLetter.TextStrokeTransparency = 0.2
-
-local subtitle = text(header, "Subtitle", Theme.Fonts.Body, Theme.TextSize.Body, P.OnWoodDim)
-subtitle.AnchorPoint = Vector2.new(0, 0.5)
-subtitle.Position = UDim2.fromOffset(L.pad + 56, L.headerRowTop + headerRowHeight / 2)
-subtitle.Size = UDim2.fromOffset(420, 22)
+local withCaption = text(sourceRow, "With", Theme.Fonts.BodyBold, Theme.TextSize.Small, P.OnWoodDim)
+withCaption.Size = UDim2.fromOffset(0, 20)
+withCaption.AutomaticSize = Enum.AutomaticSize.X
+withCaption.LayoutOrder = 0
+withCaption.Text = "Crafting with"
 
 -- Close: the kit's cross over the frame's top-right corner, and the keys that
--- do the same beside it - a modal with no visible way out feels like a trap.
--- Wired further down, once close() exists.
+-- do the same beside it.
 local closeButton = PixelUI.closeButton(window)
 closeButton.Position = UDim2.new(1, -14, 0, 14)
 closeButton.ZIndex = 3
 
 local closeHint = text(header, "KeyHint", Theme.Fonts.Body, Theme.TextSize.Small, P.OnWoodDim)
 closeHint.AnchorPoint = Vector2.new(1, 0.5)
-closeHint.Position = UDim2.new(1, -L.pad, 0, L.headerRowTop + headerRowHeight / 2)
-closeHint.Size = UDim2.fromOffset(160, 18)
+closeHint.Position = UDim2.new(1, -L.pad, 0, headerMid)
+closeHint.Size = UDim2.fromOffset(140, 18)
 closeHint.TextXAlignment = Enum.TextXAlignment.Right
-closeHint.Text = "B or Esc to close"
 
--- === Search and filter ======================================================
+local CHIP_HEIGHT = PixelUI.get("badge").size.Y * PixelUI.Scale
 
--- The middle column is a parchment inset; its padding keeps everything in it
--- clear of the inset's border.
-local listColumn = PixelUI.image(window, "inset_parchment")
-listColumn.Name = "Recipes"
-listColumn.Position = UDim2.fromOffset(L.listX, L.bodyTop)
-listColumn.Size = UDim2.new(0, L.listWidth, 1, -(L.bodyTop + L.pad))
-PixelUI.padTo(listColumn, "inset_parchment", 4)
+-- One dark pill: an optional icon and a name.
+local function newChip(parent, name, order, itemName)
+	local chip = PixelUI.image(parent, "badge")
+	chip.Name = name
+	chip.Size = UDim2.fromOffset(0, CHIP_HEIGHT)
+	chip.AutomaticSize = Enum.AutomaticSize.X
+	chip.LayoutOrder = order
 
-local searchField = PixelUI.image(listColumn, "input")
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0, if itemName then 5 else 10)
+	padding.PaddingRight = UDim.new(0, 10)
+	padding.Parent = chip
+	listLayout(chip, Enum.FillDirection.Horizontal, 4)
+
+	if itemName then
+		local icon = iconLabel(chip, 20)
+		icon.LayoutOrder = 1
+		ItemThumbnails.bind(icon, itemName)
+	end
+
+	local label = text(chip, "Label", Theme.Fonts.BodyBold, 13, P.OnWood)
+	label.Size = UDim2.fromScale(0, 1)
+	label.AutomaticSize = Enum.AutomaticSize.X
+	label.LayoutOrder = 2
+	return chip, label
+end
+
+-- === Category rail ==========================================================
+
+local rail = frame(window, "Categories")
+rail.Position = UDim2.fromOffset(L.railX, L.bodyTop)
+rail.Size = UDim2.new(0, L.railWidth, 1, -(L.bodyTop + L.pad))
+local railLayout = listLayout(rail, Enum.FillDirection.Vertical, L.railGap)
+railLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+
+-- === Grid column ============================================================
+
+local gridColumn = PixelUI.image(window, "inset_parchment")
+gridColumn.Name = "Recipes"
+gridColumn.Position = UDim2.fromOffset(L.gridX, L.bodyTop)
+gridColumn.Size = UDim2.new(0, L.gridWidth, 1, -(L.bodyTop + L.pad))
+PixelUI.padTo(gridColumn, "inset_parchment", 4)
+
+local searchField = PixelUI.image(gridColumn, "input")
 searchField.Name = "Search"
-searchField.Size = UDim2.new(1, -(L.filterWidth + 8), 0, L.searchHeight)
+searchField.Size = UDim2.new(1, -(L.filterWidth + 6), 0, L.searchHeight)
 searchField.ImageColor3 = SEARCH_IDLE
 
--- The kit's magnifier, at two texels a pixel so it fits the box.
 local lens = PixelUI.image(searchField, "icon_search", 2)
 lens.Name = "Lens"
 lens.AnchorPoint = Vector2.new(0, 0.5)
-lens.Position = UDim2.new(0, 10, 0.5, 0)
+lens.Position = UDim2.new(0, 9, 0.5, 0)
 
 local searchBox = Instance.new("TextBox")
 searchBox.Name = "Box"
 searchBox.BackgroundTransparency = 1
-searchBox.Position = UDim2.fromOffset(38, 0)
-searchBox.Size = UDim2.new(1, -38 - 30, 1, 0)
+searchBox.Position = UDim2.fromOffset(34, 0)
+searchBox.Size = UDim2.new(1, -34 - 26, 1, 0)
 searchBox.FontFace = Theme.Fonts.Body
-searchBox.TextSize = Theme.TextSize.Body
+searchBox.TextSize = Theme.TextSize.Small
 searchBox.TextColor3 = P.Ink
-searchBox.PlaceholderText = "Search recipes"
+searchBox.PlaceholderText = "Search"
 searchBox.PlaceholderColor3 = P.InkFaint
 searchBox.TextXAlignment = Enum.TextXAlignment.Left
 searchBox.ClearTextOnFocus = false
 searchBox.Text = ""
 searchBox.Parent = searchField
 
-local clearSearch = button(searchField, "Clear")
-clearSearch.AnchorPoint = Vector2.new(1, 0.5)
-clearSearch.Position = UDim2.new(1, -8, 0.5, 0)
-clearSearch.Size = UDim2.fromOffset(22, 22)
+local clearSearch = Instance.new("TextButton")
+clearSearch.Name = "Clear"
+clearSearch.AutoButtonColor = false
 clearSearch.BackgroundTransparency = 1
+clearSearch.AnchorPoint = Vector2.new(1, 0.5)
+clearSearch.Position = UDim2.new(1, -6, 0.5, 0)
+clearSearch.Size = UDim2.fromOffset(20, 20)
+clearSearch.FontFace = Theme.Fonts.Heading
+clearSearch.TextSize = Theme.TextSize.Subheading
+clearSearch.TextColor3 = P.InkSoft
+clearSearch.Text = "\u{00D7}"
 clearSearch.Visible = false
+clearSearch.Parent = searchField
 
-local clearGlyph = text(clearSearch, "Glyph", Theme.Fonts.Heading, Theme.TextSize.Subheading, P.InkSoft)
-clearGlyph.Size = UDim2.fromScale(1, 1)
-clearGlyph.TextXAlignment = Enum.TextXAlignment.Center
-clearGlyph.Text = "\u{00D7}"
-
--- "Craftable": a checkbox that hides everything you cannot make right now.
-local filterChip = button(listColumn, "CraftableOnly")
+-- "Can craft": a checkbox that hides everything you cannot make right now.
+local filterChip = Instance.new("TextButton")
+filterChip.Name = "CraftableOnly"
+filterChip.AutoButtonColor = false
+filterChip.BackgroundTransparency = 1
+filterChip.Text = ""
 filterChip.AnchorPoint = Vector2.new(1, 0)
 filterChip.Position = UDim2.new(1, 0, 0, 0)
 filterChip.Size = UDim2.fromOffset(L.filterWidth, L.searchHeight)
-filterChip.BackgroundTransparency = 1
+filterChip.Parent = gridColumn
 
 local filterBox = PixelUI.image(filterChip, "checkbox_off")
 filterBox.Name = "Box"
 filterBox.AnchorPoint = Vector2.new(0, 0.5)
-filterBox.Position = UDim2.new(0, 4, 0.5, 0)
+filterBox.Position = UDim2.new(0, 2, 0.5, 0)
 
 local filterLabel = text(filterChip, "Label", Theme.Fonts.BodyBold, Theme.TextSize.Small, P.InkSoft)
-filterLabel.Position = UDim2.fromOffset(46, 0)
-filterLabel.Size = UDim2.new(1, -46, 1, 0)
-filterLabel.Text = "Craftable"
+filterLabel.Position = UDim2.fromOffset(40, 0)
+filterLabel.Size = UDim2.new(1, -40, 1, 0)
+filterLabel.Text = "Can craft"
 
--- === Recipe list ============================================================
+local grid = Instance.new("ScrollingFrame")
+grid.Name = "Grid"
+grid.BackgroundTransparency = 1
+grid.BorderSizePixel = 0
+grid.Position = UDim2.fromOffset(0, L.searchHeight + 8)
+grid.Size = UDim2.new(1, 0, 1, -(L.searchHeight + 8))
+grid.CanvasSize = UDim2.new()
+grid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+grid.ScrollingDirection = Enum.ScrollingDirection.Y
+-- The bar takes its own room rather than covering the last column.
+grid.VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar
+grid.Parent = gridColumn
+PixelUI.styleScrollBar(grid)
 
-local list = Instance.new("ScrollingFrame")
-list.Name = "List"
-list.BackgroundTransparency = 1
-list.BorderSizePixel = 0
-list.Position = UDim2.fromOffset(0, L.searchHeight + 10)
-list.Size = UDim2.new(1, 0, 1, -(L.searchHeight + 10))
-list.CanvasSize = UDim2.new()
-list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-list.ScrollingDirection = Enum.ScrollingDirection.Y
-list.Parent = listColumn
-PixelUI.styleScrollBar(list)
+local gridLayout = Instance.new("UIGridLayout")
+gridLayout.CellSize = UDim2.fromOffset(L.tile, L.tile)
+gridLayout.CellPadding = UDim2.fromOffset(L.tileGap, L.tileGap)
+gridLayout.FillDirectionMaxCells = L.columns
+gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
+gridLayout.Parent = grid
 
-local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, L.rowGap)
-listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-listLayout.Parent = list
+-- Room for the selection ring, and for the scroll bar.
+local gridPadding = Instance.new("UIPadding")
+gridPadding.PaddingTop = UDim.new(0, 3)
+gridPadding.PaddingLeft = UDim.new(0, 3)
+gridPadding.PaddingBottom = UDim.new(0, 3)
+gridPadding.Parent = grid
 
--- Room for the selected row's border, and for the scroll bar.
-local listPadding = Instance.new("UIPadding")
-listPadding.PaddingTop = UDim.new(0, 2)
-listPadding.PaddingLeft = UDim.new(0, 2)
-listPadding.PaddingRight = UDim.new(0, 12)
-listPadding.PaddingBottom = UDim.new(0, 2)
-listPadding.Parent = list
+-- The ring round the chosen tile, moved from tile to tile.
+local selectionRing = PixelUI.image(nil, "slot_highlight")
+selectionRing.Name = "Selection"
+selectionRing.ImageColor3 = P.Selection
+selectionRing.AnchorPoint = Vector2.new(0.5, 0.5)
+selectionRing.Position = UDim2.fromScale(0.5, 0.5)
+selectionRing.Size = UDim2.new(1, 6, 1, 6)
+selectionRing.ZIndex = 5
 
--- The "nothing here" note. On the column, not in the list, which would lay it
--- out as a row.
-local emptyNote = frame(listColumn, "Empty")
+-- The "nothing here" note, on the column so the grid does not lay it out.
+local emptyNote = frame(gridColumn, "Empty")
 emptyNote.AnchorPoint = Vector2.new(0.5, 0)
-emptyNote.Position = UDim2.new(0.5, 0, 0, L.searchHeight + 60)
-emptyNote.Size = UDim2.new(1, -40, 0, 70)
+emptyNote.Position = UDim2.new(0.5, 0, 0, L.searchHeight + 54)
+emptyNote.Size = UDim2.new(1, -24, 0, 90)
 emptyNote.Visible = false
 
-local emptyTitle = text(emptyNote, "Title", Theme.Fonts.BodyBold, Theme.TextSize.Subheading, P.InkSoft)
-emptyTitle.Size = UDim2.new(1, 0, 0, 24)
+local emptyTitle = text(emptyNote, "Title", Theme.Fonts.BodyBold, Theme.TextSize.Body, P.InkSoft)
+emptyTitle.Size = UDim2.new(1, 0, 0, 22)
 emptyTitle.TextXAlignment = Enum.TextXAlignment.Center
 
 local emptyHint = text(emptyNote, "Hint", Theme.Fonts.Body, Theme.TextSize.Small, P.InkFaint)
-emptyHint.Position = UDim2.fromOffset(0, 28)
-emptyHint.Size = UDim2.new(1, 0, 0, 40)
+emptyHint.Position = UDim2.fromOffset(0, 26)
+emptyHint.Size = UDim2.new(1, 0, 0, 60)
 emptyHint.TextXAlignment = Enum.TextXAlignment.Center
 emptyHint.TextYAlignment = Enum.TextYAlignment.Top
 emptyHint.TextWrapped = true
+
+-- The name of the tile under the cursor, on the kit's tooltip pill.
+local tip = PixelUI.image(window, "tooltip")
+tip.Name = "TileTip"
+tip.AnchorPoint = Vector2.new(0.5, 1)
+tip.Size = UDim2.fromOffset(0, 30)
+tip.AutomaticSize = Enum.AutomaticSize.X
+tip.ZIndex = 20
+tip.Visible = false
+
+local tipPadding = Instance.new("UIPadding")
+tipPadding.PaddingLeft = UDim.new(0, 12)
+tipPadding.PaddingRight = UDim.new(0, 12)
+tipPadding.Parent = tip
+
+local tipLabel = text(tip, "Label", Theme.Fonts.BodyBold, 14, P.OnWood)
+tipLabel.Size = UDim2.fromScale(0, 1)
+tipLabel.AutomaticSize = Enum.AutomaticSize.X
+tipLabel.ZIndex = 21
 
 -- === Detail =================================================================
 
@@ -574,7 +650,6 @@ local hero = PixelUI.image(detailBody, "inset_wood")
 hero.Name = "Hero"
 hero.Size = UDim2.new(1, 0, 0, L.heroHeight)
 
--- Inside the well's border, so the glow never paints over the frame art.
 local heroInset = (PixelUI.border("inset_wood"))
 local heroGlow = frame(hero, "Glow", Theme.Color.TextDim, 0)
 heroGlow.Position = UDim2.fromOffset(heroInset, heroInset)
@@ -589,134 +664,88 @@ heroGlowFade.Transparency = NumberSequence.new({
 })
 heroGlowFade.Parent = heroGlow
 
-local heroIcon = Instance.new("ImageLabel")
-heroIcon.Name = "Icon"
-heroIcon.BackgroundTransparency = 1
+local heroIcon = iconLabel(hero, 64)
 heroIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 heroIcon.Position = UDim2.fromScale(0.5, 0.5)
-heroIcon.Size = UDim2.fromOffset(96, 96)
 heroIcon.ZIndex = 2
-heroIcon.Parent = hero
 
-local heroCount = text(hero, "Count", Theme.Fonts.Number, Theme.TextSize.Subheading, Color3.new(1, 1, 1))
+local heroCount = text(hero, "Count", Theme.Fonts.Number, Theme.TextSize.Body, Color3.new(1, 1, 1))
 heroCount.AnchorPoint = Vector2.new(1, 1)
-heroCount.Position = UDim2.new(1, -10, 1, -6)
-heroCount.Size = UDim2.fromOffset(80, 24)
+heroCount.Position = UDim2.new(1, -9, 1, -5)
+heroCount.Size = UDim2.fromOffset(60, 20)
 heroCount.TextXAlignment = Enum.TextXAlignment.Right
 heroCount.TextStrokeTransparency = 0.4
 heroCount.ZIndex = 3
 
-local nameLabel = text(detailBody, "Name", Theme.Fonts.Heading, Theme.TextSize.Heading, P.Ink)
-nameLabel.Position = UDim2.fromOffset(0, L.heroHeight + 10)
-nameLabel.Size = UDim2.new(1, 0, 0, 26)
+local nameLabel = text(detailBody, "Name", Theme.Fonts.Heading, Theme.TextSize.Subheading, P.Ink)
+nameLabel.Position = UDim2.fromOffset(0, L.heroHeight + 6)
+nameLabel.Size = UDim2.new(1, 0, 0, 22)
 nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 
--- Two small pills: rarity, and where it is made. The kit's dark badge, as
--- tall as its art.
-local CHIP_HEIGHT = PixelUI.get("badge").size.Y * PixelUI.Scale
+-- Where it is made: "By hand" or the station, on the kit's dark pill.
+local whereRow = frame(detailBody, "Where")
+whereRow.Position = UDim2.fromOffset(0, L.heroHeight + 32)
+whereRow.Size = UDim2.new(1, 0, 0, CHIP_HEIGHT)
+listLayout(whereRow, Enum.FillDirection.Horizontal, 6)
 
-local chips = frame(detailBody, "Chips")
-chips.Position = UDim2.fromOffset(0, L.heroHeight + 40)
-chips.Size = UDim2.new(1, 0, 0, CHIP_HEIGHT)
-
-local chipLayout = Instance.new("UIListLayout")
-chipLayout.FillDirection = Enum.FillDirection.Horizontal
-chipLayout.Padding = UDim.new(0, 6)
-chipLayout.SortOrder = Enum.SortOrder.LayoutOrder
-chipLayout.Parent = chips
-
-local function newChip(name, order)
-	local chip = PixelUI.image(chips, "badge")
-	chip.Name = name
-	chip.Size = UDim2.fromOffset(0, CHIP_HEIGHT)
-	chip.AutomaticSize = Enum.AutomaticSize.X
-	chip.LayoutOrder = order
-
-	local chipPadding = Instance.new("UIPadding")
-	chipPadding.PaddingLeft = UDim.new(0, 12)
-	chipPadding.PaddingRight = UDim.new(0, 12)
-	chipPadding.Parent = chip
-
-	local label = text(chip, "Label", Theme.Fonts.BodyBold, 13, P.OnWood)
-	label.Size = UDim2.fromScale(0, 1)
-	label.AutomaticSize = Enum.AutomaticSize.X
-
-	return chip, label
-end
-
-local rarityChip, rarityLabel = newChip("Rarity", 1)
-local stationChip, stationLabel = newChip("Station", 2)
-
-local description = text(detailBody, "Description", Theme.Fonts.Body, Theme.TextSize.Small, P.InkSoft)
-description.Position = UDim2.fromOffset(0, L.heroHeight + 74)
-description.Size = UDim2.new(1, 0, 0, 36)
-description.TextWrapped = true
-description.TextYAlignment = Enum.TextYAlignment.Top
-description.TextTruncate = Enum.TextTruncate.AtEnd
-
-local requiresCaption = text(detailBody, "RequiresCaption", Theme.Fonts.BodyBold, Theme.TextSize.Small, P.Heading)
-requiresCaption.Position = UDim2.fromOffset(0, L.heroHeight + 116)
-requiresCaption.Size = UDim2.new(1, 0, 0, 16)
+local requiresCaption = text(detailBody, "RequiresCaption", Theme.Fonts.BodyBold, 13, P.Heading)
+requiresCaption.Position = UDim2.fromOffset(0, L.heroHeight + 38 + CHIP_HEIGHT)
+requiresCaption.Size = UDim2.new(1, 0, 0, 14)
 requiresCaption.Text = "REQUIRES"
 
-local footerHeight = L.stepperHeight + 10 + L.buttonHeight
-local ingredientsTop = L.heroHeight + 136
+local footerHeight = L.stepperHeight + 8 + L.buttonHeight
+local ingredientsTop = L.heroHeight + 56 + CHIP_HEIGHT
 
 local ingredients = Instance.new("ScrollingFrame")
 ingredients.Name = "Ingredients"
 ingredients.BackgroundTransparency = 1
 ingredients.BorderSizePixel = 0
 ingredients.Position = UDim2.fromOffset(0, ingredientsTop)
-ingredients.Size = UDim2.new(1, 0, 1, -(ingredientsTop + footerHeight + 10))
+ingredients.Size = UDim2.new(1, 0, 1, -(ingredientsTop + footerHeight + 8))
 ingredients.CanvasSize = UDim2.new()
 ingredients.AutomaticCanvasSize = Enum.AutomaticSize.Y
 ingredients.ScrollingDirection = Enum.ScrollingDirection.Y
 ingredients.Parent = detailBody
 PixelUI.styleScrollBar(ingredients)
+listLayout(ingredients, Enum.FillDirection.Vertical, 3).VerticalAlignment = Enum.VerticalAlignment.Top
 
-local ingredientLayout = Instance.new("UIListLayout")
-ingredientLayout.Padding = UDim.new(0, 4)
-ingredientLayout.SortOrder = Enum.SortOrder.LayoutOrder
-ingredientLayout.Parent = ingredients
-
--- Quantity: - [n] + MAX, and how many could be made.
+-- Quantity: - [n] + MAX.
 local stepper = frame(detailBody, "Quantity")
 stepper.AnchorPoint = Vector2.new(0, 1)
-stepper.Position = UDim2.new(0, 0, 1, -(L.buttonHeight + 10))
+stepper.Position = UDim2.new(0, 0, 1, -(L.buttonHeight + 8))
 stepper.Size = UDim2.new(1, 0, 0, L.stepperHeight)
 
--- Small tan buttons; their clicks are wired further down, with the rest.
 local function stepButton(name, label, x, width)
 	local handle = PixelUI.button(stepper, {
 		name = name,
 		text = label,
-		textSize = Theme.TextSize.Body,
+		textSize = Theme.TextSize.Small,
 		size = UDim2.fromOffset(width, L.stepperHeight),
 	})
 	handle.button.Position = UDim2.fromOffset(x, 0)
-	return handle.button, handle.label
+	return handle.button
 end
 
-local minusButton = stepButton("Less", "-", 0, L.stepperHeight)
-local quantityLabel = text(stepper, "Value", Theme.Fonts.Number, Theme.TextSize.Subheading, P.Ink)
-quantityLabel.Position = UDim2.fromOffset(L.stepperHeight, 0)
-quantityLabel.Size = UDim2.fromOffset(44, L.stepperHeight)
+local minusButton = stepButton("Less", "-", 0, 30)
+local quantityLabel = text(stepper, "Value", Theme.Fonts.Number, Theme.TextSize.Body, P.Ink)
+quantityLabel.Position = UDim2.fromOffset(30, 0)
+quantityLabel.Size = UDim2.fromOffset(36, L.stepperHeight)
 quantityLabel.TextXAlignment = Enum.TextXAlignment.Center
-local plusButton = stepButton("More", "+", L.stepperHeight + 44, L.stepperHeight)
-local maxButton, maxGlyph = stepButton("Max", "MAX", L.stepperHeight * 2 + 52, 58)
-maxGlyph.TextSize = Theme.TextSize.Small
+local plusButton = stepButton("More", "+", 66, 30)
+local maxButton = stepButton("Max", "MAX", 100, 48)
 
-local canMakeLabel = text(stepper, "CanMake", Theme.Fonts.Body, Theme.TextSize.Small, P.InkSoft)
+-- How many could be made, across from REQUIRES.
+local canMakeLabel = text(detailBody, "CanMake", Theme.Fonts.BodyBold, 13, P.Good)
 canMakeLabel.AnchorPoint = Vector2.new(1, 0)
-canMakeLabel.Position = UDim2.new(1, 0, 0, 0)
-canMakeLabel.Size = UDim2.fromOffset(90, L.stepperHeight)
+canMakeLabel.Position = UDim2.new(1, 0, 0, L.heroHeight + 38 + CHIP_HEIGHT)
+canMakeLabel.Size = UDim2.fromOffset(110, 14)
 canMakeLabel.TextXAlignment = Enum.TextXAlignment.Right
 
 -- The craft button. Green when it will work; grey when it will not, saying why.
 local craft = PixelUI.button(detailBody, {
 	name = "Craft",
 	color = "green",
-	textSize = Theme.TextSize.Subheading,
+	textSize = Theme.TextSize.Body,
 	size = UDim2.new(1, 0, 0, L.buttonHeight),
 })
 local craftButton = craft.button
@@ -724,18 +753,15 @@ local craftLabel = craft.label
 craftButton.Position = UDim2.new(0, 0, 1, -L.buttonHeight)
 craftLabel.ZIndex = 2
 
--- Fills left to right while a batch is being made: a pale wash over the face,
--- under the label.
--- Inside the outline, so the wash never paints over the button's edge.
+-- Fills left to right while a batch is being made, under the label and inside
+-- the outline.
 local craftTrack = frame(craft.content, "Track")
 craftTrack.Position = UDim2.fromOffset(PixelUI.Scale, PixelUI.Scale)
 craftTrack.Size = UDim2.new(1, -PixelUI.Scale * 2, 1, -PixelUI.Scale * 2)
-
 local craftProgress = frame(craftTrack, "Progress", Color3.new(1, 1, 1), 0.72)
 craftProgress.Size = UDim2.fromScale(0, 1)
 
--- The detail panel's empty state.
-local noSelection = text(detail, "NoSelection", Theme.Fonts.Body, Theme.TextSize.Body, P.InkFaint)
+local noSelection = text(detail, "NoSelection", Theme.Fonts.Body, Theme.TextSize.Small, P.InkFaint)
 noSelection.Size = UDim2.fromScale(1, 1)
 noSelection.TextXAlignment = Enum.TextXAlignment.Center
 noSelection.Text = "Pick a recipe"
@@ -800,26 +826,13 @@ local function fit()
 		return
 	end
 
-	--[[
-		The tutorial guide sits in the top right over everything, and it is
-		up while the first table is being made. The window takes the room left
-		of it rather than sliding under it.
-	]]
+	-- The tutorial's objective bar lives in the top bar row and folds up
+	-- while this window is open, so the window has the whole screen.
 	local right = size.X
-	local guide = playerGui:FindFirstChild("TutorialGuide")
-	local guideRoot = guide and guide.Enabled and guide:FindFirstChild("Root")
-	if guideRoot and guideRoot:IsA("GuiObject") then
-		right = math.max(size.X * 0.5, guideRoot.AbsolutePosition.X - GUIDE_MARGIN)
-	end
 	local room = right - GUIDE_MARGIN
 
-	--[[
-		A phone held sideways is too short for the whole window at a size its
-		text can be read at. On a touch screen the window keeps TOUCH_SCALE and
-		gets shorter instead, down to TOUCH_MIN_HEIGHT - the recipe list and
-		the ingredients scroll, so only their visible run shrinks - and keeps
-		out of the notch and off the top bar's buttons. Responsive.fitWindow.
-	]]
+	-- A phone held sideways keeps TOUCH_SCALE and gets shorter instead; the
+	-- grid and the ingredients scroll. Responsive.fitWindow.
 	if Responsive.isTouch() then
 		local scale, height, centre = Responsive.fitWindow(L.width, L.height, TOUCH_MIN_HEIGHT, TOUCH_SCALE, right)
 		root.Size = UDim2.fromOffset(L.width, height)
@@ -831,13 +844,9 @@ local function fit()
 
 	local fits = math.min(size.Y * 0.88 / L.height, math.min(size.X * 0.94, room) / L.width)
 	local scale = math.min(math.max(1, size.Y / DESIGN_HEIGHT), fits)
-	-- The floor keeps text legible, but never at the cost of the window
-	-- running off a small window's edge.
 	scale = math.min(math.max(scale, MIN_SCALE), math.max(fits, 0.1))
 	rootScale.Scale = scale
 
-	-- Centred on the screen when it fits there, nudged left when the guide is
-	-- in the way.
 	local centre = math.min(size.X / 2, right - L.width * scale / 2)
 	root.Position = UDim2.new(0, centre, 0.5, 0)
 end
@@ -848,171 +857,136 @@ screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 -- Rendering
 -- ---------------------------------------------------------------------------
 
-local refreshDetail
-local selectRecipe
+local selectRecipe -- defined below; tiles call it
 
 local function refreshFilterChip()
 	PixelUI.apply(filterBox, if craftableOnly then "checkbox_on" else "checkbox_off")
 	filterLabel.TextColor3 = if craftableOnly then P.Ink else P.InkSoft
 end
 
--- What a row looks like for its state: chosen, under the cursor, affordable.
-local function paintRow(entry)
-	local selected = selectedRecipe ~= nil and selectedRecipe.id == entry.recipe.id
+-- What a tile looks like for its state: affordable or not.
+local function paintTile(entry)
 	local affordable = canAfford(entry.recipe)
-
-	PixelUI.apply(entry.button, if selected then "row_selected" elseif entry.hovered then "row_hover" else "row")
-
 	entry.tile.ImageColor3 = if affordable then Color3.new(1, 1, 1) else P.Disabled
-	entry.icon.ImageTransparency = if affordable then 0 else 0.45
-	entry.name.TextColor3 = if affordable then P.Ink else P.InkSoft
+	dimIcon(entry.icon, not affordable)
+end
 
-	local possible = craftableCount(entry.recipe)
-	if possible > 0 then
-		entry.badge.Text = "\u{00D7}" .. tostring(math.min(possible, 999))
-		entry.badge.TextColor3 = P.GoodLight
-	else
-		entry.badge.Text = "Need"
-		entry.badge.TextColor3 = P.OnWoodDim
-	end
-
-	for _, chip in ipairs(entry.costs) do
-		chip.label.TextColor3 = if held(chip.item) >= chip.count then P.InkSoft else P.Bad
+local function paintTiles()
+	for _, entry in pairs(tiles) do
+		paintTile(entry)
 	end
 end
 
-local function paintRows()
-	for _, entry in pairs(rows) do
-		paintRow(entry)
-	end
+local function showTip(entry)
+	tipLabel.Text = displayName(entry.recipe.output.item)
+	tipLabel.TextColor3 = if Theme.rarityRank(rarityOf(entry.recipe.output.item)) > 1
+		then Theme.rarityColor(rarityOf(entry.recipe.output.item)):Lerp(Color3.new(1, 1, 1), 0.35)
+		else P.OnWood
+	-- In the window's own (unscaled) pixels: screen offset over the scale.
+	local scale = math.max(rootScale.Scale, 0.01)
+	local offset = (entry.tile.AbsolutePosition - window.AbsolutePosition) / scale
+	local width = entry.tile.AbsoluteSize.X / scale
+	tip.Position = UDim2.fromOffset(offset.X + width / 2, offset.Y - 4)
+	tip.Visible = true
 end
 
-local function newRow(recipe, order)
-	local entry = { recipe = recipe, hovered = false, costs = {} }
+local function newTile(recipe, order)
+	local entry = { recipe = recipe }
 
-	local row = Instance.new("ImageButton")
-	row.Name = recipe.id
-	row.AutoButtonColor = false
-	row.BackgroundTransparency = 1
-	row.BorderSizePixel = 0
-	row.Size = UDim2.new(1, 0, 0, L.rowHeight)
-	row.LayoutOrder = order
-	row.Parent = list
-	PixelUI.apply(row, "row")
-	entry.button = row
+	local tile = Instance.new("ImageButton")
+	tile.Name = recipe.id
+	tile.AutoButtonColor = false
+	tile.BackgroundTransparency = 1
+	tile.BorderSizePixel = 0
+	tile.LayoutOrder = order
+	tile.Parent = grid
+	SlotArt.apply(tile)
+	entry.tile = tile
 
-	local tile, icon, count = newSlotTile(row, 48)
-	tile.Position = UDim2.fromOffset(7, (L.rowHeight - 48) / 2)
+	-- 32 pixels: the 16-texel icons at a whole 2x.
+	local icon = iconLabel(tile, 32)
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromScale(0.5, 0.5)
+	icon.ZIndex = tile.ZIndex + 1
+	entry.icon = icon
 	showItem(icon, recipe.output.item)
-	count.Text = if recipe.output.count > 1 then tostring(recipe.output.count) else ""
-	entry.tile, entry.icon = tile, icon
 
-	local name = text(row, "Name", Theme.Fonts.BodyBold, Theme.TextSize.Body, P.Ink)
-	name.Position = UDim2.fromOffset(66, 9)
-	name.Size = UDim2.new(1, -66 - 64, 0, 20)
-	name.TextTruncate = Enum.TextTruncate.AtEnd
-	name.Text = displayName(recipe.output.item)
-	entry.name = name
-
-	-- What it costs, as a strip of small icons with counts.
-	local costs = frame(row, "Costs")
-	costs.Position = UDim2.fromOffset(66, 33)
-	costs.Size = UDim2.new(1, -66 - 64, 0, 18)
-
-	local costLayout = Instance.new("UIListLayout")
-	costLayout.FillDirection = Enum.FillDirection.Horizontal
-	costLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	costLayout.Padding = UDim.new(0, 8)
-	costLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	costLayout.Parent = costs
-
-	for index, ingredient in ipairs(recipe.ingredients) do
-		if index > 4 then
-			local more = text(costs, "More", Theme.Fonts.Body, 13, P.InkFaint)
-			more.Size = UDim2.fromOffset(28, 18)
-			more.LayoutOrder = index
-			more.Text = string.format("+%d", #recipe.ingredients - 4)
-			break
-		end
-
-		local cost = frame(costs, ingredient.item)
-		cost.Size = UDim2.fromOffset(0, 18)
-		cost.AutomaticSize = Enum.AutomaticSize.X
-		cost.LayoutOrder = index
-
-		local mini = Instance.new("ImageLabel")
-		mini.Name = "Icon"
-		mini.BackgroundTransparency = 1
-		mini.Size = UDim2.fromOffset(18, 18)
-		mini.Parent = cost
-		ItemThumbnails.bind(mini, ingredient.item)
-
-		local amount = text(cost, "Count", Theme.Fonts.Number, 13, P.InkSoft)
-		amount.Position = UDim2.fromOffset(20, 0)
-		amount.Size = UDim2.fromOffset(0, 18)
-		amount.AutomaticSize = Enum.AutomaticSize.X
-		amount.Text = tostring(ingredient.count)
-
-		table.insert(entry.costs, { item = ingredient.item, count = ingredient.count, label = amount })
+	if recipe.output.count > 1 then
+		local count = text(tile, "Count", Theme.Fonts.Number, 14, Color3.new(1, 1, 1))
+		count.Size = UDim2.fromScale(0.92, 0.36)
+		count.Position = UDim2.fromScale(0, 0.62)
+		count.TextXAlignment = Enum.TextXAlignment.Right
+		count.TextStrokeTransparency = 0.4
+		count.ZIndex = tile.ZIndex + 3
+		count.Text = tostring(recipe.output.count)
 	end
 
-	-- How many you could make, on the right, on the kit's dark pill.
-	local badgeFrame = PixelUI.image(row, "badge")
-	badgeFrame.Name = "Badge"
-	badgeFrame.AnchorPoint = Vector2.new(1, 0.5)
-	badgeFrame.Position = UDim2.new(1, -14, 0.5, 0)
-	badgeFrame.Size = UDim2.fromOffset(54, CHIP_HEIGHT)
-	entry.badgeFrame = badgeFrame
-
-	local badge = text(badgeFrame, "Label", Theme.Fonts.Number, 13, P.GoodLight)
-	badge.Size = UDim2.fromScale(1, 1)
-	badge.TextXAlignment = Enum.TextXAlignment.Center
-	entry.badge = badge
-
-	row.MouseEnter:Connect(function()
-		entry.hovered = true
-		paintRow(entry)
+	tile.MouseEnter:Connect(function()
+		showTip(entry)
 		Sounds.play("ui.hover")
 	end)
-	row.MouseLeave:Connect(function()
-		entry.hovered = false
-		paintRow(entry)
+	tile.MouseLeave:Connect(function()
+		tip.Visible = false
 	end)
-	row.MouseButton1Click:Connect(function()
+	tile.MouseButton1Click:Connect(function()
 		if not (selectedRecipe and selectedRecipe.id == recipe.id) then
 			Sounds.play("ui.click")
 			selectRecipe(recipe)
 		end
 	end)
 
-	rows[recipe.id] = entry
+	paintTile(entry)
+	tiles[recipe.id] = entry
 	return entry
 end
 
-local function clearList()
-	for _, entry in pairs(rows) do
-		-- Destroying releases each row's live view back to ItemPreview's cap.
-		entry.button:Destroy()
+local function clearGrid()
+	selectionRing.Parent = nil
+	tip.Visible = false
+	for _, entry in pairs(tiles) do
+		-- Destroying releases each tile's live view back to ItemPreview's cap.
+		entry.tile:Destroy()
 	end
-	table.clear(rows)
-	table.clear(visibleRecipes)
+	table.clear(tiles)
+end
+
+-- The rail's counts: how many of each tab's recipes can be made right now.
+local function refreshRail()
+	local total, ready = {}, {}
+	for _, recipe in ipairs(available) do
+		local id = RecipeCategories.of(recipe.output.item)
+		total[id] = (total[id] or 0) + 1
+		total.All = (total.All or 0) + 1
+		if canAfford(recipe) then
+			ready[id] = (ready[id] or 0) + 1
+			ready.All = (ready.All or 0) + 1
+		end
+	end
+
+	for id, row in pairs(railRows) do
+		local selected = id == category
+		PixelUI.apply(row.button, if selected then "row_selected" elseif row.hovered then "row_hover" else "row")
+		local any = (total[id] or 0) > 0
+		row.label.TextColor3 = if selected then P.Ink elseif any then P.InkSoft else P.InkFaint
+		dimIcon(row.icon, not any)
+		local n = ready[id] or 0
+		row.count.Text = if n > 0 then tostring(math.min(n, 99)) else ""
+	end
 end
 
 --[[
-	Rebuilds the list for the active station, search and filter.
+	Rebuilds the grid for the sources, the tab, the search and the filter.
 
 	Recipes you can make right now come first, in book order, then the rest.
-	Sorted here only, never on an inventory change: a list that reshuffles
-	itself while you are crafting from it moves the row out from under the
-	cursor.
+	Sorted here only, never on an inventory change: a grid that reshuffles
+	itself while you craft from it moves the tile out from under the cursor.
 ]]
-local function buildList()
-	clearList()
+local function buildGrid()
+	clearGrid()
 
-	local all = RecipeBook.getForStation(activeStation)
 	local ready, rest = {}, {}
-	for _, recipe in ipairs(all) do
-		if matchesSearch(recipe) then
+	for _, recipe in ipairs(available) do
+		if inCategory(recipe, category) and matchesSearch(recipe) then
 			if canAfford(recipe) then
 				table.insert(ready, recipe)
 			elseif not craftableOnly then
@@ -1021,51 +995,54 @@ local function buildList()
 		end
 	end
 
+	table.clear(shown)
 	for _, recipe in ipairs(ready) do
-		table.insert(visibleRecipes, recipe)
+		table.insert(shown, recipe)
 	end
 	for _, recipe in ipairs(rest) do
-		table.insert(visibleRecipes, recipe)
+		table.insert(shown, recipe)
+	end
+	for order, recipe in ipairs(shown) do
+		newTile(recipe, order)
 	end
 
-	for order, recipe in ipairs(visibleRecipes) do
-		newRow(recipe, order)
-	end
+	grid.CanvasPosition = Vector2.zero
+	refreshRail()
 
-	list.CanvasPosition = Vector2.zero
-
-	local empty = #visibleRecipes == 0
+	local empty = #shown == 0
 	emptyNote.Visible = empty
 	if empty then
 		if searchQuery ~= "" then
 			emptyTitle.Text = "No matches"
-			emptyHint.Text = string.format("Nothing here is called \"%s\".", searchBox.Text)
-		elseif craftableOnly and #all > 0 then
+			emptyHint.Text = string.format("Nothing you can make here is called \"%s\".", searchBox.Text)
+		elseif craftableOnly then
 			emptyTitle.Text = "Nothing you can make yet"
-			emptyHint.Text = "Turn off Craftable to see every recipe here and what each one needs."
+			emptyHint.Text = "Untick Can craft to see every recipe here and what each one needs."
 		else
-			emptyTitle.Text = "No recipes"
-			emptyHint.Text = if activeStation
-				then string.format("Nothing is made at the %s yet.", StationConfig.getDisplayName(activeStation))
-				else "There are no hand recipes yet."
+			emptyTitle.Text = "Nothing to make here"
+			emptyHint.Text = "Stand beside a crafting station to add its recipes."
 		end
 		selectRecipe(nil)
 		return
 	end
 
-	-- Keep the current choice if it survived the filter, so typing does not
-	-- yank the detail panel away mid-read.
-	local keep = nil
-	if selectedRecipe then
-		for _, recipe in ipairs(visibleRecipes) do
-			if recipe.id == selectedRecipe.id then
-				keep = recipe
-				break
-			end
-		end
-	end
+	-- Keep the current choice if it is still on show, so typing or walking
+	-- does not yank the detail panel away mid-read.
+	local keep = selectedRecipe and tiles[selectedRecipe.id] and selectedRecipe
+	selectRecipe(keep or shown[1])
+end
 
-	selectRecipe(keep or visibleRecipes[1])
+-- Scrolls the grid so a tile's row is in view, from its place in the layout.
+local function scrollTo(entry)
+	if not entry then
+		return
+	end
+	local row = math.floor((entry.tile.LayoutOrder - 1) / L.columns)
+	local top = row * (L.tile + L.tileGap)
+	local visible = grid.AbsoluteWindowSize.Y / math.max(rootScale.Scale, 0.01)
+	if top + L.tile > grid.CanvasPosition.Y + visible or top < grid.CanvasPosition.Y then
+		grid.CanvasPosition = Vector2.new(0, math.max(0, top - (visible - L.tile) / 2))
+	end
 end
 
 local function newIngredientRow(ingredient, order)
@@ -1074,10 +1051,10 @@ local function newIngredientRow(ingredient, order)
 	row.Size = UDim2.new(1, -4, 0, L.ingredientHeight)
 	row.LayoutOrder = order
 
-	-- The wooden slot, so the cost reads apart from the recipe's own tiles.
-	local tile, icon = newSlotTile(row, 34)
-	SlotArt.apply(tile, "dark")
-	tile.Position = UDim2.fromOffset(6, (L.ingredientHeight - 34) / 2)
+	-- The ingredient's icon at a whole 2x, straight on the row.
+	local icon = iconLabel(row, 32)
+	icon.Position = UDim2.fromOffset(3, (L.ingredientHeight - 32) / 2)
+	icon.ZIndex = row.ZIndex + 1
 	ItemThumbnails.bind(icon, ingredient.item, function(image)
 		if image == "" then
 			ItemPreview.fillSlot(icon, ingredient.item)
@@ -1087,27 +1064,18 @@ local function newIngredientRow(ingredient, order)
 	local have = held(ingredient.item)
 	local enough = have >= ingredient.count
 
-	local name = text(row, "Name", Theme.Fonts.Body, Theme.TextSize.Small, if enough then P.Ink else P.InkSoft)
-	name.Position = UDim2.fromOffset(48, 8)
-	name.Size = UDim2.new(1, -48 - 76, 0, 18)
+	local name = text(row, "Name", Theme.Fonts.Body, 13, if enough then P.Ink else P.InkSoft)
+	name.Position = UDim2.fromOffset(38, 0)
+	name.Size = UDim2.new(1, -38 - 46, 1, 0)
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 	name.Text = displayName(ingredient.item)
 
-	local tally = text(row, "Tally", Theme.Fonts.Number, Theme.TextSize.Count, if enough then P.Good else P.Bad)
+	local tally = text(row, "Tally", Theme.Fonts.Number, 13, if enough then P.Good else P.Bad)
 	tally.AnchorPoint = Vector2.new(1, 0)
-	tally.Position = UDim2.new(1, -12, 0, 7)
-	tally.Size = UDim2.fromOffset(70, 18)
+	tally.Position = UDim2.new(1, -8, 0, 0)
+	tally.Size = UDim2.fromOffset(44, L.ingredientHeight)
 	tally.TextXAlignment = Enum.TextXAlignment.Right
-	tally.Text = string.format("%d / %d", math.min(have, 9999), ingredient.count)
-
-	-- How far along you are, under the name: a groove that fills. Square ends,
-	-- like everything else drawn in texels.
-	local track = frame(row, "Track", GROOVE, 0.35)
-	track.Position = UDim2.new(0, 48, 0, 30)
-	track.Size = UDim2.new(1, -60, 0, PixelUI.Scale * 2)
-
-	local fill = frame(track, "Fill", if enough then P.Good else P.Bad, 0)
-	fill.Size = UDim2.fromScale(math.clamp(have / math.max(ingredient.count, 1), 0, 1), 1)
+	tally.Text = string.format("%d/%d", math.min(have, 999), ingredient.count)
 end
 
 local function refreshIngredients(recipe)
@@ -1116,7 +1084,6 @@ local function refreshIngredients(recipe)
 			child:Destroy()
 		end
 	end
-
 	if recipe then
 		for order, ingredient in ipairs(recipe.ingredients) do
 			newIngredientRow(ingredient, order)
@@ -1137,12 +1104,10 @@ local function refreshCraftButton()
 
 	local affordable = canAfford(recipe)
 	quantity = math.clamp(quantity, 1, quantityLimit())
-
 	quantityLabel.Text = tostring(quantity)
+
 	local possible = craftableCount(recipe)
 	canMakeLabel.Text = if possible > 0 then string.format("Can make %d", math.min(possible, 999)) else ""
-
-	local ready = affordable and batch == nil
 
 	if batch then
 		craftLabel.Text = string.format("CRAFTING %d / %d", batch.done, batch.total)
@@ -1154,31 +1119,36 @@ local function refreshCraftButton()
 		craftLabel.Text = "CRAFT"
 	end
 
-	craft.setStyle(if ready or batch then "green" else "disabled")
+	craft.setStyle(if (affordable and batch == nil) or batch then "green" else "disabled")
 	craftProgress.Size = UDim2.fromScale(if batch then batch.done / batch.total else 0, 1)
 
 	minusButton.Visible = affordable
 	plusButton.Visible = affordable
 	maxButton.Visible = affordable
 	quantityLabel.Visible = affordable
+	canMakeLabel.Visible = affordable
 end
 
-function refreshDetail()
+local whereChip = nil
+
+local function refreshDetail()
 	local recipe = selectedRecipe
 
 	detailBody.Visible = recipe ~= nil
 	noSelection.Visible = recipe == nil
 
+	-- The ring follows the selection.
+	local entry = recipe and tiles[recipe.id]
+	selectionRing.Parent = if entry then entry.tile else nil
+
 	if not recipe then
 		ItemPreview.releaseSlot(heroIcon)
 		ItemThumbnails.bind(heroIcon, nil)
 		refreshIngredients(nil)
-		paintRows()
 		return
 	end
 
 	local item = recipe.output.item
-	local def = ItemDefinitions[item]
 	local rarity = rarityOf(item)
 	local rarityColor = Theme.rarityColor(rarity)
 
@@ -1189,19 +1159,15 @@ function refreshDetail()
 	nameLabel.Text = displayName(item)
 	nameLabel.TextColor3 = if Theme.rarityRank(rarity) > 1 then Theme.rarityInk(rarity) else P.Ink
 
-	-- On the dark pills, so the rarity's own colour, lifted a little.
-	rarityLabel.Text = string.upper(rarity)
-	rarityLabel.TextColor3 = rarityColor:Lerp(Color3.new(1, 1, 1), 0.35)
-
-	stationLabel.Text = if recipe.station then StationConfig.getDisplayName(recipe.station) else "By hand"
-	stationLabel.TextColor3 = P.OnWood
-
-	-- A weapon's class line ("Sword -> Longsword") heads its description.
-	description.Text = WeaponClasses.description(def)
+	if whereChip then
+		whereChip:Destroy()
+	end
+	local chip, label = newChip(whereRow, "Station", 1, recipe.station)
+	label.Text = if recipe.station then StationConfig.getDisplayName(recipe.station) else "By hand"
+	whereChip = chip
 
 	refreshIngredients(recipe)
 	refreshCraftButton()
-	paintRows()
 end
 
 function selectRecipe(recipe)
@@ -1212,56 +1178,139 @@ function selectRecipe(recipe)
 	refreshDetail()
 end
 
+local function setCategory(id)
+	if id == category then
+		return
+	end
+	category = id
+	buildGrid()
+end
+
+-- One rail row per tab: its item drawn small, its name, and how many of its
+-- recipes can be made right now.
+for order, def in ipairs(RecipeCategories.List) do
+	local row = { hovered = false }
+
+	local button = Instance.new("ImageButton")
+	button.Name = def.id
+	button.AutoButtonColor = false
+	button.BackgroundTransparency = 1
+	button.BorderSizePixel = 0
+	button.Size = UDim2.new(1, 0, 0, L.railRow)
+	button.LayoutOrder = order
+	button.Parent = rail
+	PixelUI.apply(button, "row")
+	row.button = button
+
+	local icon
+	if def.icon then
+		icon = iconLabel(button, 32)
+		icon.Position = UDim2.fromOffset(4, (L.railRow - 32) / 2)
+		icon.ZIndex = button.ZIndex + 1
+		-- Drawn once the window opens: a live view (the tools) holds a share
+		-- of ItemPreview's cap, which a closed window should not.
+		row.item = def.icon
+	else
+		icon = PixelUI.image(button, "icon_star", 1.5)
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromOffset(20, L.railRow / 2)
+	end
+	row.icon = icon
+
+	local label = text(button, "Label", Theme.Fonts.BodyBold, 13, P.InkSoft)
+	label.Position = UDim2.fromOffset(42, 0)
+	label.Size = UDim2.new(1, -46, 1, 0)
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.Text = def.label
+	row.label = label
+
+	-- How many can be made now, on the icon's corner like a stack count.
+	local count = text(button, "Count", Theme.Fonts.Number, 13, P.GoodLight)
+	count.AnchorPoint = Vector2.new(1, 1)
+	count.Position = UDim2.new(0, 40, 1, 0)
+	count.Size = UDim2.fromOffset(30, 16)
+	count.TextXAlignment = Enum.TextXAlignment.Right
+	count.TextStrokeColor3 = Color3.fromRGB(43, 24, 16)
+	count.TextStrokeTransparency = 0
+	count.ZIndex = button.ZIndex + 3
+	row.count = count
+
+	button.MouseEnter:Connect(function()
+		row.hovered = true
+		refreshRail()
+		Sounds.play("ui.hover")
+	end)
+	button.MouseLeave:Connect(function()
+		row.hovered = false
+		refreshRail()
+	end)
+	button.MouseButton1Click:Connect(function()
+		if category ~= def.id then
+			Sounds.play("ui.tab")
+			setCategory(def.id)
+		end
+	end)
+
+	railRows[def.id] = row
+end
+
+local function drawRailIcons(on)
+	for _, row in pairs(railRows) do
+		if row.item then
+			if on then
+				showItem(row.icon, row.item)
+			else
+				ItemPreview.releaseSlot(row.icon)
+			end
+		end
+	end
+end
+
 -- ---------------------------------------------------------------------------
--- Stations
+-- Sources
 -- ---------------------------------------------------------------------------
 
 local function refreshHeader()
-	-- Tinted toward the station's colour, but kept light: a full-strength
-	-- multiply would sink the parchment slot to near black.
-	stationBadge.ImageColor3 = stationColor(activeStation):Lerp(Color3.new(1, 1, 1), 0.3)
+	for _, child in ipairs(sourceRow:GetChildren()) do
+		if child:IsA("GuiObject") and child ~= withCaption then
+			child:Destroy()
+		end
+	end
 
-	local name = if activeStation then StationConfig.getDisplayName(activeStation) else "By Hand"
-	badgeLetter.Text = if activeStation then string.upper(string.sub(name, 1, 1)) else "H"
-	title.Text = if activeStation then name else "Crafting"
-	subtitle.TextColor3 = P.OnWoodDim
+	for order, id in ipairs(orderedSources(sources)) do
+		local _, label = newChip(sourceRow, id, order, if id == HAND then nil else id)
+		label.Text = StationConfig.getDisplayName(id)
+	end
+
+	local list = orderedSources(sources)
+	if #list == 1 then
+		local hint = text(sourceRow, "Hint", Theme.Fonts.Body, 13, P.OnWoodDim)
+		hint.Size = UDim2.fromOffset(0, 20)
+		hint.AutomaticSize = Enum.AutomaticSize.X
+		hint.LayoutOrder = 99
+		hint.Text = "- stand by a station for more"
+	end
 
 	-- A touch screen has no keys to name: the window's X closes it there.
-	local touch = Responsive.isTouch()
-	if activeStation == nil then
-		subtitle.Text = if touch then "By hand - use a station for more" else "By hand - press E beside a station for more"
-		closeHint.Text = if touch then "Tap X to close" else "B or Esc to close"
-	else
-		subtitle.Text = string.format("At your %s", name)
-		closeHint.Text = if touch then "Tap X to close" else "E or Esc to close"
-	end
+	closeHint.Text = if Responsive.isTouch() then "Tap X to close"
+		elseif openedAtStation then "E or Esc to close"
+		else "B or Esc to close"
 end
 
-local function setStation(stationId)
-	activeStation = stationId
+-- Looks again for stations in range; rebuilds the grid only if that changed.
+local function refreshSources(force)
+	local found = findSources()
+	local key = table.concat(orderedSources(found), ",")
+	if key == sourceKey and not force then
+		return
+	end
+
+	log("sources", key)
+	sources = found
+	sourceKey = key
+	available = RecipeBook.getForStations(sources)
 	refreshHeader()
-	buildList()
-end
-
---[[
-	Is the player still beside the station the window was opened at? The same
-	test the server makes - the station's centre to the root part, against
-	StationConfig.useRange - with a little slack. Hand crafting is beside
-	nothing and always passes. A guess the server confirms on every craft.
-]]
-local function stillAtStation(): boolean
-	if activeStation == nil then
-		return true
-	end
-
-	local def = StationConfig.get(activeStation)
-	local character = player.Character
-	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	if not (def and stationPart and stationPart.Parent and hrp) then
-		return false
-	end
-
-	return (stationPart.Position - hrp.Position).Magnitude <= def.useRange + STATION_SLACK
+	buildGrid()
 end
 
 -- ---------------------------------------------------------------------------
@@ -1365,22 +1414,39 @@ local function fadeShadows(visible, info)
 	end
 end
 
--- `part` is the placed station's part, for a station; nil for hand crafting.
-local function open(stationId, part)
+-- `stationId` is the station whose prompt opened it, or nil for B.
+local function open(stationId)
 	log("open", stationId or "Hand")
 
 	local wasOpen = isOpen
 	isOpen = true
-	stationPart = part
+	openedAtStation = stationId ~= nil
 	screen.Enabled = true
 	fit()
-
 	hideToast()
-	setStation(stationId)
+
+	if not wasOpen then
+		drawRailIcons(true)
+	end
+
+	-- Opened at a station: show everything, starting with what it makes.
+	if stationId then
+		category = RecipeCategories.All
+	end
+	refreshSources(true)
+	if stationId then
+		-- The first of its recipes as drawn, so one you can make if any.
+		for _, recipe in ipairs(shown) do
+			if recipe.station == stationId then
+				selectRecipe(recipe)
+				scrollTo(tiles[recipe.id])
+				break
+			end
+		end
+	end
 
 	if not wasOpen then
 		Sounds.play("ui.open")
-		-- Transparent to the end: the frame art is the panel, not a background.
 		Motion.openPanel(window, 1)
 		fadeShadows(true, Theme.Tween.Open)
 		TweenService:Create(backdrop, Theme.Tween.Open, {
@@ -1397,10 +1463,10 @@ local function close()
 
 	log("close")
 	isOpen = false
-	stationPart = nil
+	openedAtStation = false
 
-	-- Reopening on a filter set a session ago, with no memory of having set
-	-- it, reads as half the recipes having disappeared.
+	-- Reopening on a search typed a session ago reads as half the recipes
+	-- having disappeared.
 	if searchBox.Text ~= "" then
 		searchBox.Text = ""
 	end
@@ -1415,7 +1481,8 @@ local function close()
 		if not isOpen then
 			screen.Enabled = false
 			-- Hand back the live views; the inventory wants them more.
-			clearList()
+			clearGrid()
+			drawRailIcons(false)
 			ItemPreview.releaseSlot(heroIcon)
 		end
 	end)
@@ -1423,21 +1490,10 @@ local function close()
 	MenuState.setOpen(MENU_NAME, false)
 end
 
-local function toggle(stationId, part)
-	if isOpen and stationId == activeStation then
-		close()
-	else
-		open(stationId, part)
-	end
-end
-
 -- ---------------------------------------------------------------------------
 -- Wiring
 -- ---------------------------------------------------------------------------
 
--- The kit's buttons show hover and press themselves, and are never scaled -
--- a stretched texel looks like a mistake - so these only decide what a click
--- does.
 craftButton.MouseButton1Click:Connect(function()
 	if not (selectedRecipe ~= nil and canAfford(selectedRecipe) and batch == nil) then
 		Sounds.play("ui.denied")
@@ -1457,8 +1513,7 @@ closeButton.MouseButton1Click:Connect(function()
 end)
 
 local function stepQuantity(delta)
-	local limit = quantityLimit()
-	local nextValue = math.clamp(quantity + delta, 1, limit)
+	local nextValue = math.clamp(quantity + delta, 1, quantityLimit())
 	if nextValue == quantity then
 		Sounds.play("ui.denied")
 		return
@@ -1485,7 +1540,7 @@ filterChip.MouseButton1Click:Connect(function()
 	craftableOnly = not craftableOnly
 	Sounds.play("ui.tab")
 	refreshFilterChip()
-	buildList()
+	buildGrid()
 end)
 
 clearSearch.MouseButton1Click:Connect(function()
@@ -1506,8 +1561,7 @@ searchBox.FocusLost:Connect(function(enterPressed)
 	end
 end)
 
--- Rebuilt on every keystroke: a station's list is a few dozen rows at most,
--- the same work a tab change already does.
+-- A search looks through every tab: typing jumps to All.
 searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 	clearSearch.Visible = searchBox.Text ~= ""
 
@@ -1516,7 +1570,12 @@ searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 		return
 	end
 	searchQuery = query
-	buildList()
+	if query ~= "" then
+		category = RecipeCategories.All
+	end
+	if isOpen then
+		buildGrid()
+	end
 end)
 
 -- Clicking the dimmed area outside the window closes it. The window is drawn
@@ -1528,7 +1587,7 @@ backdrop.InputBegan:Connect(function(input)
 	end
 end)
 
--- TouchControls' Craft button: hand recipes, as B opens.
+-- TouchControls' Craft button, as B.
 MenuState.OpenRequested:Connect(function(name)
 	if name == MENU_NAME and not isOpen then
 		open(nil)
@@ -1552,6 +1611,8 @@ InventoryMirror.onChanged(function(snapshot)
 	end
 
 	if isOpen then
+		paintTiles()
+		refreshRail()
 		refreshDetail()
 	end
 end)
@@ -1563,13 +1624,16 @@ UserInputService.InputBegan:Connect(function(input, processed)
 
 	local key = input.KeyCode
 	if key == Enum.KeyCode.B then
-		-- Hand recipes only. From a station's window it switches to them.
-		toggle(nil)
+		if isOpen then
+			close()
+		else
+			open(nil)
+		end
 	elseif not isOpen then
 		return
 	elseif key == Enum.KeyCode.Escape then
 		close()
-	elseif key == Enum.KeyCode.E and activeStation then
+	elseif key == Enum.KeyCode.E and openedAtStation then
 		-- E opened it, so E shuts it. The station's prompt hears this same
 		-- press, in no fixed order; `closedAt` keeps it from reopening.
 		closedAt = os.clock()
@@ -1582,10 +1646,10 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 --[[
-	E beside a placed station - its prompt - opens the window on that station,
-	and E again shuts it. The prompt carries the station id as an attribute,
-	which keeps this generic: a new station type needs no case here. Storage
-	stations are ChestClient's.
+	E beside a placed station - its prompt - opens the window, and E again
+	shuts it. The prompt carries the station id as an attribute, which keeps
+	this generic: a new station type needs no case here. Storage stations are
+	ChestClient's.
 ]]
 ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeringPlayer)
 	if triggeringPlayer ~= player then
@@ -1605,8 +1669,11 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeringPlayer
 		return
 	end
 
-	local part = prompt.Parent
-	toggle(stationId, if part and part:IsA("BasePart") then part else nil)
+	if isOpen then
+		close()
+	else
+		open(stationId)
+	end
 end)
 
 -- Two full-screen menus at once is never what anyone wants; the pause menu
@@ -1617,42 +1684,23 @@ MenuState.Changed:Connect(function(name, opened)
 	end
 end)
 
--- The tutorial guide coming or going changes the room the window has.
-playerGui.ChildAdded:Connect(function(child)
-	if child.Name == "TutorialGuide" and child:IsA("ScreenGui") then
-		child:GetPropertyChangedSignal("Enabled"):Connect(function()
-			if isOpen then
-				fit()
-			end
-		end)
-	end
-end)
-local existingGuide = playerGui:FindFirstChild("TutorialGuide")
-if existingGuide then
-	existingGuide:GetPropertyChangedSignal("Enabled"):Connect(function()
-		if isOpen then
-			fit()
-		end
-	end)
-end
 
--- While open: walked away from the station, or a batch that stopped hearing
--- back from the server.
+-- While open: stations coming into or going out of range, and a batch that
+-- stopped hearing back from the server.
 task.spawn(function()
 	while true do
 		task.wait(WATCH_INTERVAL)
 
 		if isOpen then
-			if not stillAtStation() then
-				close()
-			elseif batch and os.clock() - batch.sentAt > CRAFT_TIMEOUT then
+			refreshSources(false)
+			if batch and os.clock() - batch.sentAt > CRAFT_TIMEOUT then
 				finishBatch("Crafting stopped - no answer from the server", "bad")
 			end
 		end
 	end
 end)
 
--- The list itself is built when the window opens, not here: rows take live
+-- The grid itself is built when the window opens, not here: tiles take live
 -- item views from ItemPreview's shared cap, and a closed window holding them
 -- would starve the inventory.
 refreshFilterChip()

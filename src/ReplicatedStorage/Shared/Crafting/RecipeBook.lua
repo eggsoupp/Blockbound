@@ -170,6 +170,23 @@ function RecipeBook.getForStation(stationId)
 	return recipesByStation[stationId or StationConfig.HandStation] or {}
 end
 
+--[[
+	Every recipe usable with any of a set of stations, in book order:
+	`sources` is { [stationId] = true }, with StationConfig.HandStation for
+	the recipes that need no station. The crafting window passes the hand
+	plus every station the player is standing beside.
+]]
+function RecipeBook.getForStations(sources)
+	ensureBuilt()
+	local list = {}
+	for _, recipe in ipairs(orderedRecipes) do
+		if sources[recipe.station or StationConfig.HandStation] then
+			table.insert(list, recipe)
+		end
+	end
+	return list
+end
+
 function RecipeBook.getStats()
 	ensureBuilt()
 

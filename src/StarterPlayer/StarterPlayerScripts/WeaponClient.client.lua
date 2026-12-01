@@ -317,7 +317,7 @@ if player.Character then watchCharacter(player.Character) end
 -- ---------------------------------------------------------------------------
 
 --[[
-	Q, or the touch DASH button (it bumps the TouchDash attribute), dashes the
+	R, or the touch DASH button (it bumps the TouchDash attribute), dashes the
 	way the character is moving, or the way it faces when standing still. Only
 	with charges from worn gear: GearService mirrors them into DashCharges
 	(Leather Boots give one). Each spent charge refills on its own.
@@ -334,7 +334,7 @@ local DASH = {
 	time = 0.2,
 	recharge = 1.5,
 	clipSpeed = 1.3,
-	key = Enum.KeyCode.Q,
+	key = Enum.KeyCode.R, -- Q is the camera (FirstPerson)
 }
 
 local refills = {} -- os.clock() at which each spent charge is back

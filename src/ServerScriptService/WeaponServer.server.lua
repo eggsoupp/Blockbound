@@ -12,6 +12,7 @@ local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
 local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
 local GearService = require(ServerScriptService:WaitForChild("GearService"))
+local AccessoryService = require(ServerScriptService:WaitForChild("Accessories"):WaitForChild("AccessoryService"))
 local WeaponShotService = require(ServerScriptService:WaitForChild("WeaponShotService"))
 local WeaponShots = require(Shared.Combat:WaitForChild("WeaponShots"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
@@ -146,12 +147,18 @@ local function strike(player, stats, step, hitModels, remaining)
 
 	-- Weapon damage gear (a Battle Ring) applies here, at the moment of the hit.
 	local damage = math.max(1, math.floor(stats.damage * step.damage * GearService.weaponMultiplier(player) + 0.5))
+	-- A critical (accessories: critChance) doubles the whole blow.
+	local critical = AccessoryService.rollCrit(player)
+	if critical then
+		damage *= 2
+	end
 
 	for i = 1, math.min(#found, remaining) do
 		local model = found[i].model
 		hitModels[model] = true
 		local name = EnemyService.describe(model)
 		local alive = EnemyService.damage(model, damage, player)
+		AccessoryService.weaponHit(player, model, damage, alive, critical)
 
 		Profiler.count("Weapon.hit")
 		if not alive then
@@ -281,6 +288,8 @@ WeaponInput.OnServerEvent:Connect(function(player, tool, down)
 	lastPressAt[player] = now
 	-- Unequipping and re-equipping cannot bypass an attack's recovery.
 	if not state.combo.busy and now < (nextAttackAt[player] or 0) then return end
+	-- Attack speed from accessories, read fresh on every press.
+	state.combo.speed = SwordCombo.speedFor(stats) * AccessoryService.attackSpeed(player)
 	state.down = true
 	if state.ready then state.combo:press() else state.pending = true end
 end)

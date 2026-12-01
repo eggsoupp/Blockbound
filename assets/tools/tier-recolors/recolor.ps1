@@ -26,6 +26,8 @@ $swordLight = '207,159,94'; $swordMid = '194,153,97'; $swordDark = '176,140,92'
 $steelLight = '171,167,163'; $steelMid = '152,144,140'; $steelDark = '132,125,122'
 # Steel hammer: three greys (head).
 $hammerLight = '173,164,163'; $hammerMid = '145,137,135'; $hammerDark = '116,108,106'
+# Wooden axe: three tans (head), one brown (haft); the rest is binding.
+$axeLight = '207,159,94'; $axeMid = '176,138,90'; $axeDark = '176,140,92'
 
 $jobs = @(
 	# Stone block a6a5a5 / 8c8b8b, cobblestone 635f5a: darker and flatter than
@@ -35,6 +37,9 @@ $jobs = @(
 	@{ Item = 'VoidPickaxe'; Source = 'woodenPickaxe'; Map = @{ $pickLight = '160,112,230'; $pickMid = '106,54,176'; $pickDark = '61,29,107'; $pickHandle = '34,20,48' } }
 	# Frost head on a gold haft.
 	@{ Item = 'SkybreakerPick'; Source = 'woodenPickaxe'; Map = @{ $pickLight = '200,236,255'; $pickMid = '138,200,240'; $pickDark = '74,138,192'; $pickHandle = '190,140,40' } }
+
+	# The Wood Axe (cozy woodenAxe) with the Stone Pickaxe's greys on the head.
+	@{ Item = 'StoneAxe'; Source = 'woodenAxe'; Map = @{ $axeLight = '150,149,147'; $axeMid = '127,125,122'; $axeDark = '99,95,90' } }
 
 	@{ Item = 'StoneSword'; Source = 'woodenSword'; Map = @{ $swordLight = '150,149,147'; $swordMid = '127,125,122'; $swordDark = '99,95,90' } }
 	@{ Item = 'MythrilSword'; Source = 'steelSword'; Map = @{ $steelLight = '120,228,190'; $steelMid = '78,200,160'; $steelDark = '48,160,124' } }

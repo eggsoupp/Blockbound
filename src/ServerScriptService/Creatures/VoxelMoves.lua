@@ -162,6 +162,7 @@ function VoxelMoves.hit(entry, players: { Player }, damage: number, opts)
 			if style and player.Character then
 				VoxelMoves.fx("afflict", player.Character, style, ticks * interval)
 			end
+			CreatureKit.afflict(player, style, ticks * interval)
 			for i = 1, ticks do
 				task.delay(i * interval, function()
 					local humanoid = player.Parent and player.Character and player.Character:FindFirstChildOfClass("Humanoid")

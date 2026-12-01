@@ -202,7 +202,7 @@ def main():
         # A three-pose contact sheet reconstructed from delivered GLB bytes.
         sheet=Image.new('RGB',(1800,520),(13,19,28));draw=ImageDraw.Draw(sheet)
         for i,(label,clip,t) in enumerate([('REST / BIND',None,0),('FLAP / MID-STROKE','Flap',.3),('FOLD / END','Fold',.8)]):
-            im=bw.render(exported_meshes(doc,acc,clip,t),(600,470),bounds=([-85,-60],[85,40]));sheet.paste(im,(i*600,40))
+            im=bw.render(exported_meshes(doc,acc,clip,t),(600,470),bounds=([-108,-65],[108,48]));sheet.paste(im,(i*600,40))
             draw.text((i*600+20,8),label,font=bw.font(21,True),fill=(224,231,239))
         sheet.save(ROOT/'previews'/f'{name}_rig_check.png')
         report['models'][name]={'joints':len(vox),'triangles':total,'bind_max_error':maxerr,'surface_area_max_error':areaerr,'animations':['Flap','Fold']}
@@ -212,7 +212,7 @@ def main():
     for t in np.linspace(0,1.2,24,endpoint=False):
         canvas=Image.new('RGB',(1280,640),(12,17,27));d=ImageDraw.Draw(canvas)
         for i,(name,(doc,acc)) in enumerate(glbs.items()):
-            im=bw.render(exported_meshes(doc,acc,'Flap',t),(320,278),bounds=([-85,-60],[85,40]))
+            im=bw.render(exported_meshes(doc,acc,'Flap',t),(320,278),bounds=([-108,-65],[108,48]))
             x=(i%4)*320;y=(i//4)*320+35;canvas.paste(im,(x,y));d.text((x+13,y-26),name.replace('Wings',' Wings'),font=bw.font(19,True),fill=(226,231,237))
         d.text((985,420),'EXPORTED GLB RIGS',font=bw.font(18,True),fill=(233,216,172))
         d.text((985,452),'24 frames / 1.2s loop',font=bw.font(16),fill=(158,177,196))

@@ -57,7 +57,7 @@ Request.OnServerEvent:Connect(function(player,action,value)
    if name~='ScrollChest' or count<1 then return end
    local pool={}
    for _,aspect in ipairs(Config.names()) do
-    if not Loadout.owns(player,aspect) then table.insert(pool,aspect) end
+    if Config.rollable(aspect) and not Loadout.owns(player,aspect) then table.insert(pool,aspect) end
    end
    if #pool==0 then Feedback.tell(player,'You already own every aspect. Your chest was kept.','bad');return end
    local record={ability=pool[random:NextInteger(1,#pool)]}

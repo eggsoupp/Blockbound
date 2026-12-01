@@ -12,7 +12,8 @@
 	  Landform.geographyAt(x, z)  -> continent, ranges, basin, for BiomeLayout
 	  Landform.detail(bx, bz)     -> per-block roughness, -1..1
 	  Landform.compose(bx, bz, ...) -> land, waterTop, mountain, shoreLevel,
-	                                   face, bankMix, lakeLevel, lakeReach, stone
+	                                   face, bankMix, lakeLevel, lakeReach, stone,
+	                                   lakeAbove
 
 	WHERE THIS SITS
 
@@ -88,6 +89,7 @@ local RIVER_BANK_WIDTH = LandformConfig.RiverBankWidth
 local RIVER_DRAINAGE_BIAS = LandformConfig.RiverDrainageBias
 local RIVER_FREEBOARD = LandformConfig.RiverFreeboardBlocks
 local SEA_LEVEL = LandformConfig.SeaLevel
+local SPAWN_DRY_HEIGHT = LandformConfig.SpawnDryHeightBlocks
 local RIVER_DEPTH_HIGH = LandformConfig.RiverDepthHigh
 local RIVER_DEPTH_LOW = LandformConfig.RiverDepthLow
 local RIVER_MAX_LAND = LandformConfig.RiverMaxLandHeight
@@ -1552,7 +1554,7 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 	-- veto on the water: the starting area is dry because it is high.
 	local guarantee = 1 - profile.waterAllowed
 	if guarantee > 0 then
-		local dry = SEA_LEVEL + 3
+		local dry = SEA_LEVEL + SPAWN_DRY_HEIGHT
 		if land < dry then
 			land += (dry - land) * guarantee
 		end
@@ -1623,12 +1625,16 @@ function Landform.compose(bx, bz, continent, ranges, ridge, hills, riverness, ba
 		shoreLevel = waterTop
 	end
 
+	-- A lake standing above this column's ground, inside its outline or just
+	-- past it (an infection can sink the rim): see BiomeMap's nearWater.
+	local lakeAbove = lakeLevel > 0 and lakeLevel >= land
+
 	if lakeShape <= 0 then
 		lakeLevel = 0
 		lakeReach = 0
 	end
 
-	return land, waterTop, mountain, shoreLevel, face, bankMix, lakeLevel, lakeReach, stone
+	return land, waterTop, mountain, shoreLevel, face, bankMix, lakeLevel, lakeReach, stone, lakeAbove
 end
 
 -- Drops the memoised cell grids. They are pure functions of position and the

@@ -181,6 +181,21 @@ function TerrainWater.applyLook()
 	TerrainVoxels.WaterWaveSpeed = waterLook.WaveSpeed
 end
 
+--[[
+	Is the block cell (blockX, by, blockZ) water? From the chunk data, not a
+	raycast: a ray that starts inside Terrain water does not hit it, so a
+	check cast from just above a sea bed missed every sea deeper than the
+	ray. False for a chunk that is not loaded.
+]]
+function TerrainWater.isWaterAt(blockX, by, blockZ)
+	local cx, cz, bx, bz = TerrainGrid.blockToChunkLocal(blockX, blockZ)
+	local data = ChunkData.chunks[TerrainGrid.chunkKey(cx, cz)]
+	if not data or not data.waterTop then
+		return false
+	end
+	return isWaterCell(data, cellOf(bx, bz), by)
+end
+
 TerrainWater.syncChunkWater = syncChunkWater
 TerrainWater.syncColumnWater = syncColumnWater
 TerrainWater.clearChunkWater = clearChunkWater

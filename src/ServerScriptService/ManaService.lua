@@ -83,6 +83,9 @@ end
 local function refresh(player: Player)
 	local entry = poolFor(player)
 	local now = os.clock()
+	-- Gear can quicken the flow (`buffs.manaRegen`, per second).
+	local rate = REGEN + GearService.get(player).manaRegen
+	entry.rate = rate
 
 	-- Gear changed the size of the pool. It keeps its FRACTION, like the health
 	-- bar does, so taking an amulet off and on again is never a free refill.
@@ -97,7 +100,7 @@ local function refresh(player: Player)
 	if CombatService.isInvulnerable(player) then
 		entry.mana = max
 	elseif entry.mana < max then
-		entry.mana = math.min(max, entry.mana + (now - entry.at) * REGEN)
+		entry.mana = math.min(max, entry.mana + (now - entry.at) * rate)
 	end
 
 	entry.at = now
@@ -113,7 +116,7 @@ end
 ]]
 local function push(player: Player)
 	local entry = refresh(player)
-	ManaChanged:FireClient(player, entry.mana, entry.max, REGEN)
+	ManaChanged:FireClient(player, entry.mana, entry.max, entry.rate or REGEN)
 end
 
 function ManaService.get(player: Player): (number, number)
@@ -150,6 +153,16 @@ function ManaService.spend(player: Player, cost: number?): boolean
 	entry.mana -= cost
 	push(player)
 	return true
+end
+
+-- Gives back up to `amount` mana (a kill with the Lich Phylactery, say).
+function ManaService.restore(player: Player, amount: number)
+	local entry = refresh(player)
+	if entry.mana >= entry.max or not (amount > 0) then
+		return
+	end
+	entry.mana = math.min(entry.max, entry.mana + amount)
+	push(player)
 end
 
 function ManaService.refill(player: Player)

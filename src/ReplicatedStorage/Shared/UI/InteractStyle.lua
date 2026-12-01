@@ -76,6 +76,16 @@ InteractStyle.Fonts = {
 	range    studs within which the ring and header are drawn
 	header   { icon = text or "image:<id>", title, color }
 ]]
+-- The reference's plain "Interact" NPC: white, cooled a little. Every ring
+-- but the wish's.
+local WHITE_RING = {
+	deep = Color3.fromRGB(196, 222, 255),
+	main = Color3.fromRGB(240, 248, 255),
+	light = Color3.fromRGB(255, 255, 255),
+	edge = Color3.fromRGB(150, 206, 255),
+	fill = Color3.fromRGB(230, 242, 255),
+}
+
 InteractStyle.Kinds = {
 	-- The reference's quest giver: gold band, cyan rim.
 	wish = {
@@ -91,29 +101,23 @@ InteractStyle.Kinds = {
 		range = 110,
 		header = { icon = "image:Star", title = "WISH", color = Color3.fromRGB(255, 214, 92) },
 	},
-	-- The reference's shop: green.
+	-- Every ring but the wish's is plain white (WHITE_RING); only the header
+	-- says what a landmark is.
 	shop = {
-		ring = {
-			deep = Color3.fromRGB(88, 222, 64),
-			main = Color3.fromRGB(160, 250, 110),
-			light = Color3.fromRGB(220, 255, 196),
-			edge = Color3.fromRGB(196, 255, 176),
-			fill = Color3.fromRGB(120, 240, 96),
-		},
+		ring = WHITE_RING,
 		range = 110,
 		header = { icon = "$", title = "SHOP", color = Color3.fromRGB(84, 220, 70) },
 	},
-	-- The reference's plain "Interact" NPC: white, cooled a little.
 	notice = {
-		ring = {
-			deep = Color3.fromRGB(196, 222, 255),
-			main = Color3.fromRGB(240, 248, 255),
-			light = Color3.fromRGB(255, 255, 255),
-			edge = Color3.fromRGB(150, 206, 255),
-			fill = Color3.fromRGB(230, 242, 255),
-		},
+		ring = WHITE_RING,
 		range = 110,
 		header = { icon = "!", title = "NEWS", color = Color3.fromRGB(120, 196, 255) },
+	},
+	-- The Shopkeeper, who buys and sells for coins (an amber header).
+	trader = {
+		ring = WHITE_RING,
+		range = 110,
+		header = { icon = "$", title = "TRADE", color = Color3.fromRGB(255, 190, 70) },
 	},
 	-- Text only.
 	station = {},

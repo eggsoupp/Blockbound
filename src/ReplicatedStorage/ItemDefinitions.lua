@@ -299,6 +299,7 @@ local ItemDefinitions = {
 		description = "A heavy stone pickaxe that mines faster than copper.",
 		rarity = "Common",
 		maxStack = 1,
+		iconRoll = 12,
 		classification = "Pickaxe",
 		value = 10,
 		miningSpeed = 1.40,
@@ -332,12 +333,12 @@ local ItemDefinitions = {
   description = "Select in your hotbar and click to open. Drops one random unowned ability scroll, visible only to you.",
  },
 	HealthPotion = {
-		displayName = "Health Potion",
+		displayName = "Healing Potion",
 		sprite = "potion_red",
 		icon = "rbxassetid://3000000011",
-		description = "A bottle of red medicinal tonic.",
+		description = "A round flask of red tonic. Select it and click to drink: restores 80 health. Potion Sickness: 1 min.",
 		rarity = "Common",
-		maxStack = 20,
+		maxStack = 30,
 		classification = "Consumable",
 		value = 15,
 	},
@@ -345,9 +346,9 @@ local ItemDefinitions = {
 		displayName = "Mana Potion",
 		sprite = "potion_blue",
 		icon = "rbxassetid://3000000012",
-		description = "A bottle of concentrated blue magical essence.",
+		description = "A round flask of blue essence. Select it and click to drink: restores 60 mana. Mana Sickness: 30 s.",
 		rarity = "Common",
-		maxStack = 20,
+		maxStack = 30,
 		classification = "Consumable",
 		value = 15,
 	},
@@ -549,7 +550,7 @@ local ItemDefinitions = {
 		maxStack = 1,
 		classification = "Armor",
 		value = 40,
-		buffs = { defense = 5 },
+		buffs = { defense = 10 },
 	},
 	IronArmor = {
 		displayName = "Iron Armor",
@@ -560,7 +561,7 @@ local ItemDefinitions = {
 		maxStack = 1,
 		classification = "Armor",
 		value = 120,
-		buffs = { defense = 15 },
+		buffs = { defense = 25 },
 	},
 
 	-- === Accessories ===
@@ -569,7 +570,7 @@ local ItemDefinitions = {
 	-- twice gives its bonus twice - see GearService, which reads `buffs`:
 	--   maxHealth / maxMana             flat amounts
 	--   abilityDamage / weaponDamage    fractions: 0.15 is +15%
-	--   dash                            dash charges on Q (Leather Boots)
+	--   dash                            dash charges on R (Leather Boots)
 	--   flight                          seconds of flight per take-off (FlightClient)
 	--   infiniteFlight                  above 0: flight with no wings and no limit (DevFlight)
 	-- `gearGroup` names a kind only one of may be worn at a time - "Wings":
@@ -764,6 +765,7 @@ local ItemDefinitions = {
 		description = "A powerful mythril pickaxe made for the deep rock.",
 		rarity = "Epic",
 		maxStack = 1,
+		iconRoll = 12,
 		classification = "Pickaxe",
 		value = 140,
 		miningSpeed = 3.60,
@@ -775,6 +777,7 @@ local ItemDefinitions = {
 		description = "A pickaxe shaped around void crystals, built for the toughest deposits.",
 		rarity = "Legendary",
 		maxStack = 1,
+		iconRoll = 12,
 		classification = "Pickaxe",
 		value = 400,
 		miningSpeed = 5.00,
@@ -1383,6 +1386,7 @@ local ItemDefinitions = {
 		description = "A celestial pickaxe with exceptional mining speed and power.",
 		rarity = "Legendary",
 		maxStack = 1,
+		iconRoll = 12,
 		classification = "Pickaxe",
 		value = 250,
 		buffs = { breakRadius = 1 },
@@ -1406,9 +1410,13 @@ local ItemDefinitions = {
 		description = "A heavy hammer with a head shaped like a rising flame.",
 		rarity = "Epic",
 		maxStack = 1,
-		classification = "Tool",
+		-- A hammer to fight with, like the other hammers ("Tool" made it an axe
+		-- that chopped trees). Its model is the Steel Hammer, fire-coloured.
+		classification = "Weapon",
+		weaponClass = "HeavySword",
+		weaponSubclass = "Hammer",
 		value = 180,
-		buffs = { fireDamage = 10 },
+		buffs = { damage = 20, attackSpeed = -0.2, fireDamage = 10 },
 		dropOnly = true,
 	},
 
@@ -2944,12 +2952,13 @@ ItemDefinitions.GillsPotion = {
 
 ItemDefinitions.GoldArmor = {
 	displayName = "Gold Armor",
-	description = "A suit of gold plates.",
+	description = "A suit of gold plates. Enough to stand in the Hallow, the Crimson or the Corruption.",
 	rarity = "Rare",
 	classification = "Armor",
 	maxStack = 1,
 	sprite = "armor_gold",
-	catalogOnly = true,
+	value = 300,
+	buffs = { defense = 45 },
 }
 
 ItemDefinitions.GoldBoots = {
@@ -3084,22 +3093,22 @@ ItemDefinitions.Grapes = {
 
 ItemDefinitions.GreaterHealingPotion = {
 	displayName = "Greater Healing Potion",
-	description = "A large bottle of concentrated red tonic.",
+	description = "A conical flask of deep red tonic. Select it and click to drink: restores 140 health. Potion Sickness: 1 min.",
 	rarity = "Rare",
 	classification = "Consumable",
-	maxStack = 99,
+	maxStack = 30,
+	value = 45,
 	sprite = "potion_healing_greater",
-	catalogOnly = true,
 }
 
 ItemDefinitions.GreaterManaPotion = {
 	displayName = "Greater Mana Potion",
-	description = "A large bottle of concentrated blue essence.",
+	description = "A conical flask of deep blue essence. Select it and click to drink: restores 100 mana. Mana Sickness: 30 s.",
 	rarity = "Rare",
 	classification = "Consumable",
-	maxStack = 99,
+	maxStack = 30,
+	value = 45,
 	sprite = "potion_mana_greater",
-	catalogOnly = true,
 }
 
 ItemDefinitions.GreenCape = {
@@ -3552,7 +3561,7 @@ ItemDefinitions.LeafWings = {
 
 ItemDefinitions.LeatherBoots = {
 	displayName = "Leather Boots",
-	description = "Light boots with reinforced soles. Worn, they let you dash: press Q.",
+	description = "Light boots with reinforced soles. Worn, they let you dash: press R.",
 	rarity = "Common",
 	classification = "Accessory",
 	maxStack = 1,
@@ -3593,22 +3602,22 @@ ItemDefinitions.Lens = {
 
 ItemDefinitions.LesserHealingPotion = {
 	displayName = "Lesser Healing Potion",
-	description = "A small vial of mild red tonic.",
+	description = "A slim vial of mild red tonic. Select it and click to drink: restores 40 health. Potion Sickness: 1 min.",
 	rarity = "Common",
 	classification = "Consumable",
-	maxStack = 99,
+	maxStack = 30,
+	value = 8,
 	sprite = "potion_healing_lesser",
-	catalogOnly = true,
 }
 
 ItemDefinitions.LesserManaPotion = {
 	displayName = "Lesser Mana Potion",
-	description = "A small vial of pale blue essence.",
+	description = "A slim vial of pale blue essence. Select it and click to drink: restores 30 mana. Mana Sickness: 30 s.",
 	rarity = "Common",
 	classification = "Consumable",
-	maxStack = 99,
+	maxStack = 30,
+	value = 8,
 	sprite = "potion_mana_lesser",
-	catalogOnly = true,
 }
 
 ItemDefinitions.LifeCrystal = {
@@ -3871,12 +3880,13 @@ ItemDefinitions.MushroomGlowing = {
 
 ItemDefinitions.MythrilArmor = {
 	displayName = "Mythril Armor",
-	description = "A suit of mythril plates.",
+	description = "A suit of mythril plates, for the deepest and hottest places.",
 	rarity = "Epic",
 	classification = "Armor",
 	maxStack = 1,
 	sprite = "armor_mythril",
-	catalogOnly = true,
+	value = 600,
+	buffs = { defense = 75 },
 }
 
 ItemDefinitions.MythrilGreaves = {
@@ -4666,12 +4676,22 @@ ItemDefinitions.SunCharm = {
 
 ItemDefinitions.SuperHealingPotion = {
 	displayName = "Super Healing Potion",
-	description = "A brilliant red tonic in an ornate bottle.",
+	description = "A glowing red tonic in an ornate bottle. Select it and click to drink: restores 220 health. Potion Sickness: 1 min.",
 	rarity = "Epic",
 	classification = "Consumable",
-	maxStack = 99,
+	maxStack = 30,
+	value = 120,
 	sprite = "potion_healing_super",
-	catalogOnly = true,
+}
+
+ItemDefinitions.SuperManaPotion = {
+	displayName = "Super Mana Potion",
+	description = "A glowing violet essence in an ornate bottle. Select it and click to drink: restores 160 mana. Mana Sickness: 30 s.",
+	rarity = "Epic",
+	classification = "Consumable",
+	maxStack = 30,
+	value = 120,
+	sprite = "potion_mana_super",
 }
 
 ItemDefinitions.SuspiciousEye = {
@@ -5134,6 +5154,34 @@ do
 			sprite = entry.sprite or (previous and previous.sprite) or nil,
 			decor = true,
 		}
+	end
+end
+
+--[[
+	Accessories (Shared.Accessories.AccessoryCatalog): one row there is the
+	item. It merges into an entry of the same name, so an older accessory keeps
+	its `look`, and an atlas icon that was catalog-only becomes real.
+]]
+do
+	local Shared = script.Parent:WaitForChild("Shared")
+	local AccessoryCatalog = require(Shared:WaitForChild("Accessories"):WaitForChild("AccessoryCatalog"))
+	for _, entry in ipairs(AccessoryCatalog.Entries) do
+		local item = ItemDefinitions[entry.id] or {}
+		ItemDefinitions[entry.id] = item
+		item.displayName = entry.name
+		item.description = entry.text
+		item.rarity = entry.rarity
+		item.classification = "Accessory"
+		item.maxStack = 1
+		item.value = entry.value or item.value
+		item.sprite = entry.sprite or item.sprite
+		item.buffs = entry.buffs
+		item.dayBuffs = entry.dayBuffs
+		item.nightBuffs = entry.nightBuffs
+		item.effects = entry.effects
+		item.gearGroup = entry.gearGroup or item.gearGroup
+		item.accessoryTier = entry.tier
+		item.catalogOnly = nil
 	end
 end
 

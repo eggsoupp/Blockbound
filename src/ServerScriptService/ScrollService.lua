@@ -387,6 +387,10 @@ local function ensurePrompt(instance: Instance, anchor: BasePart, abilityName: s
 	prompt.RequiresLineOfSight = false
 	prompt.MaxActivationDistance = REACH
 	prompt.Enabled = true
+	-- Drawn by InteractClient (ground ring + label), never Roblox's own.
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt:SetAttribute("InteractKind", "scroll")
+	CollectionService:AddTag(prompt, "Interact")
 
 	return prompt
 end

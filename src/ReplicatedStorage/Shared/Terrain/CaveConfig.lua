@@ -6,7 +6,8 @@
 	how each biome flavours them. CaveMap reads this and TerrainManager carves
 	what it says. Nothing in here is code - a biome's caves change by editing
 	its profile. What grows in a cave is CaveDecorConfig; what ore shows on its
-	walls is OreConfig.CaveExposure.
+	walls is OreConfig.CaveExposure; the cave biomes (Glowshroom Grotto, Magma
+	Depths ...) that take over some caves are CaveBiomeConfig.
 
 	FOUR KINDS OF CAVE
 
@@ -410,7 +411,7 @@ CaveConfig.Categories = {
 		CellBlocks = 448,
 		Chance = 0.38,
 		MaxExtentBlocks = 150,
-		HubDepthSpread = 70,
+		HubDepthSpread = 126,
 
 		Epicentres = { min = 2, max = 4 },
 		-- Horizontal distance between neighbouring chambers.
@@ -444,7 +445,7 @@ CaveConfig.Categories = {
 		CellBlocks = 624,
 		Chance = 0.36,
 		MaxExtentBlocks = 230,
-		HubDepthSpread = 60,
+		HubDepthSpread = 115,
 
 		-- The hall is this many overlapping lobes in a wandering line.
 		Lobes = { min = 3, max = 6 },
@@ -484,6 +485,14 @@ CaveConfig.CategoryOrder = { "Small", "Large", "Network", "Colossal" }
 -- BIOME PROFILES
 -- ===========================================================================
 
+--[[
+	DEPTH. The deep bands reach most of the way to the bedrock margin: with
+	the surface near 50 the floor limit is about 200 blocks down, and the
+	rarest ores (OreConfig, minDepth 128 and 152) and the deep cave biomes
+	(CaveBiomeConfig, Magma Depths from 100, the Geode from 110) live down
+	there. A hub never sits closer to the bedrock than its category's room
+	(CaveMap HUB_ROOM), whatever these say.
+]]
 CaveConfig.Default = {
 	smallFrequency = 1.0,
 	networkFrequency = 1.0,
@@ -492,9 +501,9 @@ CaveConfig.Default = {
 	depth = {
 		small = { min = 5, max = 30 },
 		network = { min = 10, max = 28 },
-		networkEnd = { min = 34, max = 130 },
-		large = { min = 30, max = 100 },
-		colossal = { min = 58, max = 125 },
+		networkEnd = { min = 40, max = 150 },
+		large = { min = 34, max = 160 },
+		colossal = { min = 70, max = 185 },
 	},
 	tunnelRadius = { min = 1.6, max = 2.4 },
 	wideRadius = { min = 2.9, max = 4.2 },
@@ -540,7 +549,7 @@ CaveConfig.Biomes = {
 		smallFrequency = 0.9,
 		largeFrequency = 1.1,
 		colossalFrequency = 1.15,
-		depth = { small = { min = 8, max = 32 }, large = { min = 34, max = 104 } },
+		depth = { small = { min = 8, max = 32 }, large = { min = 38, max = 164 } },
 		tunnelRadius = { min = 1.8, max = 2.6 },
 		wideRadius = { min = 3.2, max = 4.6 },
 		passageRadius = { min = 3.0, max = 4.0 },
@@ -566,7 +575,7 @@ CaveConfig.Biomes = {
 	Snow = {
 		smallFrequency = 0.85,
 		largeFrequency = 0.9,
-		depth = { small = { min = 6, max = 30 }, large = { min = 32, max = 100 } },
+		depth = { small = { min = 6, max = 30 }, large = { min = 36, max = 160 } },
 		tunnelRadius = { min = 1.6, max = 2.2 },
 		passageRadius = { min = 2.5, max = 3.4 },
 		chamberRadius = { min = 7, max = 10 },
@@ -588,7 +597,7 @@ CaveConfig.Biomes = {
 	-- Smooth, tall, elegant domes in the biome's own stone.
 	Hallow = {
 		smallFrequency = 0.9,
-		depth = { small = { min = 6, max = 30 }, large = { min = 30, max = 96 } },
+		depth = { small = { min = 6, max = 30 }, large = { min = 34, max = 156 } },
 		tunnelRadius = { min = 1.7, max = 2.4 },
 		passageRadius = { min = 2.8, max = 3.8 },
 		chamberFlatten = 0.9,
@@ -612,7 +621,7 @@ CaveConfig.Biomes = {
 		networkFrequency = 1.2,
 		largeFrequency = 1.3,
 		colossalFrequency = 1.2,
-		depth = { small = { min = 6, max = 32 }, large = { min = 30, max = 110 } },
+		depth = { small = { min = 6, max = 32 }, large = { min = 34, max = 170 } },
 		tunnelRadius = { min = 1.6, max = 2.6 },
 		passageRadius = { min = 2.6, max = 3.8 },
 		roomRadius = { min = 4, max = 6 },
@@ -636,7 +645,7 @@ CaveConfig.Biomes = {
 		networkFrequency = 1.2,
 		largeFrequency = 1.3,
 		colossalFrequency = 1.2,
-		depth = { small = { min = 6, max = 32 }, large = { min = 30, max = 110 } },
+		depth = { small = { min = 6, max = 32 }, large = { min = 34, max = 170 } },
 		tunnelRadius = { min = 1.7, max = 2.7 },
 		wideRadius = { min = 3.2, max = 4.6 },
 		passageRadius = { min = 2.8, max = 4.0 },
@@ -656,14 +665,13 @@ CaveConfig.Biomes = {
 		},
 	},
 
-	-- Wet ground above, so fewer caves and fewer mouths; the thicker cover
-	-- under water is global.
+	-- Legacy: no world generates Swamp any more (BiomeConfig.Legacy).
 	Swamp = {
 		smallFrequency = 0.7,
 		networkFrequency = 0.7,
 		largeFrequency = 0.6,
 		colossalFrequency = 0.6,
-		depth = { small = { min = 8, max = 28 }, large = { min = 32, max = 90 } },
+		depth = { small = { min = 8, max = 28 }, large = { min = 36, max = 150 } },
 		passageRadius = { min = 2.6, max = 3.4 },
 		chamberRadius = { min = 7, max = 10 },
 		chamberFlatten = 0.6,
@@ -697,6 +705,79 @@ for _, profile in pairs(CaveConfig.Biomes) do
 			end
 		end
 	end
+end
+
+-- ===========================================================================
+-- THE STARTER RING
+-- ===========================================================================
+
+--[[
+	A new player should walk out of the village and find a way down that
+	goes somewhere. Without this ring the starting Plains had thirty or forty
+	mouths within 600 blocks, nearly all of them small caves 15 to 30 blocks
+	deep, and none of the colossal halls there ever opened to the surface.
+
+	A cave whose ORIGIN lies within RadiusBlocks of spawn is a starter cave:
+
+	  ChanceMultiplier   multiplies its category's cell chance (capped at 1).
+	                     Small caves are already plentiful; the deep kinds
+	                     are what the start was missing.
+	  EntranceChance     every kind of cave tries for a mouth at least this
+	                     often (replaces entranceChance, networkEntranceChance
+	                     and largeEntranceChance when higher).
+	  ExitChance         the same for branch ends that come near the surface.
+	  Depth              replaces the profile's depth bands for starter caves.
+	                     Large systems start shallow enough for an ordinary
+	                     entrance ramp to reach their top chamber, and halls
+	                     sit a minute's walk down; the deepest ores and cave
+	                     biomes stay further out, past the beginner biome.
+	  StairSlope         a large system or hall that still has no mouth gets
+	                     a stair: a mouth picked on dry ground, the spawn side
+	                     first, and a tunnel climbing to it at no more than
+	                     this rise over run. Keep it at or under
+	                     Entrance.MaxSlope: a walker climbs it a jump at a
+	                     time. See CaveMap addDeepStair.
+
+	Everything outside the ring is planned exactly as before. COST: more of
+	the ground near spawn holds cave, which is Parts every new player draws;
+	see DensityMultiplier for what a cave chunk costs.
+]]
+CaveConfig.Starter = {
+	RadiusBlocks = 600,
+	ChanceMultiplier = { Small = 1, Network = 3, Large = 2, Colossal = 3 },
+	EntranceChance = 1,
+	ExitChance = 0.5,
+	Depth = {
+		large = { min = 34, max = 64 },
+		colossal = { min = 55, max = 100 },
+	},
+	StairSlope = 0.45,
+}
+
+-- A starter cave's profile: its biome's, with the starter doors. Built once
+-- here so CaveMap's builders read it like any other profile.
+local function starterProfile(profile)
+	local starter = CaveConfig.Starter
+	local out = table.clone(profile)
+	out.entranceChance = math.max(profile.entranceChance, starter.EntranceChance)
+	out.networkEntranceChance = math.max(profile.networkEntranceChance, starter.EntranceChance)
+	out.largeEntranceChance = math.max(profile.largeEntranceChance, starter.EntranceChance)
+	out.exitChance = math.max(profile.exitChance, starter.ExitChance)
+	out.depth = table.clone(profile.depth)
+	for band, range in pairs(starter.Depth) do
+		out.depth[band] = range
+	end
+	return out
+end
+
+local STARTER_DEFAULT = starterProfile(CaveConfig.Default)
+local STARTER_BIOMES = {}
+for name, profile in pairs(CaveConfig.Biomes) do
+	STARTER_BIOMES[name] = starterProfile(profile)
+end
+
+function CaveConfig.starterProfileFor(biomeName)
+	return STARTER_BIOMES[biomeName] or STARTER_DEFAULT
 end
 
 -- ===========================================================================
@@ -916,10 +997,27 @@ function CaveConfig.validate()
 		"[CaveConfig] the world is not deep enough between MinHeight and WorldFloorY for MaxChamberRadius"
 	)
 
+	local starter = CaveConfig.Starter
+	assert(starter.RadiusBlocks > CaveConfig.EntranceSafeDistanceBlocks,
+		"[CaveConfig] Starter.RadiusBlocks must reach past EntranceSafeDistanceBlocks or no starter cave can open")
+	for _, name in ipairs(CaveConfig.CategoryOrder) do
+		local multiplier = starter.ChanceMultiplier[name]
+		assert(type(multiplier) == "number" and multiplier >= 1,
+			"[CaveConfig] Starter.ChanceMultiplier." .. name .. " must be a number of at least 1")
+	end
+	assertUnit(starter.EntranceChance, "[CaveConfig] Starter.EntranceChance")
+	assertUnit(starter.ExitChance, "[CaveConfig] Starter.ExitChance")
+	assert(starter.StairSlope > 0 and starter.StairSlope <= entrance.MaxSlope,
+		"[CaveConfig] Starter.StairSlope must be positive and no steeper than Entrance.MaxSlope")
+	validateProfile("Starter Default", STARTER_DEFAULT)
+	for name, profile in pairs(STARTER_BIOMES) do
+		validateProfile("Starter " .. name, profile)
+	end
+
 	validateProfile("Default", CaveConfig.Default)
 	for name, profile in pairs(CaveConfig.Biomes) do
 		validateProfile(name, profile)
-		if not BiomeConfig.Definitions[name] then
+		if not BiomeConfig.Definitions[name] and not BiomeConfig.Legacy[name] then
 			warn(string.format("[CaveConfig] profile '%s' names a biome BiomeConfig does not define", name))
 		end
 	end

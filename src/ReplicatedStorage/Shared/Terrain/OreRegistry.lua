@@ -351,4 +351,27 @@ function OreRegistry.getStats()
 	}
 end
 
+--[[
+	The Island place is several copies of one template island
+	(Shared.Terrain.IslandPlots), and ore is part of the template: a plot must
+	carry the same ore whichever one a player is given, or leaving and coming
+	back would deal them a fresh set. So there, and only there, both lookups
+	are asked in template space. Swapped in here, once, so the open world's
+	per-block path carries no test for it.
+]]
+if require(script.Parent.Parent:WaitForChild("PlaceConfig")).isIsland() then
+	local toTemplate = require(script.Parent:WaitForChild("IslandPlots")).toTemplate
+	local blockAt, exposedBlockAt = OreRegistry.blockAt, OreRegistry.exposedBlockAt
+
+	function OreRegistry.blockAt(blockX, blockY, blockZ, baseBlock, depth)
+		local lx, lz = toTemplate(blockX, blockZ)
+		return blockAt(lx, blockY, lz, baseBlock, depth)
+	end
+
+	function OreRegistry.exposedBlockAt(blockX, blockY, blockZ, baseBlock, depth)
+		local lx, lz = toTemplate(blockX, blockZ)
+		return exposedBlockAt(lx, blockY, lz, baseBlock, depth)
+	end
+end
+
 return OreRegistry

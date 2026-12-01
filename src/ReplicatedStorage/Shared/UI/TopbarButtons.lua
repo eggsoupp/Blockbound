@@ -6,7 +6,7 @@
 	with a short summary under it on hover. Client only.
 
 		local tip = TopbarButtons.add(button, order, function()
-			return "Settings - sound, world and combat options"
+			return "Settings - sound, world, camera and combat options"
 		end)
 
 	`order` counts from the right: 1 is the last button on the bar, 2 sits

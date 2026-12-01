@@ -52,7 +52,33 @@ local function colorFor(itemName)
 	return Theme.rarityColor(definition and definition.rarity)
 end
 
+--[[
+	Where a thrown drop (out of a chest) is: waiting unseen in the chest, then
+	over an arc onto the spot it rests at, turning as it goes.
+]]
+local function flightAt(drop, now)
+	local flight = drop.flight
+	local t = (now - flight.startsAt) / flight.seconds
+	if t < 0 then
+		return CFrame.new(flight.from)
+	end
+	drop.part.Transparency = DropConfig.Transparency
+	if t >= 1 then
+		drop.flight = nil
+		return nil
+	end
+	local target = drop.base + Vector3.new(0, DropConfig.Hover, 0)
+	local at = flight.from:Lerp(target, t) + Vector3.new(0, 4 * DropConfig.Chest.ArcHeight * t * (1 - t), 0)
+	return CFrame.new(at) * CFrame.Angles(t * TAU, t * TAU, 0)
+end
+
 local function poseAt(drop, now)
+	if drop.flight then
+		local flying = flightAt(drop, now)
+		if flying then
+			return flying
+		end
+	end
 	local base = drop.base
 	local t = now + drop.phase
 	return CFrame.new(
@@ -62,7 +88,7 @@ local function poseAt(drop, now)
 	) * CFrame.Angles(0, t * SPIN_SPEED, 0)
 end
 
-local function add(id, itemName, position)
+local function add(id, itemName, position, flight)
 	if type(id) ~= "number" or type(itemName) ~= "string" or typeof(position) ~= "Vector3" then
 		return
 	end
@@ -91,7 +117,16 @@ local function add(id, itemName, position)
 	-- Each drop starts at its own point in the bob and the turn, so a pile of
 	-- them does not move in lockstep like one object.
 	local drop = { part = part, base = position, phase = math.random() * DropConfig.BobSeconds * 4 }
-	part.CFrame = poseAt(drop, os.clock())
+	local now = os.clock()
+	if type(flight) == "table" and typeof(flight.from) == "Vector3" then
+		drop.flight = {
+			from = flight.from,
+			startsAt = now + (tonumber(flight.delay) or 0),
+			seconds = math.max(0.05, tonumber(flight.seconds) or 0.5),
+		}
+		part.Transparency = 1
+	end
+	part.CFrame = poseAt(drop, now)
 	part.Parent = folder
 
 	drops[id] = drop
@@ -111,10 +146,10 @@ local function clear()
 	end
 end
 
-DropEvent.OnClientEvent:Connect(function(action, id, a, b, c)
+DropEvent.OnClientEvent:Connect(function(action, id, a, b, c, d)
 	if action == "add" then
-		-- (id, itemName, amount, position)
-		add(id, a, c)
+		-- (id, itemName, amount, position, flight?)
+		add(id, a, c, d)
 	elseif action == "move" then
 		local drop = drops[id]
 		if drop and typeof(a) == "Vector3" then
@@ -160,7 +195,7 @@ RunService.RenderStepped:Connect(function()
 
 	for _, drop in pairs(drops) do
 		local offset = drop.base - eye
-		if offset:Dot(offset) <= ANIMATE_SQUARED then
+		if drop.flight or offset:Dot(offset) <= ANIMATE_SQUARED then
 			count += 1
 			movedParts[count] = drop.part
 			movedFrames[count] = poseAt(drop, now)

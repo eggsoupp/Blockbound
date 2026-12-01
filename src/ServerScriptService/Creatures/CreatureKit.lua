@@ -23,6 +23,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
 
 local CombatService = require(ServerScriptService:WaitForChild("CombatService"))
+local StatusService = require(ServerScriptService:WaitForChild("StatusService"))
 local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
 
 local STUD_SIZE = TerrainConfig.StudSize
@@ -145,22 +146,63 @@ function CreatureKit.playersAlong(a: Vector3, b: Vector3, radius: number, drop: 
 	return found
 end
 
+-- GroundNav and CreatureBrain require this module, so they are fetched on
+-- first use rather than at the top.
+local navModule, brainModule = nil, nil
+
+local function nav()
+	navModule = navModule or require(script.Parent.GroundNav)
+	return navModule
+end
+
+local function brain()
+	brainModule = brainModule or require(script.Parent.CreatureBrain)
+	return brainModule
+end
+
+-- Reused for every slide (walk never yields, so nothing else sees it). A
+-- slide faces `look` at once, as it always has: spins and dashes set it.
+local SLIDE = { noSlide = true, jumps = false, turnScale = 1e6, tilt = nil }
+
 --[[
 	Slides a grounded creature over the surface by `step` (a flat offset),
-	looking along `look`, leaning by `tilt`. Returns false without moving when
-	the ground ahead rises or falls more than `maxStep` studs - a step or a
-	drop - so the caller can hand the tick to the ordinary hop, which climbs it.
+	looking along `look`, leaning by `tilt`, through GroundNav.walk: a step of
+	one block is climbed in stride and a drop it would take is fallen down,
+	both tested against its whole body, so caves, overhangs and trees stop it
+	where they should. Returns false without moving when a wall or a deep
+	drop is in the way - a charge crashes, a circle turns back, and an
+	ordinary approach (CreatureKit.engage) finds the way round.
+
+	`maxStep` is kept for the callers' sake; the body decides what it climbs.
 ]]
-function CreatureKit.slide(entry, step: Vector3, look: Vector3?, tilt: CFrame?, maxStep: number?): boolean
-	local feet = CreatureKit.feet(entry)
-	local ahead = feet + Vector3.new(step.X, 0, step.Z)
-	local ground = CreatureKit.service().groundAt(ahead.X, ahead.Z, feet.Y)
-	if math.abs(ground - feet.Y) > (maxStep or 2) then
-		return false
+function CreatureKit.slide(entry, step: Vector3, look: Vector3?, tilt: CFrame?, _maxStep: number?): boolean
+	local len = math.sqrt(step.X * step.X + step.Z * step.Z)
+	if len < 1e-4 then
+		CreatureKit.place(entry, CreatureKit.feet(entry), look, tilt)
+		return true
 	end
-	CreatureKit.place(entry, Vector3.new(ahead.X, ground, ahead.Z), look, tilt)
-	entry.groundY = ground
-	return true
+	SLIDE.tilt = tilt
+	local status = nav().walk(entry, step.X / len, step.Z / len, len, look, SLIDE)
+	SLIDE.tilt = nil
+	return status == "moved" or status == "fall"
+end
+
+--[[
+	The ordinary approach a trait hands its tick to when it has no move to
+	make: up to `reach` of the target at `speed`, and then whatever its
+	temperament does there (CreatureBrain.engage) - holding, circling,
+	waiting its turn, breaking off after an exchange, fleeing when badly
+	hurt - over any ground GroundNav can cross. False only while airborne,
+	which the hop movement carries.
+]]
+function CreatureKit.engage(entry, targetPosition: Vector3, dt: number, speed: number, reach: number): boolean
+	return brain().engage(entry, targetPosition, dt, speed, reach)
+end
+
+-- The same for a caster: stay between `near` and `far`, strafing, and find
+-- a line of sight (CreatureBrain.keepBand).
+function CreatureKit.keepBand(entry, targetPosition: Vector3, dt: number, speed: number, near: number, far: number): boolean
+	return brain().keepBand(entry, targetPosition, dt, speed, near, far)
 end
 
 --[[
@@ -170,6 +212,11 @@ end
 ]]
 local slowTokens = setmetatable({}, { __mode = "k" })
 
+-- An enemy hit's damage-over-time `style` shown on the player's status bar.
+function CreatureKit.afflict(player: Player, style: string?, seconds: number)
+	StatusService.afflict(player, style, seconds)
+end
+
 function CreatureKit.slow(player: Player, multiplier: number, seconds: number)
 	local character = player.Character
 	if not character then
@@ -178,6 +225,7 @@ function CreatureKit.slow(player: Player, multiplier: number, seconds: number)
 	local token = {}
 	slowTokens[character] = token
 	character:SetAttribute("SpeedMultiplier", multiplier)
+	StatusService.apply(player, "Slowed", seconds, true)
 	task.delay(seconds, function()
 		if slowTokens[character] == token and character.Parent then
 			slowTokens[character] = nil
@@ -237,7 +285,7 @@ function CreatureKit.wings(entry, mode: string)
 end
 
 function CreatureKit.solidAt(point: Vector3): boolean
-	return TerrainManager:IsSolidAt(
+	return TerrainManager:IsObstacleAt(
 		math.floor(point.X / STUD_SIZE), math.floor(point.Y / STUD_SIZE), math.floor(point.Z / STUD_SIZE)
 	)
 end

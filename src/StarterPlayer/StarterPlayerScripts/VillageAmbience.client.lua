@@ -73,6 +73,44 @@ local function animateMerchant(t)
 	pose("Runes", CFrame.new(0, 0.12 * sine(t, 3.1), 0) * CFrame.Angles(0, t * 0.55, 0.05 * sine(t, 6)))
 end
 
+-- Shopkeeper: the same breathing and looking round, the scale swaying and
+-- the pouch bobbing as he weighs things up.
+
+local keeper = hub:WaitForChild("Shopkeeper", 30)
+local keeperJoints = {}
+local keeperRoot
+if keeper then
+	keeperRoot = keeper:WaitForChild("HumanoidRootPart", 30)
+	for _, d in keeper:GetDescendants() do
+		if d:IsA("Motor6D") then
+			keeperJoints[d.Name] = d
+		end
+	end
+end
+
+local function keeperPose(name, cf)
+	local joint = keeperJoints[name]
+	if joint then
+		joint.Transform = cf
+	end
+end
+
+local function animateShopkeeper(t)
+	local breath = sine(t, 3.8, 0.5)
+	local sway = sine(t, 6.5, 0.6)
+	keeperPose("Root", CFrame.Angles(0, 0, 0.015 * sway))
+	keeperPose("Torso", CFrame.new(0, 0.04 * breath, 0) * CFrame.Angles(-0.02 * breath, 0.04 * sine(t, 8), 0.012 * sway))
+	local look = sine(t, 9.5, 0.35)
+	look = look * math.abs(look) ^ 0.4
+	keeperPose("Head", CFrame.Angles(0.06 * sine(t, 5.1) - 0.02, 0.32 * look, 0.05 * sine(t, 7.3)))
+	keeperPose("RightArm", CFrame.Angles(0.04 * sine(t, 3.3), 0, 0.02 * sway))
+	-- The scale tips one way, then the other.
+	keeperPose("Scale", CFrame.Angles(0, 0, 0.12 * sine(t, 4.4)))
+	keeperPose("LeftArm", CFrame.Angles(0.07 * sine(t, 2.9, 0.2), 0, -0.02 * sway))
+	keeperPose("Pouch", CFrame.Angles(0.1 * sine(t, 2.9, 0.45), 0, 0))
+	keeperPose("Pack", CFrame.new(0, 0.03 * breath, 0))
+end
+
 -- Shrine star and rings ----------------------------------------------------------
 -- Anchored parts moved locally: each part and its <Name>Glow companion move
 -- together (lights ride along in their attachments). The star rocks to
@@ -134,6 +172,9 @@ RunService.PreSimulation:Connect(function()
 	local t = workspace:GetServerTimeNow()
 	if merchantRoot and merchantRoot.Parent then
 		animateMerchant(t)
+	end
+	if keeperRoot and keeperRoot.Parent then
+		animateShopkeeper(t)
 	end
 	animateShrine(t)
 end)

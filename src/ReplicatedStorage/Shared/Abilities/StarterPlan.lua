@@ -1,7 +1,6 @@
 -- Server and observers share timing; only the server resolves hits and movement.
 local Plan = {}
 Plan.Fireball = {windup=.22, speed=70, range=90, radius=1.35, damage=20, splash=5}
-Plan.WaterBlade = {windup=.18, speed=90, range=80, radius=2.4, damage=24, splash=0}
 Plan.WindBurst = {windup=.16, range=18, damage=8, halfAngle=55, push=42, lift=28}
 Plan.EchoStep = {range=18, minimum=4}
 Plan.BlockWall = {travel=.72, columns=3, rows=3, range=16, offset=9}

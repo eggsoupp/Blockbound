@@ -349,7 +349,7 @@ end)
 -- DASH
 -- ---------------------------------------------------------------------------
 
--- The Q key, for gear that gives dash charges. WeaponClient does the dash
+-- The R key, for gear that gives dash charges. WeaponClient does the dash
 -- when TouchDash changes and reports the recharge back in DashShade.
 local dashButton = roundButton("Dash", "DASH")
 

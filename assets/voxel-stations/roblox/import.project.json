@@ -1,0 +1,8 @@
+{
+  "name": "StationImport",
+  "tree": {
+    "$className": "Folder",
+    "BuildStations": { "$path": "BuildStations.lua" },
+    "Data": { "$path": "data" }
+  }
+}

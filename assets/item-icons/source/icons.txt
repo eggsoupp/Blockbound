@@ -58,6 +58,9 @@ ramp rot         1e200a 4a4a14 6e6e24 98963a c8c46a
 ramp flesh       3a1418 7a2e34 b0505a d8808a f8b8c0
 ramp moss        142a0a 2e5014 4a7a24 72a83a a8d468
 ramp venom       1a3008 3e6a10 6ea81e a8e03a e4ff9a
+ramp bronze      2e1c0c 6a4418 a06a2a d09a48 f4d08a
+ramp emerald     06281a 0c6a3a 18a860 52dc8c b8ffd8
+ramp jade        12302a 2a6a5a 4e9e84 86c8ae d4f0e2
 ramp silk        5a5a6a a0a0b4 d4d4e4 f0f0fa ffffff
 ramp feather     5a5048 a89a8a dcd0c0 f4ecdc ffffff
 ramp shell       3a2410 7a5020 b08038 d8b060 f4e0a0
@@ -70,6 +73,8 @@ ramp ice         3a5a7a 8ab8e0 c0e4ff e4f6ff ffffff
 ramp obsidian    0a0610 1a1226 2a2040 3e3258 5c4e7a
 ramp ironore     3a2418 7a5038 b88a68 dcb898 f4e0cc
 ramp stinger     3a1806 6a300c a8541a d07a24 e0c848
+ramp straw       4a3a10 9a7a24 d0aa40 ecd068 fff0a8
+ramp fire        5a1404 b8400e f08a1e ffc84a fff4b4
 ramp brownrock   241a14 46362a 62503e 806a54 a8927a
 
 # ---------------------------------------------------------------- templates
@@ -589,22 +594,22 @@ template sac flat - leaf
 end
 
 template stinger flat
-................
-................
-..........2.....
-.........232....
-.........3432...
-........344432..
-.......34443322.
-......3442111...
-.....3432.......
-....3432........
-...3432.........
-..342...........
-..32............
-..2.............
-................
-................
+........
+.......2
+......23
+......34
+.....344
+.....343
+....3443
+....3432
+.....343
+.....343
+......34
+......33
+.......3
+.......2
+........
+........
 end
 
 template shell
@@ -1164,119 +1169,11 @@ end
 
 
 # Crafting stations ------------------------------------------------------------
-template workbench - darkstone iron
-........
-........
-........
-........
-........
-.3333333
-.4444444
-.2222222
-.1111111
-.22.....
-.22.....
-.2333333
-.2222222
-.22.....
-.11.....
-........
-end
 
-template furnace - orange
-........
-........
-..333333
-.3444444
-.3433434
-.3333333
-.343xxxx
-.33xxcdd
-.34xcddd
-.33xbccc
-.343bbbb
-.3333333
-.2222222
-.1111111
-........
-........
-end
 
-template anvil
-........
-........
-........
-........
-.3333333
-.4444444
-..222222
-....2222
-.....222
-.....222
-....2222
-..333333
-.3444444
-.1111111
-........
-........
-end
 
-template forge - purple
-.......c
-......cd
-......cd
-.....bcd
-......bc
-..333333
-.3444444
-.34xxxxx
-.33xbccd
-.34xbccc
-.33xbbbb
-.3333333
-.2222222
-.1111111
-........
-........
-end
 
-template alchemy wood green glass
-.......f
-.......f
-......bb
-.....bcc
-.....bbb
-.3333333
-.4444444
-.2222222
-.1111111
-.22.....
-.22.....
-.2333333
-.2222222
-.22.....
-.11.....
-........
-end
 
-template enchanting - paper gold
-........
-........
-..bbbbbb
-..cccccd
-..cccccc
-.eeeeeee
-.3333333
-.4444444
-.2222222
-.1222222
-.f222222
-.1222222
-.2222222
-.1111111
-........
-........
-end
 
 # Keys, scrolls, books and bags ------------------------------------------------
 template key flat
@@ -1375,13 +1272,13 @@ template hourglass flat - wood glass
 end
 
 template bomb black iron orange
-................
-...........h....
-..........hgh...
-...........b....
-..........b.....
-......bccb......
-......abba......
+........
+.......h
+......hg
+.......b
+.......b
+.....bcc
+.....abb
 ....2334
 ...23344
 ..234w34
@@ -1390,7 +1287,7 @@ template bomb black iron orange
 ..222233
 ...12222
 ....1111
-................
+........
 end
 
 template arrows flat - wood iron
@@ -2362,6 +2259,1380 @@ template chunk_rot flat
 ................
 end
 
+# Crafting stations and chests, drawn after their voxel models
+# (assets/voxel-stations): front view with the top showing.
+template workbench wood lead
+................
+................
+................
+...abba.........
+...acca....bcb..
+.44444444444444.
+.33433333334333.
+.22222222222222.
+.32111111111121.
+.32..........21.
+.32..........21.
+.33333333333332.
+.22222222222221.
+.32..........21.
+.aa..........aa.
+................
+end
+
+template furnace stone darkstone fire
+........
+........
+......dc
+......ba
+.4444444
+.3333333
+.3323233
+.32aaaaa
+.32apfpf
+.32apgpg
+.32aphph
+.32aaaaa
+.3332323
+.2222222
+.1111111
+........
+end
+
+template anvil darkstone wood
+................
+................
+................
+....444444444...
+.4433333333333..
+..22222222222...
+......2221......
+.....322221.....
+...cddddddddc...
+..bccbbbbbbccb..
+..bbabbabbabba..
+..bbabbabbabba..
+..babbabbabbab..
+..aaaaaaaaaaaa..
+................
+................
+end
+
+template alchemy wood cyan red blue
+................
+.33333333333332.
+.3............1.
+.3..e.....i...1.
+.3..f....iji..1.
+.3.efe...jkj.b1.
+.3.fgf.b.jkj.c1.
+.44444444444444.
+.33333333333333.
+.22222222222222.
+.11111111111111.
+.32..........21.
+.33333333333332.
+.22222222222221.
+.3a..........2a.
+................
+end
+
+template forge obsidian gold purple
+........
+.......h
+.c....gh
+.b...fgg
+.b..efgg
+.b..eeff
+.cbbbbbb
+..abbbbb
+...44444
+...33333
+...22222
+.4444444
+.3333333
+.2222222
+.1111111
+........
+end
+
+template enchanting black red paper gold
+................
+..l.hh....hh.l..
+.hg.ghhffhhg.hg.
+.gf.ffffffff.gf.
+.cccccccccccccc.
+.bbbbbbbbbbbbbb.
+.abbbbbbbbbbbba.
+.kllllllllllllk.
+.12222222222221.
+.12222222222221.
+.122222kk222221.
+.12222kllk22221.
+.122222kk222221.
+.12222222222221.
+.o111111111111o.
+................
+end
+
+template chest_box - - -
+........
+........
+..c44444
+.cc33333
+.ba32222
+.ba22222
+.ba11111
+.bbbbbbf
+.ba222gf
+.ba222fx
+.ba2222e
+.ba11111
+.ba22222
+.aa11111
+........
+........
+end
+
+template crate_braced wood
+................
+................
+.44444444444444.
+.43333333333332.
+.32222222223332.
+.32111111133232.
+.32222222332232.
+.32222223322232.
+.32111133111132.
+.32222332222232.
+.32223322222232.
+.32133111111132.
+.32332222222232.
+.33222222222221.
+.22111111111111.
+................
+end
+
+template crate_iron black gold
+................
+................
+.44444444444444.
+.43333333333332.
+.32222222222232.
+.32a2222222232a.
+.32222222222232.
+.32222cccc22232.
+.32222cxbb22232.
+.32222cbbb22232.
+.32222222222232.
+.32a2222222232a.
+.33333333333332.
+.22222222222221.
+.11111111111111.
+................
+end
+
+template ecto_wisp ecto
+................
+..........3.....
+.........34.....
+....3....43.....
+....43..343.....
+.....4.3443.....
+.....3344w3.....
+....3444w432....
+...334444432....
+..23444444332...
+..234444443322..
+.12333444332221.
+.12223333322221.
+..1.1222221.1...
+....1.1111..1...
+................
+end
+
+template fabric
+................
+................
+................
+...4444444444...
+..34w444444443..
+..322222222222..
+...1111111111...
+...44444444444..
+..4333333333332.
+...22222222222..
+..11111111111...
+..4444444444....
+.4333333333332..
+..222222222222..
+...11111111111..
+................
+end
+
+template spool silk wood
+........
+........
+...acccc
+..abbbbb
+...34444
+...44333
+...33444
+...44333
+...33444
+...44333
+...33444
+...44333
+..abbbbb
+..aaaaaa
+........
+........
+end
+
+template candles paper iron fire
+................
+.......h........
+......hgh.......
+......gfg.......
+.......4........
+...h...4...h....
+..hgh.333.hgh...
+..gfg.343.gfg...
+...4..333..4....
+..333.343.333...
+..343.333.343...
+..333.343.333...
+.bbbbbbbbbbbbbb.
+.aaaaaaaaaaaaaa.
+..pppppppppppp..
+................
+end
+
+template d_irondoor darkstone iron
+................
+....33333332....
+....32222221....
+....3x2xx2x1....
+....3x2xx2x1....
+....3x2xx2x1....
+....32222221....
+....33333331....
+....32322321....
+....322222c1....
+....322222b1....
+....32222221....
+....32322321....
+....32222221....
+....21111111....
+................
+end
+
+template w_frame wood darkstone glass
+................
+................
+.44444444444444.
+.43333333333332.
+.32effgh2effgh21
+.32efghf2efghf21
+.32eghff2eghff21
+.32ehffe2ehffe21
+.33333333333332.
+.32effgh2effgh21
+.32efghf2efghf21
+.32eghff2eghff21
+.32ehffe2ehffe21
+.44444444444443.
+.22222222222221.
+................
+end
+
+template d_jackolantern orange wood fire
+........
+........
+.......b
+......ab
+....3322
+...33212
+..332121
+..32hg21
+.332gg21
+.3221212
+.32hgggg
+.321g1g2
+..321212
+...22121
+....1111
+........
+end
+
+template d_crystallamp cyan gold darkstone
+................
+......4.........
+......43........
+......432...4...
+..4...432..432..
+..43..4321.432..
+..432.4321.4321.
+..4321432114321.
+...3214321321...
+..cccccccccccb..
+..bbbbbbbbbbba..
+.gggggggggggggg.
+.ffffffffffffff.
+.eeeeeeeeeeeeee.
+................
+................
+end
+
+template d_mushroomlamp cyan brown bone
+................
+....33333.......
+..33w3333332....
+.344333333322...
+.222222222221...
+..111ff111......
+.....fg....333..
+.....fg...3w332.
+.....gf...22221.
+.....fg....1f1..
+.....gf.....g...
+....fgg.....f...
+..ccccccccccccc.
+..bbbbbbbbbbbba.
+...aaaaaaaaaaa..
+................
+end
+
+template d_stool wood
+................
+................
+................
+................
+....44444444....
+..444w44444443..
+..222222222221..
+...32..32..21...
+...32..32..21...
+..32...32...21..
+..333333333321..
+..32...32...21..
+.32....32....21.
+.21....21....11.
+................
+................
+end
+
+template d_bench wood
+................
+................
+................
+................
+................
+.44444444444443.
+.33433333343332.
+.22222222222221.
+..32........21..
+..32........21..
+..333333333321..
+..32........21..
+..11........11..
+................
+................
+................
+end
+
+template d_armchair jungle silk brown
+........
+........
+...43333
+...43333
+...43333
+...43333
+.44o3333
+.43o3333
+.43odddd
+.43occcc
+.43o2222
+.3322222
+.2222222
+.1111111
+..f.....
+........
+end
+
+template d_sofa red silk
+........
+........
+........
+...44444
+...33333
+...33333
+.44o3333
+.43occbc
+.43obbab
+.43o2222
+.3222222
+.2111111
+..1.....
+........
+........
+........
+end
+
+template d_well stone wood brown
+........
+.......g
+.....hgg
+...ggggg
+.fffffff
+..cb....
+..cb...a
+..cb..bb
+.4444444
+.3433343
+.3231232
+.2322132
+.2121212
+..111111
+........
+........
+end
+
+template d_dummy sandstone red wood
+........
+......44
+......43
+......33
+.......2
+.44.4444
+.33.3333
+....33bb
+....3bbw
+....33bb
+....3333
+....2222
+.......f
+.....ggg
+....ffff
+........
+end
+
+template d_altar
+......dd
+.....dcc
+....ddcc
+....cccc
+....bccb
+.....bbb
+....gggg
+.....eee
+.....322
+.....322
+.....fff
+....4444
+...33333
+..444444
+..222222
+..111111
+end
+
+template d_snowman white black red orange
+......cc
+.....bbb
+....cccc
+.....444
+.....4x4
+.....33k
+....gggg
+....4444
+...4444x
+...33333
+..444444
+.4444444
+.3333333
+.2222222
+..111111
+........
+end
+
+# Accessories and armour, redrawn 2026-11-30 -----------------------------------
+# One family per kind of thing, so every ring, pendant, boot, shield, cape,
+# pair of wings, gauntlet, helmet and pair of greaves shares a silhouette and
+# differs by its ramps.
+template n_ring gold red
+........
+.......c
+......bd
+.....acw
+.....abc
+...343ab
+..34....
+..34....
+.34.....
+.34.....
+.23.....
+.23.....
+..23....
+..2232..
+...22222
+........
+end
+
+template n_amulet flat gold red
+..3.....
+..3.....
+...3....
+...3....
+....3...
+....3...
+.....3..
+......43
+....4334
+...43bcd
+...3acdw
+...3abcd
+...3aabc
+....3aab
+.....333
+........
+end
+
+template n_em_sword flat gold red silver
+........
+.4444444
+.4333333
+.43bbbbh
+.43bcccg
+.43bcccg
+.43bcccg
+.43bcccg
+.43bfggg
+..43bbce
+..43bbce
+...43bbf
+....43bb
+.....43b
+......43
+........
+end
+
+template n_em_arrow flat gold green silver
+........
+.4444444
+.4333333
+.43bbbbh
+.43bcchg
+.43bchgg
+.43bcccf
+.43bcccf
+.43bcccf
+..43bbcf
+..43bfef
+...43fbe
+....43bb
+.....43b
+......43
+........
+end
+
+template n_em_star flat gold purple yellow
+........
+.4444444
+.4333333
+.43bbbbb
+.43bcccg
+.43bccgh
+.43gghhh
+.43bcghg
+.43bcggg
+..43bgcf
+..43bfcc
+...43bbb
+....43bb
+.....43b
+......43
+........
+end
+
+template n_em_eye flat gold cyan white
+........
+.4444444
+.4333333
+.43bbbbb
+.43ccccc
+.43ccccc
+.43cffff
+.43fhhhx
+.43ffhhx
+..43cfff
+..43cccc
+...43bbb
+....43bb
+.....43b
+......43
+........
+end
+
+template n_em_skull flat silver orange bone
+........
+.4444444
+.4333333
+.43bbbbb
+.43bcfgg
+.43bfhhh
+.43bfhhh
+.43bfxxh
+.43bfxxg
+..43bfgh
+..43bcfg
+...43bfg
+....43bb
+.....43b
+......43
+........
+end
+
+template n_em_eclipse flat void purple yellow
+........
+.4444444
+.4333333
+.43bbbbb
+.43bccgg
+.43bcghh
+.43bghxx
+.43bghxx
+.43bghxx
+..43bghx
+..43bcgh
+...43bcg
+....43bb
+.....43b
+......43
+........
+end
+
+template n_boot - leather gold
+........
+........
+........
+..abba..
+..acca..
+..3443..
+..3443..
+..3443..
+..3443..
+.34443..
+344443..
+344442..
+abbbba..
+aaaaa...
+........
+........
+end
+
+template n_boot_wing - leather white
+........
+........
+........
+g.abba..
+hgacca..
+hg3443..
+.g3443..
+..3443..
+..3443..
+.34443..
+344443..
+344442..
+abbbba..
+aaaaa...
+........
+........
+end
+
+template n_boot_rocket - iron orange
+........
+........
+........
+..abba..
+..acca..
+..3443..
+..3443..
+..3443..
+..3443..
+.34443..
+344443..
+344442..
+abbbba..
+aaaaa...
+.e.g.e..
+..h.h...
+end
+
+template n_boot_spur - black iron
+........
+........
+........
+..abba..
+..acca..
+..3443..
+..3443..
+..3443..
+..3443..
+.34443..
+344443..
+344442..
+abbbba..
+aaaaa...
+c.......
+........
+end
+
+template n_shield flat - gold silver
+........
+.aaaaaaa
+.abbbbbb
+.ab4444g
+.ab4333g
+.ab4333g
+.abggggh
+.ab4333g
+.ab4333g
+..ab433g
+..ab433g
+...ab43g
+....ab4g
+.....abb
+......aa
+........
+end
+
+template n_shield_wood flat wood iron
+........
+.aaaaaaa
+.a434343
+.a434343
+.abbbbbb
+.a434343
+.a43434c
+.a4343cd
+.a43434c
+..a43434
+..abbbbb
+...a4343
+....a434
+.....a43
+......aa
+........
+end
+
+template n_cape - gold
+........
+....aaaa
+....abbd
+...44344
+...44344
+..344344
+..344344
+..344344
+.4344344
+.4344344
+.4344344
+34344344
+34344344
+34344344
+23233233
+........
+end
+
+template n_wing_bat
+........
+44......
+344.....
+3344....
+33344...
+333344..
+3333344.
+33323344
+3.2..233
+.....2.2
+........
+........
+........
+........
+........
+........
+end
+
+template n_wing_feather
+........
+........
+4.......
+34......
+324.....
+3234....
+32324...
+323234..
+3232324.
+12323234
+.1323233
+..1111..
+........
+........
+........
+........
+end
+
+template n_glove - gold
+........
+........
+........
+.4.4.4..
+.43434..
+.43434..
+.44444..
+344444..
+344444..
+.34443..
+.abbba..
+.accca..
+.abbba..
+........
+........
+........
+end
+
+template n_helm_cap
+........
+........
+........
+.....333
+...33444
+..344444
+..344444
+.3444444
+.3444444
+.3cccccc
+.3c2....
+.3c2....
+.2c2....
+..22....
+........
+........
+end
+
+template n_helm
+........
+....2222
+..223444
+.2344444
+.3444444
+.3444444
+.3444444
+.3xxxxxx
+.344444x
+.344434x
+.344443x
+.344433x
+.34433..
+.2332...
+..22....
+........
+end
+
+template n_helm_crest - red
+.......d
+......cd
+.....bcc
+....2aab
+..223444
+.2344444
+.3444444
+.3444444
+.3xxxxxx
+.344444x
+.344434x
+.344443x
+.344433x
+.34433..
+.2332...
+..22....
+end
+
+template n_helm_wing - white
+........
+....2222
+..223444
+d2344444
+cd444444
+bcd44444
+.bc44444
+..axxxxx
+.344444x
+.344434x
+.344443x
+.344433x
+.34433..
+.2332...
+..22....
+........
+end
+
+template n_helm_horn - bone orange
+d.......
+cd..2222
+.c223444
+.b344444
+.ab44444
+.3444444
+.3444444
+.3hhxxxx
+.344444x
+.344434x
+.344443x
+.344433x
+.34433..
+.2332...
+..22....
+........
+end
+
+template n_helm_hood - black cyan
+........
+.....333
+....3444
+...34444
+..344444
+..344444
+.3444xxx
+.344xxxx
+.34xxhxx
+.34xxxxx
+.34xxxxx
+.3433xxx
+.34333xx
+.3433333
+.2222222
+........
+end
+
+template n_helm_spike - white
+...d...d
+...c..dc
+..cb.dcb
+..bbcb22
+..223444
+.2344444
+.3444444
+.3444444
+.3xxxxxx
+.344444x
+.344434x
+.344443x
+.344433x
+.34433..
+.2332...
+..22....
+end
+
+template n_helm_crown - gold red
+.b..b..b
+.bc.bcbc
+.bcccccc
+.aaaaaaa
+.3444444
+.3444444
+.3444444
+.3xxxxxx
+.344444x
+.344434x
+.344443x
+.344433x
+.34433..
+.2332...
+..22....
+........
+end
+
+template n_greaves - leather gold
+........
+........
+..aaaaaa
+..abbbcd
+..344444
+..34444.
+..3444..
+..3443..
+.34w43..
+.24443..
+..343...
+..343...
+..343...
+.34443..
+.22222..
+........
+end
+
+template n_claw_paw - brown bone
+........
+..h..h..
+..hg.hg.
+..gf.gf.
+..gf.gf.
+.3443444
+.3444444
+.3444444
+.3444444
+..344444
+..234444
+...23333
+....2222
+........
+........
+........
+end
+
+template n_claw_scythe - - leaf
+........
+..4444..
+.433334.
+.4.2.234
+.e....23
+.ef....3
+.ef.....
+.eg.....
+.eg.....
+efg.....
+efg.....
+eff.....
+.ee.....
+........
+........
+........
+end
+
+template n_blades flat - silver
+........
+h.......
+gh......
+.gh.....
+..gh....
+...gh...
+....gh..
+.....gh.
+......gh
+....3.f.
+...232..
+...a2...
+..a2....
+.aa.....
+........
+........
+end
+
+template n_dragon_head - gold red
+........
+.d......
+.cd.....
+..c34444
+..344444
+.3444444
+.34w3444
+.3444444
+..344444
+..334444
+...3x444
+...34444
+....3333
+........
+........
+........
+end
+
+template n_gel_crown flat gel gold
+........
+...b...b
+...bc.bc
+...bcccc
+...aaaaa
+..344444
+.34w4444
+.3444444
+34444444
+34444444
+33444444
+.2333333
+..222222
+........
+........
+........
+end
+
+template n_prism flat hallow pink cyan
+.......4
+......44
+.....444
+....4444
+...44w44
+..444444
+.4444444
+.bbbbbbb
+.ccccccc
+..ffffff
+...fffff
+....ffff
+.....fff
+......ff
+.......f
+........
+end
+
+template n_fang_drip flat bone red
+........
+...44444
+...34444
+....3444
+....3444
+.....344
+.....344
+......34
+......34
+.......3
+.......c
+.......d
+.......c
+........
+........
+........
+end
+
+template n_phylactery flat gold purple
+........
+......44
+.....443
+....4444
+....3bbb
+...3bccc
+...3bcwd
+...3bcdd
+...3bccc
+...3bbcc
+....3bbb
+....4433
+...44444
+...33333
+........
+........
+end
+
+template n_spore_crown flat - moss ecto
+........
+..e....e
+.efe..ef
+.efg.efg
+..h....h
+..h....h
+.bbbbbbb
+.bcdbcdb
+.bcccccc
+.aaaaaaa
+........
+........
+........
+........
+........
+........
+end
+
+template n_lure flat iron darkstone cyan
+........
+......gg
+.....ghh
+.....ghw
+......gg
+.......4
+.......4
+......3a
+.....3ab
+.....3ab
+......3b
+.......4
+....4..4
+.....444
+........
+........
+end
+
+template n_horn flat hallow pink
+........
+.......4
+.......4
+.......b
+......44
+......bb
+......44
+.....444
+.....bbb
+.....444
+....4444
+....bbbb
+....4444
+....3333
+........
+........
+end
+
+template n_scale flat
+........
+........
+......44
+.....444
+....4434
+....4344
+...44344
+...43443
+...43443
+....3443
+....3343
+.....333
+......33
+.......2
+........
+........
+end
+
+template n_shell flat - pink
+........
+........
+...44344
+..434434
+.4434434
+.4344344
+.4344344
+.3433433
+..343343
+..343343
+...34334
+....3343
+...22322
+...22222
+........
+........
+end
+
+template n_heart_vein flat flesh red
+........
+........
+...444..
+..44444.
+..44w444
+..44444b
+..34444b
+...3444b
+....344b
+.....34b
+......34
+.......3
+........
+........
+........
+........
+end
+
+template n_heart_ice flat ice white
+........
+........
+...444..
+..44w44.
+..4w444d
+..444d4d
+..3444d4
+...3444d
+....3444
+.....344
+......34
+.......3
+........
+........
+........
+........
+end
+
+template n_eye_charm flat white red - gold
+........
+.....iii
+....ijjj
+...ijjjj
+..ij4444
+..ij44bb
+..j44bcc
+..j4bccx
+..j4bccx
+..j44bcc
+..ij44bb
+..ij4444
+...ijjjj
+....ijjj
+.....iii
+........
+end
+
+template n_pearl_clam flat shell pearl
+........
+........
+...44444
+..444444
+..343434
+...33333
+.....aab
+....abbc
+....abcw
+....abbc
+.444.abb
+.3443.aa
+..344344
+...33333
+........
+........
+end
+
+template n_geode flat darkstone purple
+........
+.....444
+...44444
+..443333
+.443bbbb
+.43bcdbc
+43bcdbcd
+43bcddcd
+43bbcddc
+443bbbcb
+.4433bbb
+..443333
+....3333
+........
+........
+........
+end
+
+template n_skull flat bone
+........
+.....444
+....4444
+...44444
+...44444
+...44xxx
+...44xxx
+...444xx
+....344x
+.....344
+.....3x3
+.....333
+........
+........
+........
+........
+end
+
 # ---------------------------------------------------------------- icons
 # The first twelve are the original pack picks, at their original places.
 pack bottle_empty    potions  1 0
@@ -2378,8 +3649,8 @@ pack crystal_void    cave     0 1
 pack gem_essence     cave     1 1
 
 # The two rings from the cave sheet.
-pack ring_spell          cave  4 1
-pack ring_battle         cave  5 1
+icon ring_spell n_ring gold blue
+icon ring_battle n_ring iron red
 
 # --- Bars: the pack ingot recoloured, so every bar matches the first four.
 tint bar_tin             cave 2 3 tin
@@ -2464,12 +3735,12 @@ icon gel                 blob gel
 icon gel_green           blob gelgreen
 icon gel_pink            blob pink
 icon gel_purple          blob purple
-icon ectoplasm           blob ecto
+icon ectoplasm           ecto_wisp
 icon string              skein silk
-icon silk                cloth white
-icon cloth_red           cloth red
-icon cloth_purple        cloth purple
-icon cloth_blue          cloth blue
+icon silk                spool
+icon cloth_red           fabric red
+icon cloth_purple        fabric purple
+icon cloth_blue          fabric blue
 icon cobweb              web silk
 icon rope                rope brown
 icon chain               chain iron
@@ -2608,98 +3879,98 @@ pack crate_crimson           chests 6 3
 
 # --- Chest armour: pack art, and the iron chestplate recoloured
 pack armor_cloth             armours 0  1
-pack armor_bronze            armours 0  2
+tint armor_bronze            armours 0 8 bronze
 pack armor_mage              armours 0  4
 pack armor_copper            armours 0 11
 pack armor_silver            armours 0 13
 pack armor_gold              armours 0 15
-pack armor_emerald           armours 0 17
-pack armor_jade              armours 0 18
-tint armor_platinum          armours 0 8 platinum
-tint armor_mythril           armours 0 8 mythril
-tint armor_cobalt            armours 0 8 cobalt
-icon armor_magma           chest_magma
-icon armor_void            chest_void void
-icon armor_crimson         chest_crimson crimson
-icon armor_corrupt         chest_corrupt corrupt
-icon armor_hallow          chest_hallow hallow
-icon armor_frost           chest_frost frost
+tint armor_emerald           armours 0 8 emerald
+tint armor_jade              armours 0 8 jade
+tint armor_platinum armours 0 8 platinum
+tint armor_mythril armours 0 8 mythril
+tint armor_cobalt armours 0 8 cobalt
+tint armor_magma armours 0 8 magma
+tint armor_void armours 0 8 void
+tint armor_crimson armours 0 8 crimson
+tint armor_corrupt armours 0 8 corrupt
+tint armor_hallow armours 0 8 hallow
+tint armor_frost armours 0 8 frost
 
 # --- Helmets and greaves for every armour material
-icon helmet_leather      helm_cap leather
-icon helmet_copper       helm_open copper
-icon helmet_iron         helm_open iron
-icon helmet_silver       helmet silver
-icon helmet_gold         helmet gold
-icon helmet_platinum     helmet platinum
-icon helmet_mythril      helm_winged mythril
-icon helmet_cobalt       helm_crest cobalt
-icon helmet_magma        helm_magma
-icon helmet_void         helm_void void
-icon helmet_crimson      helm_crimson crimson
-icon helmet_corrupt      helm_corrupt corrupt
-icon helmet_hallow       helm_hallow hallow
-icon helmet_frost        helm_frost frost
-icon greaves_leather     greaves leather
-icon greaves_copper      greaves copper
-icon greaves_iron        greaves iron
-icon greaves_silver      greaves silver
-icon greaves_gold        greaves gold
-icon greaves_platinum    greaves platinum
-icon greaves_mythril     greaves mythril
-icon greaves_cobalt      greaves cobalt
-icon greaves_magma       greaves magma
-icon greaves_void        greaves void
-icon greaves_crimson     greaves crimson
-icon greaves_corrupt     greaves corrupt
-icon greaves_hallow      greaves hallow
-icon greaves_frost       greaves frost
+icon helmet_leather n_helm_cap leather brown
+icon helmet_copper n_helm copper
+icon helmet_iron n_helm iron
+icon helmet_silver n_helm_crest silver blue
+icon helmet_gold n_helm_crest gold red
+icon helmet_platinum n_helm_crest platinum cyan
+icon helmet_mythril n_helm_wing mythril white
+icon helmet_cobalt n_helm_wing cobalt silver
+icon helmet_magma n_helm_horn magma obsidian orange
+icon helmet_void n_helm_hood void black cyan
+icon helmet_crimson n_helm_horn crimson bone red
+icon helmet_corrupt n_helm_horn corrupt rot venom
+icon helmet_hallow n_helm_crown hallow gold
+icon helmet_frost n_helm_spike frost ice
+icon greaves_leather n_greaves leather brown
+icon greaves_copper n_greaves copper leather
+icon greaves_iron n_greaves iron leather
+icon greaves_silver n_greaves silver leather
+icon greaves_gold n_greaves gold brown
+icon greaves_platinum n_greaves platinum leather
+icon greaves_mythril n_greaves mythril leather
+icon greaves_cobalt n_greaves cobalt leather
+icon greaves_magma n_greaves magma obsidian
+icon greaves_void n_greaves void black
+icon greaves_crimson n_greaves crimson leather
+icon greaves_corrupt n_greaves corrupt black
+icon greaves_hallow n_greaves hallow gold
+icon greaves_frost n_greaves frost silver
 
 # --- Accessories
-tint ring_regeneration   cave 4 1 crimson
-tint ring_mana           cave 4 1 cobalt
-tint ring_gold           cave 4 1 gold
-tint ring_void           cave 4 1 void
-tint ring_nature         cave 4 1 jungle
-tint ring_frost          cave 4 1 frost
-icon amulet_vitality     amulet gold red
-icon amulet_mana         amulet silver blue
-icon amulet_void         amulet void purple
-icon amulet_frost        amulet silver cyan
-icon amulet_nature       amulet gold green
-icon emblem_warrior      emblem gold red
-icon emblem_ranger       emblem gold green
-icon emblem_sorcerer     emblem gold purple
-icon emblem_summoner     emblem gold cyan
-icon emblem_avenger      emblem silver orange
-icon boots_leather       boots leather brown
-icon boots_speed         boots cyan white
-icon boots_lava          boots magma darkstone
-icon boots_frost         boots frost silver
-icon boots_rocket        boots red iron
-icon boots_gold          boots gold brown
-icon shield_wood         shield wood iron
-icon shield_iron         shield iron gold
-icon shield_cobalt       shield cobalt silver
-icon shield_obsidian     shield black magma
-icon shield_holy         shield hallow gold
-icon shield_crimson      shield crimson gold
-icon cape_red            cape red
-icon cape_purple         cape purple
-icon cape_blue           cape blue
-icon cape_black          cape black
-icon cape_green          cape jungle
-icon wings_bat           wing darkfur
-icon wings_angel         wing_feather white
-icon wings_fairy         wing_feather hallow
-icon wings_flame         wing magma
-icon wings_frost         wing_feather frost
-icon wings_demon         wing crimson
-icon wings_leaf          wing_feather jungle
-icon glove_power         glove red
-icon glove_feral         glove leather brown
-icon glove_titan         glove iron leather
-icon glove_gold          glove gold leather
+icon ring_regeneration n_ring gold red
+icon ring_mana n_ring silver blue
+icon ring_gold n_ring gold diamond
+icon ring_void n_ring obsidian void
+icon ring_nature n_ring wood jungle
+icon ring_frost n_ring silver frost
+icon amulet_vitality n_amulet gold red
+icon amulet_mana n_amulet silver blue
+icon amulet_void n_amulet obsidian void
+icon amulet_frost n_amulet silver frost
+icon amulet_nature n_amulet gold jungle
+icon emblem_warrior n_em_sword gold red silver
+icon emblem_ranger n_em_arrow gold green silver
+icon emblem_sorcerer n_em_star gold purple yellow
+icon emblem_summoner n_em_eye gold cyan white
+icon emblem_avenger n_em_skull gold crimson bone
+icon boots_leather n_boot leather brown
+icon boots_speed n_boot_wing cyan silver white
+icon boots_lava n_boot magma obsidian
+icon boots_frost n_boot frost silver
+icon boots_rocket n_boot_rocket red iron orange
+icon boots_gold n_boot gold brown
+icon shield_wood n_shield_wood wood iron
+icon shield_iron n_shield iron gold silver
+icon shield_cobalt n_shield cobalt silver white
+icon shield_obsidian n_shield obsidian magma orange
+icon shield_holy n_shield hallow gold yellow
+icon shield_crimson n_shield crimson gold red
+icon cape_red n_cape red gold
+icon cape_purple n_cape purple gold
+icon cape_blue n_cape blue silver
+icon cape_black n_cape black silver
+icon cape_green n_cape jungle gold
+icon wings_bat n_wing_bat darkfur
+icon wings_angel n_wing_feather white
+icon wings_fairy n_wing_feather hallow
+icon wings_flame n_wing_bat magma
+icon wings_frost n_wing_feather frost
+icon wings_demon n_wing_bat crimson
+icon wings_leaf n_wing_feather jungle
+icon glove_power n_glove red gold
+icon glove_feral n_glove leather brown
+icon glove_titan n_glove iron gold
+icon glove_gold n_glove gold leather
 icon horseshoe_lucky     horseshoe gold
 icon horseshoe_iron      horseshoe iron
 
@@ -2721,7 +3992,7 @@ icon idol_gold           idol gold
 icon idol_blood          idol crimson
 icon idol_void           idol void
 icon idol_frost          idol frost
-icon sigil_signus        emblem void purple
+icon sigil_signus n_em_eclipse void purple yellow
 icon bag_slime           bag gel
 icon bag_eye             bag crimson
 icon bag_worm            bag rot
@@ -2809,18 +4080,18 @@ block block_hallowed_stone  hallowed_stone
 block block_hallowed_dirt   hallowed_dirt_top hallowed_dirt_side
 
 # ---------------------------------------------------------------- crafting stations
-icon station_workbench   workbench wood
-icon station_furnace     furnace stone
-icon station_anvil       anvil iron
-icon station_arcane_forge forge darkstone void
+icon station_workbench   workbench
+icon station_furnace     furnace
+icon station_anvil       anvil
+icon station_arcane_forge forge
 icon station_alchemy     alchemy
-icon station_enchanting  enchanting black paper gold
-pack chest_basic         chests 0 0
-pack chest_rare          chests 3 2
-pack chest_legendary     chests 7 5
+icon station_enchanting  enchanting
+icon chest_basic         chest_box wood darkstone iron
+icon chest_rare          chest_box black silver iron
+icon chest_legendary     chest_box void gold gold
 
 # ---------------------------------------------------------------- curios and treats
-icon skull               skull bone
+icon skull n_skull bone
 icon skull_obsidian      skull obsidian - magma
 icon lucky_clover        clover
 icon compass             compass
@@ -2841,15 +4112,15 @@ icon watermelon          watermelon red
 icon pineapple           pineapple yellow
 icon cake                cake bread
 icon donut               donut bread
-icon helmet_tin          helm_open tin
-icon helmet_lead         helm_open lead
-icon greaves_tin         greaves tin
-icon greaves_lead        greaves lead
+icon helmet_tin n_helm tin
+icon helmet_lead n_helm lead
+icon greaves_tin n_greaves tin leather
+icon greaves_lead n_greaves lead leather
 icon trophy_bronze       trophy copper
 icon candle_red          candle red
 icon candle_purple       candle purple frost cyan
-icon skull_crimson       skull flesh - red
-icon skull_frost         skull ice - cyan
+icon skull_crimson n_skull flesh
+icon skull_frost n_skull ice
 icon bell_silver         bell silver
 icon moon_charm_gold     moon_charm gold
 icon crystal_ball_blood  crystal_ball crimson gold
@@ -3004,3 +4275,2013 @@ icon wax                 wax_cake amber
 icon gear                cog copper
 icon clay                clay_lump clay
 icon canvas              cloth paper
+
+# ---------------------------------------------------------------- furniture and props
+# One per Shared.Building.DecorCatalog piece, named decor_<Id> (the catalog's
+# default), drawn after its voxel model in assets/voxel-decor.
+icon decor_Candle         candles
+icon decor_SupplyCrate    crate_braced
+icon decor_IronCrate      crate_iron
+
+template d_wooddoor wood darkstone
+................
+....33433343....
+....32132132....
+....a4444444....
+....32132144....
+....32132442....
+....32134432....
+....321441b2....
+....324421b2....
+....34432132....
+....44132132....
+....32132132....
+....a4444444....
+....32132132....
+....21121121....
+................
+end
+
+template d_irondoor darkstone iron
+................
+....33333332....
+....32222221....
+....3x2xx2x1....
+....3x2xx2x1....
+....3x2xx2x1....
+....32222221....
+....33333331....
+....32322321....
+....322222c1....
+....322222b1....
+....32222221....
+....32322321....
+....32222221....
+....21111111....
+................
+end
+
+template d_fencegate wood
+................
+.43..........43.
+.32.32.32.32.32.
+.32.32.32.32.32.
+.32444444444432.
+.32222222222232.
+.32.32.32.3332..
+.32.32.3332.32..
+.32.323332.32.3.
+.32.3332.32.32..
+.32444444444432.
+.32222222222232.
+.32.32.32.32.32.
+.32.32.32.32.32.
+.21..........21.
+................
+end
+
+template w_frame wood darkstone glass
+................
+................
+.44444444444444.
+.43333333333332.
+.32effgh2effgh21
+.32efghf2efghf21
+.32eghff2eghff21
+.32ehffe2ehffe21
+.33333333333332.
+.32effgh2effgh21
+.32efghf2efghf21
+.32eghff2eghff21
+.32ehffe2ehffe21
+.44444444444443.
+.22222222222221.
+................
+end
+
+template d_campfire stone wood fire
+................
+.......h........
+......hg..h.....
+.....hgg.hg.....
+....hggf.gfh....
+....gff.gfgg....
+...hgfeffeff....
+...gfeefeeeg....
+..bccbbeebccb...
+.3bbaccbbaabb3..
+.4322bbaab2234..
+.33223344223332.
+.22112233221122.
+..111.1111.111..
+................
+................
+end
+
+template d_torch wood darkstone fire
+................
+......h.........
+.....hgh........
+.....gfh........
+.....fef........
+....bccc........
+....aaaa........
+.....32.........
+.....32.........
+.....32.........
+.....21.........
+.....32.........
+.....32.........
+...cccccb.......
+..bbbbbbba......
+................
+end
+
+template d_lamppost black - fire
+................
+......2.........
+.....222........
+....32221.......
+....3hhg1.......
+....3hgg1.......
+....3hgg1.......
+....22221.......
+......21........
+......21........
+......21........
+......21........
+......21........
+.....3221.......
+....222221......
+................
+end
+
+template d_brazier darkstone - fire
+................
+................
+....g..h..g.....
+...hgh.hg.hgh...
+..hgfgfgfhgfgh..
+.24444444444442.
+.33fgfgffgfgf31.
+..322222222221..
+...2111111111...
+...21..21..21...
+...21..21..21...
+...21..21..21...
+...1...1...1....
+...1...1...1....
+................
+................
+end
+
+template d_fireplace stone wood fire
+................
+.44444444444444.
+.43334333433332.
+.ccccccccccccccb
+.abbbbbbbbbbbba.
+.3323xxxxxx3221.
+.332xxxhxxxx221.
+.323xxhghxxx321.
+.332xhgfghxx221.
+.323xgfefgxx321.
+.332bccbbccb221.
+.32322222222321.
+.33233332333221.
+.22122212221211.
+................
+................
+end
+
+template d_jackolantern orange wood fire
+........
+........
+.......b
+......ab
+....3322
+...33212
+..332121
+..32hg21
+.332gg21
+.3221212
+.32hgggg
+.321g1g2
+..321212
+...22121
+....1111
+........
+end
+
+template d_stonelantern stone - fire
+........
+.......3
+......44
+....3444
+..444444
+.3333333
+...22222
+...32hhg
+...32ggg
+...22222
+....3333
+....2222
+..444444
+.3333333
+.2222222
+........
+end
+
+template d_crystallamp cyan gold darkstone
+................
+......4.........
+......43........
+......432...4...
+..4...432..432..
+..43..4321.432..
+..432.4321.4321.
+..4321432114321.
+...3214321321...
+..cccccccccccb..
+..bbbbbbbbbbba..
+.gggggggggggggg.
+.ffffffffffffff.
+.eeeeeeeeeeeeee.
+................
+................
+end
+
+icon decor_WoodenDoor         d_wooddoor
+icon decor_IronDoor           d_irondoor
+icon decor_FenceGate          d_fencegate
+icon decor_Window             w_frame
+icon decor_Campfire           d_campfire
+icon decor_StandingTorch      d_torch
+icon decor_LampPost           d_lamppost
+icon decor_Brazier            d_brazier
+icon decor_StoneFireplace     d_fireplace
+icon decor_JackOLantern       d_jackolantern
+icon decor_StoneLantern       d_stonelantern
+icon decor_CrystalLamp        d_crystallamp
+
+template d_mushroomlamp cyan brown bone
+................
+....33333.......
+..33w3333332....
+.344333333322...
+.222222222221...
+..111ff111......
+.....fg....333..
+.....fg...3w332.
+.....gf...22221.
+.....fg....1f1..
+.....gf.....g...
+....fgg.....f...
+..ccccccccccccc.
+..bbbbbbbbbbbba.
+...aaaaaaaaaaa..
+................
+end
+
+template d_chair wood
+................
+................
+...4333333332...
+...32......21...
+...3333333332...
+...32......21...
+...3333333332...
+...32......21...
+...44444444444..
+..444444444443..
+..222222222221..
+..32.......321..
+..322222222221..
+..32.......321..
+..21.......211..
+................
+end
+
+template d_stool wood
+................
+................
+................
+................
+....44444444....
+..444w44444443..
+..222222222221..
+...32..32..21...
+...32..32..21...
+..32...32...21..
+..333333333321..
+..32...32...21..
+.32....32....21.
+.21....21....11.
+................
+................
+end
+
+template d_bench wood
+................
+................
+................
+................
+................
+.44444444444443.
+.33433333343332.
+.22222222222221.
+..32........21..
+..32........21..
+..333333333321..
+..32........21..
+..11........11..
+................
+................
+................
+end
+
+template d_throne gold red blue
+........
+......34
+...34443
+...343hg
+...34bbc
+...34bbc
+...34bbb
+.3434bbb
+.34343cc
+.343cccd
+.343bbbb
+.3444444
+.3222222
+.32.....
+.21.....
+........
+end
+
+template d_bed wood red white
+................
+................
+.43.............
+.432............
+.432............
+.432hhhg......4.
+.432gggccccccc3.
+.432bbbbbbbbbb3.
+.432bbbbbbbbbb2.
+.432aaaaaaaaaa2.
+.43333333333332.
+.42222222222221.
+.21..........21.
+................
+................
+................
+end
+
+template d_armchair jungle silk brown
+........
+........
+...43333
+...43333
+...43333
+...43333
+.44o3333
+.43o3333
+.43odddd
+.43occcc
+.43o2222
+.3322222
+.2222222
+.1111111
+..f.....
+........
+end
+
+template d_sofa red silk
+........
+........
+........
+...44444
+...33333
+...33333
+.44o3333
+.43occbc
+.43obbab
+.43o2222
+.3222222
+.2111111
+..1.....
+........
+........
+........
+end
+
+template d_stonebench stone
+................
+................
+................
+................
+.44444444444444.
+.33333333333333.
+.22222222222222.
+..3332....3332..
+..3212....3212..
+..2222....2222..
+..3213....3213..
+..2221....2221..
+..1111....1111..
+................
+................
+................
+end
+
+template d_rockingchair wood
+................
+..43............
+..432...........
+...32...........
+...432..........
+....32333333....
+....32.....32...
+....432....32...
+....4444444444..
+....2222222221..
+.....32....32...
+.....32....32...
+.3...32....32.3.
+..333333333333..
+...2222222222...
+................
+end
+
+template d_ladder wood
+................
+...32......32...
+...3233333332...
+...32......32...
+...32......32...
+...3233333332...
+...32......32...
+...32......32...
+...3233333332...
+...32......32...
+...32......32...
+...3233333332...
+...32......32...
+...32......32...
+...21......21...
+................
+end
+
+template d_woodfence wood
+................
+......4443......
+......3322......
+......3322......
+.44444332244444.
+.22222332222222.
+......3322......
+......3322......
+......3322......
+......3322......
+.44444332244444.
+.22222332222222.
+......3322......
+......3322......
+......2211......
+................
+end
+
+template d_ironfence black gold
+................
+..d..d..d..d..d.
+..c..c..c..c..c.
+..3..3..3..3..3.
+.33333333333333.
+..2..2..2..2..2.
+..3..3..3..3..3.
+..3..3..3..3..3.
+..2..2..2..2..2.
+..3..3..3..3..3.
+.33333333333333.
+..2..2..2..2..2.
+..3..3..3..3..3.
+..2..2..2..2..2.
+..1..1..1..1..1.
+................
+end
+
+template d_table wood
+................
+................
+................
+................
+.44444444444444.
+.33433333334333.
+.22222222222222.
+.11..........11.
+.32..........21.
+.32..........21.
+.32..........21.
+.32..........21.
+.32..........21.
+.21..........11.
+................
+................
+end
+
+template d_bookshelf wood red blue jungle
+................
+.44444444444444.
+.32bc.fgjkb.g21.
+.32bcffgjkbcg21.
+.32abeefijabf21.
+.32333333333321.
+.32jkbc.fgbc.21.
+.32jkbcffgbcj21.
+.32ijabeefabi21.
+.32333333333321.
+.32fg.bcjkfgb21.
+.32fgbbcjkfgb21.
+.32efaabijefa21.
+.32222222222221.
+.11111111111111.
+................
+end
+
+template d_barrel wood darkstone
+........
+....aaaa
+...34444
+..aaaaaa
+..334334
+.3343343
+.bbbbbbb
+.3343343
+.3343343
+.bbbbbbb
+.3343343
+..334334
+..aaaaaa
+...22222
+........
+........
+end
+
+template d_wardrobe wood gold
+...44444
+..333333
+...22222
+...33331
+...32121
+...32121
+...321c1
+...32121
+...33331
+...32121
+...32121
+...32121
+...33331
+...22222
+...1....
+........
+end
+
+template d_dresser wood gold
+........
+........
+.4444444
+.3333333
+.3222222
+.322222c
+.3111111
+.3222222
+.322222c
+.3111111
+.3222222
+.322222c
+.2111111
+..1.....
+........
+........
+end
+icon decor_MushroomLamp       d_mushroomlamp
+icon decor_WoodenChair        d_chair
+icon decor_Stool              d_stool
+icon decor_WoodenBench        d_bench
+icon decor_Throne             d_throne
+icon decor_Bed                d_bed
+icon decor_Armchair           d_armchair
+icon decor_Sofa               d_sofa
+icon decor_StoneBench         d_stonebench
+icon decor_RockingChair       d_rockingchair
+icon decor_Ladder             d_ladder
+icon decor_WoodFence          d_woodfence
+icon decor_IronFence          d_ironfence
+icon decor_WoodenTable        d_table
+icon decor_Bookshelf          d_bookshelf
+icon decor_Barrel             d_barrel
+icon decor_Wardrobe           d_wardrobe
+icon decor_Dresser            d_dresser
+
+template d_nightstand wood gold
+........
+........
+........
+........
+..444444
+..333333
+..322222
+..32222c
+..311111
+..322222
+..321111
+..321222
+..322222
+..211111
+..1.....
+........
+end
+
+template d_desk wood gold paper
+................
+................
+...........h....
+..........hg....
+...hhgghh.f.....
+.44444444444444.
+.33333333333333.
+.22222222222222.
+.32........3222.
+.32........3c21.
+.32........3111.
+.32........3222.
+.32........3c21.
+.21........2111.
+................
+................
+end
+
+template d_clock wood gold paper
+....4444
+....3333
+....32hh
+....32hx
+....32hh
+....3333
+.....322
+.....3xb
+.....3xb
+.....3xb
+.....3xc
+.....3xx
+.....322
+....3333
+....2222
+....1111
+end
+
+template d_potionshelf wood blue venom pink
+................
+.44444444444444.
+.32.c..g..k..c21
+.32cd.gh.kl.cd21
+.32bc.fg.jk.bc21
+.32ab.ef.ij.ab21
+.32333333333321.
+.32..g..k..c.21.
+.32.gh.kl.cd.21.
+.32.fg.jk.bc.21.
+.32.ef.ij.ab.21.
+.32333333333321.
+.32222222222221.
+.11111111111111.
+................
+................
+end
+
+template d_globe blue jungle gold
+................
+.....34433..c...
+....3bb4432..c..
+...34bbb3322.c..
+...343b33bb2.c..
+...3332bbab2.c..
+...33222ab21.c..
+....b22221..c...
+.....22111.c....
+.......cb.......
+.......cb.......
+.....dccccb.....
+....cbbbbbba....
+................
+................
+................
+end
+
+template d_flowerpot clay red jungle
+................
+.......bcb......
+......bcdcb.....
+..bcb..bcb.bcb..
+.bcdcb.f..bcdcb.
+..bcb..f...bcb..
+...f..ef...f....
+...ef.fe..ef....
+..444444444443..
+..333333333332..
+...3222222221...
+...3222222221...
+....32222221....
+....21111111....
+................
+................
+end
+
+template d_rug red gold
+........
+........
+........
+........
+........
+.4444444
+.4cccccc
+.3c33333
+.3c3cccc
+.3c3c33c
+.3c22222
+.3cccccc
+.2222222
+.c.c.c.c
+........
+........
+end
+
+template d_banner wood blue gold
+..32............
+..444444444443..
+..32cbbbbbbbba..
+..32cbbbbbbbba..
+..32cbbbghbbba..
+..32cbbghhgbba..
+..32cbbbggbbba..
+..32cbbbgfbbba..
+..32cbbbbbbbba..
+..32cbbbbbbbba..
+..32cbbb..bbba..
+..32cba....bba..
+..32............
+..32............
+.3332...........
+................
+end
+
+template d_scarecrow straw blue wood
+........
+......44
+.....344
+..444444
+....3333
+....3x32
+....3333
+.4cccccc
+.3bbbbbb
+....bbbb
+....bbbb
+....aaaa
+.......f
+.......f
+.......e
+........
+end
+
+template d_well stone wood brown
+........
+.......g
+.....hgg
+...ggggg
+.fffffff
+..cb....
+..cb...a
+..cb..bb
+.4444444
+.3433343
+.3231232
+.2322132
+.2121212
+..111111
+........
+........
+end
+
+template d_weaponrack wood iron gold
+................
+.44444444444444.
+.3.gh..gh..gh.1.
+.3.21..21..21.1.
+.3ghhgghhgghhg1.
+.3.dc..dc..dc.1.
+.3.dc..dc..dc.1.
+.3.cb..cb..cb.1.
+.33cb33cb33cb32.
+.3.cb..cb..cb.1.
+.3.ba..ba..ba.1.
+.3..a...a...a.1.
+.44444444444444.
+.22222222222221.
+................
+................
+end
+
+template d_haybale straw brown
+................
+................
+................
+..444b4444b444..
+.4444b4444b4443.
+.3333a3333a3332.
+.3232a2322a2321.
+.2322a3232a3221.
+.3232a2322a2321.
+.2322a3232a3221.
+.3232a2322a2321.
+.2322a3232a3221.
+.1211a1212a1211.
+..111111111111..
+................
+................
+end
+
+template d_firewood wood brown
+................
+................
+.......bb.......
+......b43b......
+......b32b......
+.......aa.......
+.....bb..bb.....
+....b43bb43b....
+....b32bb32b....
+.....aa..aa.....
+...bb..bb..bb...
+..b43bb43bb43b..
+..b32bb32bb32b..
+...aa..aa..aa...
+................
+................
+end
+
+template d_dummy sandstone red wood
+........
+......44
+......43
+......33
+.......2
+.44.4444
+.33.3333
+....33bb
+....3bbw
+....33bb
+....3333
+....2222
+.......f
+.....ggg
+....ffff
+........
+end
+
+template d_target straw red wood
+........
+.....444
+...44333
+..4bbbbb
+..3bwwww
+.43bwbbb
+.33bwbcc
+.33bwbcc
+.32bwbbb
+..2bwwww
+..2bbbbb
+...22222
+.....111
+...f....
+..f.....
+........
+end
+
+template d_trough wood darkstone gel
+................
+................
+................
+................
+.44444444444444.
+.4gggggggggggg3.
+.3ffffffffffff2.
+.33a33333333a32.
+.22a22222222a21.
+.33a33333333a32.
+.22a22222222a21.
+.11a11111111a11.
+..21........21..
+................
+................
+................
+end
+
+template d_fountain stone gel
+........
+.......d
+......cc
+....4444
+....3ccc
+....3222
+.....b32
+.....b32
+.4444444
+.3cccccc
+.3bbbbbb
+.3333333
+.3232323
+.2222222
+..111111
+........
+end
+
+template d_gravestone stone jungle
+........
+.....444
+....4333
+...43333
+...33331
+...33331
+...31111
+...33331
+...33331
+...33331
+...32222
+...32222
+.bbccbbb
+.aaaaaaa
+........
+........
+end
+
+template d_signpost wood
+................
+.......32.......
+..4444444444....
+..33333333333...
+..22222222222...
+..1111111111....
+.......32.......
+....4444444444..
+...33333333333..
+...22222222222..
+....1111111111..
+.......32.......
+.......32.......
+.......32.......
+......3321......
+................
+end
+icon decor_Nightstand         d_nightstand
+icon decor_Desk               d_desk
+icon decor_GrandfatherClock   d_clock
+icon decor_PotionShelf        d_potionshelf
+icon decor_Globe              d_globe
+icon decor_FlowerPot          d_flowerpot
+icon decor_Rug                d_rug
+icon decor_Banner             d_banner
+icon decor_Scarecrow          d_scarecrow
+icon decor_Well               d_well
+icon decor_WeaponRack         d_weaponrack
+icon decor_HayBale            d_haybale
+icon decor_FirewoodPile       d_firewood
+icon decor_TrainingDummy      d_dummy
+icon decor_ArcheryTarget      d_target
+icon decor_WaterTrough        d_trough
+icon decor_Fountain           d_fountain
+icon decor_Gravestone         d_gravestone
+icon decor_Signpost           d_signpost
+
+template d_mushroomchair red bone
+................
+..43............
+.4w32...........
+..ba............
+..ba44444443....
+..344w4434w433..
+.3w43333w333332.
+.22222222222221.
+...11111111111..
+......cbba......
+......cbba......
+......cbba......
+.....cbbbba.....
+....dcccbbba....
+................
+................
+end
+
+template d_frogstool leaf
+........
+........
+..344...
+..3wx3..
+..3333..
+.4444444
+.4333333
+.3333333
+.3211111
+.3222222
+.3222222
+.2222222
+.2111111
+.44.....
+........
+........
+end
+
+template d_pumpkinseat orange wood leaf
+........
+.......a
+.....g.a
+...44444
+..332323
+.3323232
+.3232323
+.3323232
+.3232323
+.3322323
+..322323
+..222121
+...11111
+........
+........
+........
+end
+
+template d_cloudcushion silk
+........
+........
+........
+....44..
+...4w44.
+..444444
+.4443344
+.3333333
+.3332333
+.2333223
+.2222222
+..122221
+...11111
+........
+........
+........
+end
+
+template d_hammock wood red blue
+................
+.32..........32.
+.321........132.
+.32b........b32.
+.32aw......fa32.
+.32.wf....we.32.
+.32..ebwfbw..32.
+.32...awea...32.
+.32..........32.
+.32..........32.
+.32..........32.
+.32..........32.
+.32..........32.
+.32..........32.
+.21..........21.
+................
+end
+
+template d_melonstool jungle red
+........
+........
+........
+...44444
+..4ccccc
+.4ccxccc
+.4bccxcc
+.3bbbbbb
+.3323323
+.3323323
+.2312312
+.2212212
+..111111
+........
+........
+........
+end
+
+template d_cauldron black gelgreen
+........
+........
+........
+..333333
+.3cddddd
+.3bccccc
+.4333333
+..222222
+.2222222
+.2222222
+.1222222
+..122222
+...11111
+...1....
+........
+........
+end
+
+template d_crystalcluster purple stone
+................
+................
+......4.........
+......43........
+.4....432...4...
+.43...432..432..
+.432..4321.4321.
+..432.4321.4321.
+..3214321143212.
+...3214321321...
+...bccdccccb....
+.bbccccbccccbb..
+.abbbbbbbbbbbba.
+..aaaaaaaaaaaa..
+................
+................
+end
+
+template d_fairyjar glass wood fire
+................
+......bbbb......
+...cccccccccc...
+...aaaaaaaaaa...
+...3422222221...
+...342h222g21...
+...3422222221...
+...34g222h221...
+...3422h22221...
+...342222g221...
+...34h2222221...
+...3422222h21...
+...2222222221...
+...1111111111...
+................
+................
+end
+
+template d_skullcandle bone paper fire
+........
+.......h
+.......g
+......cc
+.....bcc
+...44444
+..444444
+..433333
+..33xx33
+..33xx33
+..33333x
+...33333
+...2x2x2
+...11111
+........
+........
+end
+
+template d_lavalamp gold pink orange
+........
+......44
+.....333
+.....cbb
+.....cgb
+.....cbb
+....cbbb
+....cghb
+....cbgb
+....cbbb
+...44444
+...33333
+..333333
+..222222
+..111111
+........
+end
+
+template d_glowshroom red cyan bone
+.....444
+...44b44
+..4c4443
+.4444b43
+.b333333
+.3333c33
+.2222222
+..111111
+......gf
+......gf
+......gf
+......gf
+.....ggf
+.....ggf
+....hggf
+....fffe
+end
+
+template d_mushroomtable red - bone
+........
+........
+....4444
+..44w444
+.4444w44
+.3333333
+.2222222
+..111111
+.....gff
+.....gff
+.....gff
+.....gff
+....hggf
+...hgggg
+...eeeee
+........
+end
+
+template d_catbed red orange
+................
+................
+................
+..........b.b...
+....cccc..cccc..
+...cddddcccacac.
+..bcccccccccccb.
+.44bbbbbbbbbbb4.
+.43333333333332.
+.33333333333332.
+.32222222222221.
+.22222222222221.
+..111111111111..
+................
+................
+................
+end
+
+template d_fishbowl glass wood gel orange
+................
+................
+...4333333332...
+..422222222221..
+.4gggggggggggg1.
+.4fffffjkkffff1.
+.4ffffjkkkjfff1.
+.4fffffjkkffff1.
+.3ffffffffffef1.
+..3eeeeeeeeee1..
+...2222222222...
+....cccccccc....
+....b......b....
+...cccccccccc...
+................
+................
+end
+
+template d_piano black bone gold
+................
+................
+.44444444444444.
+.33333333333332.
+.32ffffffffff21.
+.32222222222221.
+.3hxhxhhxhxhxh3.
+.3hhhhhhhhhhhh2.
+.33333333333332.
+.32222222222221.
+.32222222222221.
+.32222g22g22221.
+.22222222222221.
+.11111111111111.
+................
+................
+end
+
+template d_aquarium wood gel jungle orange
+................
+................
+................
+.44444444444443.
+.4dddddddddddd2.
+.4ccckjccccccc2.
+.4cccccccckjcc2.
+.4gcccccccgccc2.
+.4gfcckjccgfcc2.
+.4fgcccccfgccc2.
+.43333333333332.
+.44444444444443.
+.22222222222221.
+.11111111111111.
+................
+................
+end
+
+template d_easel wood blue jungle gold
+.......32.......
+.33333333333332.
+.3dddddddddkld2.
+.3dddddddddkkd2.
+.3cccccccccccc2.
+.3ccgggccccggg2.
+.3cgggggggggff2.
+.3fffbbbbbbfff2.
+.3ffffffffffff2.
+.22222222222221.
+..32...32...21..
+..32...32...21..
+.32....32....21.
+.21....21.....1.
+................
+................
+end
+icon decor_MushroomChair      d_mushroomchair
+icon decor_FrogStool          d_frogstool
+icon decor_PumpkinSeat        d_pumpkinseat
+icon decor_CloudCushion       d_cloudcushion
+icon decor_Hammock            d_hammock
+icon decor_MelonStool         d_melonstool
+icon decor_Cauldron           d_cauldron
+icon decor_CrystalCluster     d_crystalcluster
+icon decor_FairyLantern       d_fairyjar
+icon decor_SkullCandle        d_skullcandle
+icon decor_LavaLamp           d_lavalamp
+icon decor_GlowShroom         d_glowshroom
+icon decor_MushroomTable      d_mushroomtable
+icon decor_CatBed             d_catbed
+icon decor_Fishbowl           d_fishbowl
+icon decor_Piano              d_piano
+icon decor_Aquarium           d_aquarium
+icon decor_Easel              d_easel
+
+template d_treasure gold red
+........
+.....4.4
+.....444
+.....33b
+....4444
+...34343
+..343c34
+..434343
+.3434343
+.3b43434
+.4343434
+.3232323
+.2323232
+..111111
+........
+........
+end
+
+template d_dragonskull bone black
+................
+..............b.
+.............bc.
+............bc..
+......4444.bc...
+....44444444c...
+..444333xx333...
+.4333333xx3332..
+.33333333333332.
+.3x3222222222221
+..3w3w3w322221..
+...22222222111..
+.....1111111....
+................
+................
+................
+end
+
+template d_snowman white black red orange
+......cc
+.....bbb
+....cccc
+.....444
+.....4x4
+.....33k
+....gggg
+....4444
+...4444x
+...33333
+..444444
+.4444444
+.3333333
+.2222222
+..111111
+........
+end
+
+template d_beehive straw wood
+........
+......44
+....4444
+...44444
+..222222
+..444444
+.2222222
+.4444444
+.333333x
+.222222x
+.3333333
+..111111
+.ccccccc
+..b.....
+..a.....
+........
+end
+
+template d_tent paper red wood
+.......f
+......44
+.....444
+....4443
+....443x
+...4433x
+...433xx
+..4433xx
+..433xbb
+.4433bbb
+.433bbbb
+.2222aaa
+........
+........
+........
+........
+end
+
+template d_armorstand iron red wood
+.......b
+......bc
+......44
+.....444
+.....3xx
+.....333
+...44444
+..3.4433
+..3.3433
+..2.3333
+..1.3222
+....322.
+....322.
+...fffff
+...eeeee
+........
+end
+
+template d_totem wood red blue jungle
+......cc
+.gg.4444
+.ffg4444
+....3wx3
+....333c
+....33cc
+....kkkk
+....ggg3
+....3wx3
+....3bbb
+....kkkk
+....3333
+....3wx3
+....3bbb
+....2222
+....1111
+end
+
+template d_duck yellow orange
+................
+........4444....
+.......444444...
+.......444x43...
+.......33333bbc.
+.4.....33333aa..
+.44..443333332..
+.44444443333332.
+.33444433333332.
+.33322223333332.
+.23333333333322.
+..222222222222..
+...1111111111...
+................
+................
+................
+end
+
+template d_teddy brown red
+........
+...44...
+...34444
+....4444
+....3x33
+....3344
+....334x
+.....bbc
+.44.3333
+.43.3344
+.32.3344
+....3333
+.4432222
+.3321111
+........
+........
+end
+
+template d_altar
+......dd
+.....dcc
+....ddcc
+....cccc
+....bccb
+.....bbb
+....gggg
+.....eee
+.....322
+.....322
+.....fff
+....4444
+...33333
+..444444
+..222222
+..111111
+end
+icon decor_TreasurePile       d_treasure
+icon decor_DragonSkull        d_dragonskull
+icon decor_SnowmanStatue      d_snowman
+icon decor_Beehive            d_beehive
+icon decor_Tent               d_tent
+icon decor_ArmorStand         d_armorstand
+icon decor_TotemPole          d_totem
+icon decor_GiantRubberDuck    d_duck
+icon decor_TeddyBear          d_teddy
+icon decor_CrimsonAltar       d_altar fleshstone red crimson
+icon decor_CorruptionAltar    d_altar shadowstone purple obsidian
+icon decor_HallowAltar        d_altar pearl pink gold
+icon decor_SnowAltar          d_altar icerock blue ice
+icon decor_DesertAltar        d_altar sandstone amber gold
+
+template d_telescope wood gold
+................
+............dd..
+...........dccb.
+..........cccb..
+.........cccb...
+........cccb....
+.......cccb.....
+......cccb......
+.....bcb32......
+....ab..32......
+.......3.21.....
+......3..2.1....
+.....3...2..1...
+....3....2...1..
+...2.....1....1.
+................
+end
+
+template d_bathtub white gel yellow gold
+................
+................
+................
+.........gh.....
+.........ggk....
+..ww....ffgf.ww.
+.4wwddddfffdww4.
+.44444444444444.
+.43333333333332.
+..333333333332..
+..322222222221..
+...2222222221...
+....11111111....
+...ij......ij...
+................
+................
+end
+icon decor_Telescope          d_telescope
+icon decor_Bathtub            d_bathtub
+
+# --- Accessories (Shared.Accessories.AccessoryCatalog), 2026-11-26
+icon amulet_honey n_amulet gold amber
+icon fang_venom n_fang_drip bone venom
+icon claw_mantis n_claw_scythe gelgreen - jungle
+icon claw_mole n_claw_paw darkfur - bone
+icon amulet_heartwood n_amulet wood leaf
+icon feather_crow        feather black
+icon amulet_hydra n_amulet bone venom
+icon pearl_tide n_pearl_clam shell pearl
+icon shell_moss n_shell moss leaf
+icon cape_yeti n_cape white bone
+icon heart_frozen n_heart_ice ice white
+icon stinger_scorpion    stinger amber
+icon ring_storm n_ring iron yellow
+icon crown_spore n_spore_crown - moss ecto
+icon mushroom_glowcap    mushroom ecto
+icon amulet_moth n_amulet silver pearl
+icon lure_angler n_lure iron darkstone cyan
+icon heart_beating n_heart_vein flesh red
+icon fang_gore n_fang_drip bone crimson
+icon soul_lich n_phylactery gold purple
+icon eye_writhing n_eye_charm white venom - rot
+icon boots_gloom n_boot_spur void iron
+icon ring_ember n_ring basalt magma
+icon scale_salamander n_scale fire
+icon glove_frostbite n_glove frost silver
+icon shell_glacier n_shell ice frost
+icon blades_phantom n_blades black purple pink
+icon horn_unicorn n_horn hallow pink
+icon eye_owl n_eye_charm yellow black - brown
+icon amulet_moonmoth n_amulet silver hallow
+icon blades_starlight n_blades gold yellow hallow
+icon gel_prism n_prism hallow cyan pink
+icon gem_geode n_geode darkstone purple
+icon ring_shard n_ring platinum hallow
+icon shell_prism n_shell hallow pink
+icon eye_starseer n_eye_charm white void - hallow
+icon idol_dragon n_dragon_head ecto gold
+icon gel_royal n_gel_crown gel gold
+icon eye_insight n_eye_charm white cyan - gold
+icon scale_blight n_scale rot
+
+# --- Drawn weapons, where a model renders badly
+weapon lance_light       spear diamond gold hallow
+
+# --- Potion tiers: the Super Mana sprite (same ornate bottle as Super Healing)
+pack potion_mana_super       potions 12  7
+
+# --- Status effects (Shared.Status.StatusEffects): the squares on the status bar
+template s_drop
+........
+........
+.......3
+.......3
+......43
+......43
+.....443
+.....433
+....4w33
+....4333
+...43332
+...43332
+...33322
+....3222
+.....222
+........
+end
+template s_skull
+........
+........
+.....333
+....3444
+...34433
+...34333
+...3xx33
+...3xx33
+...3333x
+....3333
+.....3x3
+.....333
+........
+........
+........
+........
+end
+template s_flame flat
+........
+.......2
+......22
+......22
+.....223
+....2233
+...22334
+...22344
+..222344
+..223444
+..2234w4
+..2234w4
+..223444
+...22344
+....2223
+........
+end
+template s_flake flat
+........
+.......4
+..4..4.4
+...4..44
+....4..4
+.....4.4
+......44
+44444444
+44444444
+......44
+.....4.4
+....4..4
+...4..44
+..4..4.4
+.......4
+........
+end
+template s_hourglass
+........
+..333333
+..222222
+...bgggg
+...bgggg
+....bggg
+.....bgg
+......bg
+......bg
+.....bbg
+....bbbg
+...bbbgg
+...bgggg
+..222222
+..333333
+........
+end
+tint status_potion_sickness  potions  3  4 rot
+tint status_mana_sickness    potions 11  4 corrupt
+icon status_poisoned   s_drop venom
+icon status_bleeding   s_drop crimson
+icon status_bile       s_drop rot
+icon status_cursed     s_skull void
+icon status_burning    s_flame fire
+icon status_chilled    s_flake frost
+icon status_envenomed  s_drop cyan
+icon status_slowed     s_hourglass wood glass sandstone
+
+# Aspect emblems (2026-12-01): one per aspect, AspectConfig `icon`.
+template a_ember flat red fire
+................
+.......1........
+......11.....c..
+......121.......
+.....1221...c...
+....12221.......
+...1222b21......
+..122bbb221..1..
+..12bbcbb21.121.
+.122bccdbb2211..
+.12bbcddcbb221..
+.12bbcddcbb21...
+.122bbccbb221...
+..122bbbb221....
+...11222211.....
+................
+end
+template a_tide flat blue white
+................
+......22222.....
+....223333322...
+...2334444d32...
+..2334....dd3...
+..234...dd..2...
+.2334..d32......
+.234...d32......
+.2334...........
+.23344.......2..
+.223344.....23..
+..2233444..232..
+...222333332322.
+..2112222222212.
+................
+................
+end
+template a_gale flat cyan white
+................
+..........ccc...
+.........c...c..
+.............c..
+..ccccccccccc...
+................
+.dddddddddddddd.
+..............d.
+..............d.
+...........ddd..
+................
+...bbbbbbbb.....
+...........b....
+..........b.....
+................
+................
+end
+template a_stone flat stone brownrock
+................
+................
+......2222......
+....22333322....
+...2234443322...
+..223444333222..
+..2334433x3222..
+.22333x3x32221..
+.2233x33x22221..
+.223x3333x2211..
+.2222333x222211.
+.1222222x222111.
+..112222222111..
+...1111111111...
+................
+................
+end
+template a_smoke flat fur white fire
+................
+.........4443...
+........444333..
+........4433332.
+.........333221.
+...4443...2221..
+..44433322......
+..443333322.....
+..33332222......
+...22211........
+.....443........
+.....3322.......
+......21........
+.....hgg........
+....hggff.......
+................
+end
+template a_ice flat ice frost
+................
+.......w........
+......w42.......
+......442.......
+......4321......
+..3...4321...2..
+..43..4321..21..
+..432.4321.221..
+..4321432112211.
+...43214321221..
+...4321432121...
+....321432121...
+...bbbbbbbbbbbb.
+................
+................
+................
+end
+template a_storm flat lead yellow
+................
+.....222........
+...2233322222...
+..233443333322..
+.23344333333322.
+.22333333333221.
+..1122222221111.
+.......dd.......
+......dd........
+.....dddd.......
+.......dd.......
+......dd........
+......d.........
+................
+................
+................
+end
+template a_dark flat obsidian purple
+................
+.......2........
+.......2........
+......232.......
+......232.......
+.....23322......
+....2334222.....
+...233422222....
+...233bbb2222...
+..23bcccccb221..
+..2bcdxxdcb221..
+..23bcccccb221..
+...233bbb2221...
+....1222221.....
+.....11111......
+................
+end
+template a_bloom flat pink yellow leaf
+................
+.......22.......
+......2332......
+......2342......
+..222..33..222..
+.233432bb234332.
+.23443bccb34432.
+..2233bcdb3322..
+....222bb222....
+...2332..2332...
+..23432..23432..
+..23322ff22332..
+...222.ff.222...
+.......ff.......
+......ee........
+................
+end
+template a_abyss flat void obsidian
+................
+.....111111.....
+..........111...
+.....233aaa211..
+...2233333aa21..
+..123aaaa43aa11.
+..23aaaxx44aa21.
+..23aaxxxx4aa21.
+.12aa4xxxxaa32..
+.12aa44xxaaa32..
+.11aa34aaaa321..
+..12aa3333322...
+..112aaa332.....
+...111..........
+.....111111.....
+................
+end
+template a_gravity flat purple gold
+................
+................
+......444.......
+....4444433.....
+...444433332....
+...444333322bb..
+..44433322222cc.
+..4333322222cc..
+.b33332222ccc...
+cc.322ccccc1....
+.cccccc21111....
+....2211111.....
+......111.......
+................
+................
+................
+end
+template a_chaos crimson red
+........
+.......3
+.3.....3
+..3...33
+...3..33
+....3333
+.....3xx
+.3333xxd
+.3333xxd
+.....3xx
+....3333
+...3..33
+..3...33
+.3.....3
+.......3
+........
+end
+template a_divinity flat white gold
+................
+.....dddddd.....
+....d......d....
+.....dddddd.....
+................
+.4............4.
+.44..........44.
+.344...cc...443.
+..344.cddc.443..
+..3344cddc4433..
+...334.cc.433...
+....33....33....
+.....2....2.....
+................
+................
+................
+end
+template a_celestial flat hallow yellow
+................
+......2233......
+....23344.......
+...2344.....d...
+..2344.....ddd..
+..234.......d...
+.2344...........
+.2344....c......
+.2344...ccc.....
+.22344...c......
+..2234..........
+..12234.....1...
+...1223333322...
+....112222211...
+................
+................
+end
+icon aspect_ember      a_ember
+icon aspect_tide       a_tide
+icon aspect_gale       a_gale
+icon aspect_stone      a_stone
+icon aspect_smoke      a_smoke
+icon aspect_ice        a_ice
+icon aspect_storm      a_storm
+icon aspect_dark       a_dark
+icon aspect_bloom      a_bloom
+icon aspect_abyss      a_abyss
+icon aspect_gravity    a_gravity
+icon aspect_chaos      a_chaos
+icon aspect_divinity   a_divinity
+icon aspect_celestial  a_celestial

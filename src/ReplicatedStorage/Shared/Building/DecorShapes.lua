@@ -448,4 +448,39 @@ return {
 		cells = { 1, 1, 1 },
 		size = { 4, 4, 4 },
 	},
+	CrimsonAltar = {
+		cells = { 1, 1, 1 },
+		size = { 4, 4, 4 },
+		glows = {
+			{ at = { 0, 3.1, 0 }, range = 14, color = { 255, 74, 61 } },
+		},
+	},
+	CorruptionAltar = {
+		cells = { 1, 1, 1 },
+		size = { 4, 4, 4 },
+		glows = {
+			{ at = { 0, 3.1, 0 }, range = 14, color = { 168, 108, 255 } },
+		},
+	},
+	HallowAltar = {
+		cells = { 1, 1, 1 },
+		size = { 4, 4, 4 },
+		glows = {
+			{ at = { 0, 3.1, 0 }, range = 14, color = { 255, 154, 230 } },
+		},
+	},
+	SnowAltar = {
+		cells = { 1, 1, 1 },
+		size = { 4, 4, 4 },
+		glows = {
+			{ at = { 0, 3.1, 0 }, range = 14, color = { 154, 220, 255 } },
+		},
+	},
+	DesertAltar = {
+		cells = { 1, 1, 1 },
+		size = { 4, 4, 4 },
+		glows = {
+			{ at = { 0, 3.1, 0 }, range = 14, color = { 255, 192, 74 } },
+		},
+	},
 }

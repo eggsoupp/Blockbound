@@ -18,6 +18,10 @@
 	           "door"   opens and shuts (DecorServer swings its Leaf)
 	           "light"  lit when placed; the prompt douses and relights it
 	           "seat"   no prompt: walking into its Seat sits you down
+	           "altar"  islands only (`islandOnly`): the prompt gives the
+	                    island its `backdrop` biome's sky and light, or
+	                    the plains back when it already has it (DecorServer,
+	                    IslandLobby.setBackdrop). `glow` is the globe's colour.
 	  footprint  every piece fills whole 4-stud grid cells (DecorShapes `cells`):
 	             a door is 1x2x1, a sofa 2x1x1, a tent 2x1x2. The placed cell is
 	             its front-left; it reaches right, up and back from there.
@@ -26,8 +30,9 @@
 	Every piece faces whoever put it down (its +Z front toward them), a quarter
 	turn at a time, and keeps that facing in the save.
 
-	`sprite` reuses an icon already in the item atlas; anything without one is
-	drawn in the bag from its own model.
+	Every piece has a pixel icon on the item atlas named `decor_<id>` (drawn
+	after its model in assets/item-icons, icons.txt). `sprite` names a
+	different atlas icon instead.
 ]]
 
 local DecorCatalog = {}
@@ -65,7 +70,7 @@ DecorCatalog.Entries = {
 	row("Brazier", "Brazier", "Uncommon", "light", "An iron bowl of burning coals on three legs.",
 		{ ingredients = { IronIngot = 4, Coal = 2 }, station = ANVIL }),
 	row("Candle", "Candles", "Common", "light", "Three wax candles on a dish. A soft light for a table.",
-		{ ingredients = { Wax = 3, String = 1 }, station = CT }, { sprite = "candle" }),
+		{ ingredients = { Wax = 3, String = 1 }, station = CT }),
 	row("StoneFireplace", "Stone Fireplace", "Uncommon", "light", "A stone-brick hearth with a wooden mantel and a fire inside.",
 		{ ingredients = { StoneBricks = 8, WoodPlank = 2, Coal = 1 }, station = CT }),
 	row("JackOLantern", "Jack-o'-Lantern", "Common", "light", "A carved pumpkin with a candle inside.",
@@ -113,9 +118,9 @@ DecorCatalog.Entries = {
 	row("Barrel", "Barrel", "Common", "plain", "An iron-hooped barrel.",
 		{ ingredients = { WoodPlank = 6, IronIngot = 1 }, station = CT }),
 	row("SupplyCrate", "Supply Crate", "Common", "plain", "A braced wooden crate. Stack them in a storeroom.",
-		{ ingredients = { WoodPlank = 6, Nails = 2 }, station = CT }, { sprite = "crate_wood" }),
+		{ ingredients = { WoodPlank = 6, Nails = 2 }, station = CT }),
 	row("IronCrate", "Iron Crate", "Uncommon", "plain", "A sealed iron crate with a gold lock plate.",
-		{ ingredients = { SupplyCrate = 1, IronIngot = 3 }, station = ANVIL }, { sprite = "crate_iron" }),
+		{ ingredients = { SupplyCrate = 1, IronIngot = 3 }, station = ANVIL }),
 	row("Wardrobe", "Wardrobe", "Uncommon", "plain", "A tall two-door wardrobe, two blocks high.",
 		{ ingredients = { WoodPlank = 10, Nails = 2, GoldIngot = 1 }, station = CT }),
 	row("Dresser", "Dresser", "Common", "plain", "Three drawers with gold pulls.",
@@ -200,7 +205,7 @@ DecorCatalog.Entries = {
 	row("Easel", "Easel", "Common", "plain", "A painting of hills, a lake and the sun, still on its easel.",
 		{ ingredients = { Stick = 4, Canvas = 1, Dye = 2 }, station = CT }),
 	row("MagicMirror", "Magic Mirror", "Epic", "plain", "A tall gilded mirror with a faint glow.",
-		{ ingredients = { GoldIngot = 3, Glass = 2, EssenceShard = 1 }, station = FORGE }),
+		{ ingredients = { GoldIngot = 3, Glass = 2, EssenceShard = 1 }, station = FORGE }, { sprite = "magic_mirror" }),
 	row("Telescope", "Telescope", "Rare", "plain", "A brass telescope on a tripod, pointed at the sky.",
 		{ ingredients = { CopperIngot = 4, Lens = 1, Gear = 1, Stick = 3 }, station = ANVIL }),
 	row("Bathtub", "Bathtub", "Rare", "plain", "A clawfoot tub full of bubbles. There's a duck in it.",
@@ -223,21 +228,48 @@ DecorCatalog.Entries = {
 		{ ingredients = { Gel = 8, Dye = 1 }, station = CT }),
 	row("TeddyBear", "Teddy Bear", "Common", "plain", "A big teddy with a red bow.",
 		{ ingredients = { Pelt = 3, Wool = 2, RedCloth = 1 }, station = CT }),
+
+	-- Altars: a pedestal with a glowing globe. Islands only; awakening one
+	-- gives the island that biome's sky. No recipe yet: how a player gets
+	-- one is still to be decided.
+	row("CrimsonAltar", "Crimson Altar", "Epic", "altar", "A crimstone pedestal holding a blood-red globe. Awaken it to turn your island's sky crimson.",
+		nil, { backdrop = "Crimson", islandOnly = true, glow = Color3.fromRGB(255, 74, 61) }),
+	row("CorruptionAltar", "Corruption Altar", "Epic", "altar", "An ebonstone pedestal holding a violet globe. Awaken it to cast your island's sky in corruption.",
+		nil, { backdrop = "Corruption", islandOnly = true, glow = Color3.fromRGB(168, 108, 255) }),
+	row("HallowAltar", "Hallow Altar", "Epic", "altar", "A pearlstone pedestal holding a pastel globe. Awaken it to give your island the Hallow's sky.",
+		nil, { backdrop = "Hallow", islandOnly = true, glow = Color3.fromRGB(255, 122, 214) }),
+	row("SnowAltar", "Snow Altar", "Epic", "altar", "A frosted pedestal holding an icy globe. Awaken it to bring the northern lights over your island.",
+		nil, { backdrop = "Snow", islandOnly = true, glow = Color3.fromRGB(108, 196, 255) }),
+	row("DesertAltar", "Desert Altar", "Epic", "altar", "A sandstone pedestal holding an amber globe. Awaken it to give your island the desert's golden hour.",
+		nil, { backdrop = "Desert", islandOnly = true, glow = Color3.fromRGB(255, 192, 74) }),
 }
 
 DecorCatalog.ById = {}
+-- backdrop biome -> its altar's row
+DecorCatalog.AltarByBackdrop = {}
 for index, entry in ipairs(DecorCatalog.Entries) do
 	entry.order = index
+	entry.sprite = entry.sprite or ("decor_" .. entry.id)
 	DecorCatalog.ById[entry.id] = entry
+	if entry.kind == "altar" then
+		DecorCatalog.AltarByBackdrop[entry.backdrop] = entry
+	end
 end
 
 local ACTION_TEXT = {
 	door = "Open",
 	light = "Douse",
+	altar = "Awaken",
 }
 
 function DecorCatalog.get(id)
 	return DecorCatalog.ById[id]
+end
+
+-- The backdrop a placed piece gives its island, or nil when it is no altar.
+function DecorCatalog.backdropOf(id)
+	local entry = DecorCatalog.ById[id]
+	return entry and entry.backdrop
 end
 
 -- The prompt's verb for a piece, or nil for one that has no prompt at all.

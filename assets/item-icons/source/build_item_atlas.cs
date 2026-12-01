@@ -22,6 +22,7 @@
 //   o 1 2 3 4    first ramp: its outline, dark, base, light, highlight
 //   p a b c d    second ramp, same order
 //   q e f g h    third ramp, same order
+//   r i j k l    fourth ramp, same order
 //   w            white glint, x near-black
 // Light comes from the top left: on a mirrored row the right half is drawn one
 // shade darker (4->3, 3->2, 2->1, w->4) unless the template says `flat`.
@@ -40,7 +41,7 @@ namespace ItemIcons
 	{
 		const int Cell = 16, Pitch = 20, Pad = 2, Columns = 25, AtlasWidth = 512;
 
-		class Template { public string Name; public bool Flat; public bool NoOutline; public string[] Ramps = new string[3]; public string[] Rows; }
+		class Template { public string Name; public bool Flat; public bool NoOutline; public string[] Ramps = new string[4]; public string[] Rows; }
 
 		static Color Hex(string s) { return ColorTranslator.FromHtml("#" + s); }
 		static double Luma(Color c) { return (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0; }
@@ -185,8 +186,8 @@ namespace ItemIcons
 						if (!names.Add(w[1])) throw new Exception(where + ": duplicate icon " + w[1]);
 						Template t;
 						if (!templates.TryGetValue(w[2], out t)) throw new Exception(where + ": no template " + w[2]);
-						var use = new Color[3][];
-						for (int k = 0; k < 3; k++)
+						var use = new Color[4][];
+						for (int k = 0; k < 4; k++)
 						{
 							string name = (3 + k < w.Length && w[3 + k] != "-") ? w[3 + k] : t.Ramps[k];
 							if (name == null) continue;
@@ -249,10 +250,12 @@ namespace ItemIcons
 						case 'o': r = 0; l = 0; break;
 						case 'p': r = 1; l = 0; break;
 						case 'q': r = 2; l = 0; break;
+						case 'r': r = 3; l = 0; break;
 						default:
 							if (c >= '1' && c <= '4') { r = 0; l = c - '0'; }
 							else if (c >= 'a' && c <= 'd') { r = 1; l = c - 'a' + 1; }
 							else if (c >= 'e' && c <= 'h') { r = 2; l = c - 'e' + 1; }
+							else if (c >= 'i' && c <= 'l') { r = 3; l = c - 'i' + 1; }
 							else throw new Exception(where + ": template " + t.Name + " has '" + c + "'");
 							break;
 					}

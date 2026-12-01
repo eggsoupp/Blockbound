@@ -60,6 +60,8 @@ local InventoryService = require(ServerScriptService:WaitForChild("InventoryServ
 local InventoryClass = require(ServerScriptService:WaitForChild("InventoryClass"))
 local InventoryStore = require(ServerScriptService:WaitForChild("InventoryStore"))
 local CommandFeedback = require(ServerScriptService:WaitForChild("CommandFeedback"))
+local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"))
+local IslandPlots = require(Shared:WaitForChild("Terrain"):WaitForChild("IslandPlots"))
 
 local ChestState = Remotes.ensure("ChestState", "RemoteEvent")
 local ChestRequest = Remotes.ensure("ChestRequest", "RemoteEvent")
@@ -163,16 +165,20 @@ local function close(player: Player)
 end
 
 -- Why the chest will not change right now, or nil. See the header.
-local function saveProblem(player: Player): string?
+local function saveProblem(player: Player, station): string?
 	local bagSaving = not InventoryStore.isReadOnly(player)
 
 	local chestSaving = false
 	if PlaceConfig.isIsland() then
-		local saving = workspace:GetAttribute("IslandSaving")
-		if saving == nil then
+		-- The island the chest stands on, of the several in this server; the
+		-- island service keeps each one's state on ReplicatedStorage.IslandPlots.
+		local index = IslandPlots.indexAtBlock(station.x, station.z)
+		local folder = ReplicatedStorage:FindFirstChild("IslandPlots")
+		local plot = index and folder and folder:FindFirstChild("Plot" .. index)
+		if not plot or plot:GetAttribute("State") ~= "ready" then
 			return "The island is still loading."
 		end
-		chestSaving = saving == true
+		chestSaving = plot:GetAttribute("Saving") == true
 	end
 
 	if bagSaving ~= chestSaving then
@@ -362,6 +368,11 @@ local function openFor(player: Player, station)
 	if not inReach(player, station) then
 		return
 	end
+	-- On somebody else's island a chest opens only for a builder.
+	if not TerrainManager:MayEdit(player, station.x, station.z) then
+		CommandFeedback.tell(player, "You need the owner's permission to open chests on this island.", "bad")
+		return
+	end
 	if open[player] and open[player] ~= station then
 		close(player)
 	end
@@ -399,7 +410,13 @@ local function handle(player: Player, action, a, b, c, d, e)
 		return
 	end
 
-	local problem = saveProblem(player)
+	-- Permission may have been taken away while the chest was open.
+	if not TerrainManager:MayEdit(player, station.x, station.z) then
+		close(player)
+		return
+	end
+
+	local problem = saveProblem(player, station)
 	if problem then
 		CommandFeedback.tell(player, problem, "bad")
 		ChestState:FireClient(player, stateFor(station))
@@ -436,7 +453,7 @@ local function handle(player: Player, action, a, b, c, d, e)
 	end
 
 	if changed then
-		StationService.markChanged()
+		StationService.markChanged(station)
 		push(station)
 	else
 		-- Answered anyway, so a client that guessed wrong redraws the truth.

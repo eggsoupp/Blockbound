@@ -605,4 +605,7 @@ function Moves.create(ctx)
  end
  return moves
 end
+-- Worldrend, the player's copy of the beam (Abilities.Worldrend), throws the
+-- ground it burns the same way.
+Moves.displace=displace
 return Moves

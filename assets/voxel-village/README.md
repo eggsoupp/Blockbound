@@ -14,6 +14,8 @@ built in code, using the decor kit's voxel of 0.25 studs.
 | --- | --- |
 | `Merchant` | Rigged: Body (robe, root at the hips) → Torso → Head; RightArm → Staff → Lantern; LeftArm → Orb; Body → Runes |
 | `MerchantStall` | Counter, shelves, canopy, lanterns and the eye sign; anchor `MerchantSpot` |
+| `Shopkeeper` | Rigged: Body (forest-green robe, root at the hips) → Torso → Head; RightArm → Scale; LeftArm → Pouch; Body → Pack. Amber spectacles and the pack lantern are the Neon |
+| `ShopkeeperStall` | Oak counter with coal and copper crates, herbs, ledger and coins; green and cream canopy, amber lanterns, a gold-coin sign; anchor `ShopkeeperSpot` |
 | `StarfallShrine` | The wishing star where players wish for aspects. Symmetrical all round: an indigo dais with a gold constellation circle, four candle obelisks (`Flames`, the only Neon), an octagonal pedestal with violet rune bands and an offering bowl, a five-pointed `Star` inside two equal gold `Rings`, and four crystal `Shards`; the last three are moved by the client. Anchor `WishSpot` is where the prompt goes; SpawnHub adds sparkles from the VFX pack |
 | `TradeBoothTeal`, `TradeBoothCrimson` | Trading stations (not rigged). A plank deck with a low table (balance scale, ledger, coins) between two floor cushions, a shingled roof, lanterns, and balance-scale signs. Anchors `PadA` / `PadB` (±3 studs on Z, cushion top) are where SpawnHub puts the Seats |
 | `MarketArch` | Over the road into the market: a plain, slightly crooked wooden stand with the TRADING sign hung high and off-centre, readable from both sides |
@@ -21,8 +23,8 @@ built in code, using the decor kit's voxel of 0.25 studs.
 | `PathTile`, `PathEdge`, `PathCorner` | Floor: dirt path, plus edges that fray into grass on +X (and +Z for the corner) |
 | `NoticeBoard`, `VillageGate` | Dressing; a gate marks each road out of the village |
 
-The two cottages and the two market stalls were taken out of the village.
-Their designs are in `source/unused/`, which is not built.
+The cottages (four roofs) and the two market stalls are not in the town;
+their designs are in `source/unused/`, which is not built.
 
 The village also places decor pieces (`Shared.Building.DecorModels`): the
 2×2 `Well`, lamps, a campfire, and three `TrainingDummy`s. SpawnHub registers
@@ -75,5 +77,11 @@ Only the world place needs it, because islands have no village.
   - A missing asset gets a plain stand-in box and a warning.
 - `GeneratedColumns` levels the ground under the village (`TerrainConfig.SpawnZones.VillageFlatBlocks` / `VillageBlendBlocks`).
 - `Trade/TradeStations` binds the pads.
-- `ShopClient` opens the Aspect Shop from the merchant's `StarfallShop` prompt.
-- `VillageAmbience.client` animates the merchant's idle and the waystone star.
+- Every village prompt (shrine, merchant, notice board, Shopkeeper) first opens a short talk (`VillageDialogue.client`, lines in `Shared.UI.VillageDialogue`); a choice opens its window through `Shared.UI.VillageWindows`. The merchant's choices open the Aspect Shop (`ShopClient`) or the wish banner; the Shopkeeper's open `ShopkeeperClient` (sell / buy for coins, `ShopkeeperService`, prices in `Shared.Economy.ItemPrices`).
+- `VillageAmbience.client` animates the merchant's and the Shopkeeper's idles and the waystone star.
+
+## MeshParts, not unions
+
+The live models are MeshParts made from this same box data, so the loading
+screen can preload them. After rebuilding the unions, redo the swap:
+see `assets/voxel-meshes/README.md`.

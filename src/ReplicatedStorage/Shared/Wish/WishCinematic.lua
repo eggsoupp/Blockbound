@@ -132,6 +132,7 @@ local ICONS = {
 	AstralVerdict = "orb_light",
 	VioletTempest = "tome_arcane",
 	CelestialLance = "moon_charm_gold",
+	Worldrend = "void_core",
 	WraithfireOrb = "orb_crimson",
 	RiftMaelstrom = "void_core",
 	Cataclysm = "tome_blood",

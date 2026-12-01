@@ -129,6 +129,29 @@ local function chunkCpuSpent(ctx)
 end
 
 --[[
+	Below this much work since the last check, a check that would change
+	nothing returns at once: the generators now offer to yield every few
+	columns of a cave and every tunnel segment of a plan, and the full
+	accounting below on every offer cost more than the work between them.
+	The time is not lost - the next full check charges everything since
+	sliceStart - so the totals, the budget and the sliceMs maximum are what
+	they were; urgency is re-read at most this much work later.
+]]
+local FAST_PATH_SECONDS = 0.0003
+
+--[[
+	How long a distant chunk stands aside for urgent ones, and how much work
+	it then gets before standing aside again. It used to wait for as long as
+	ANY urgent chunk was building - and one player flying keeps a 3x3 urgent
+	for minutes, so every other player's view (and their own, past the 3x3)
+	stopped filling until they landed: a server with someone travelling showed
+	newcomers a few chunks of ground and nothing else. Now distant chunks keep
+	a small share: SHARE_SECONDS of work after every STAND_ASIDE_FRAMES.
+]]
+local STAND_ASIDE_FRAMES = 3
+local SHARE_SECONDS = 0.0015
+
+--[[
 	Yields when THIS FRAME's shared allowance is gone - not when this chunk has
 	had its turn.
 
@@ -139,6 +162,16 @@ end
 local function yieldIfOverBudget(ctx)
 	local now = os.clock()
 	local spent = now - ctx.sliceStart
+
+	if spent < FAST_PATH_SECONDS then
+		local job = ctx.job
+		if
+			(not job or job.urgent or urgentGenerations <= 0 or (job.shareUntil and now < job.shareUntil))
+			and spent < budgetRemaining()
+		then
+			return
+		end
+	end
 
 	ctx.cpu += spent
 	chargeBudget(spent)
@@ -168,10 +201,19 @@ local function yieldIfOverBudget(ctx)
 		end
 
 		if not job.urgent and urgentGenerations > 0 then
+			-- Inside its share: keep going while the frame has allowance.
+			local shareUntil = job.shareUntil
+			if shareUntil and now < shareUntil and budgetRemaining() > 0 then
+				ctx.sliceStart = now
+				return
+			end
+			local waited = 0
 			repeat
 				task.wait()
-			until urgentGenerations <= 0
+				waited += 1
+			until urgentGenerations <= 0 or waited >= STAND_ASIDE_FRAMES
 			ctx.sliceStart = os.clock()
+			job.shareUntil = if urgentGenerations > 0 then ctx.sliceStart + SHARE_SECONDS else nil
 			return
 		end
 	end

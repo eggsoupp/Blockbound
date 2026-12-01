@@ -25,6 +25,7 @@ local ChunkBuilder = require(script.Parent:WaitForChild("ChunkBuilder"))
 local BlockParts = require(script.Parent:WaitForChild("BlockParts"))
 local EditZones = require(script.Parent:WaitForChild("EditZones"))
 local FaceCulling = require(script.Parent:WaitForChild("FaceCulling"))
+local CaveReveal = require(script.Parent:WaitForChild("CaveReveal"))
 
 local ChunkStreaming = {}
 
@@ -41,7 +42,7 @@ local usageCounts = ChunkData.usage
 local pendingUnload = ChunkData.pendingUnload
 local playerChunk = ChunkData.playerChunk
 local isChunkWanted = ChunkData.isWanted
-local isPresentInData = ChunkData.isPresentInData
+local isObstacleInData = ChunkData.isObstacleInData
 local chunkKey = TerrainGrid.chunkKey
 local isChunkInBounds = TerrainGrid.isChunkInBounds
 local normalizeCell = TerrainGrid.normalizeCell
@@ -51,6 +52,7 @@ local getChunkCoordZ = TerrainGrid.getChunkCoordZ
 local enqueueChunk = ChunkQueue.enqueue
 local nextWantedItem = ChunkQueue.nextWanted
 local budgetRemaining = GenerationBudget.budgetRemaining
+local chargeBudget = GenerationBudget.chargeBudget
 local hasUrgentWork = GenerationBudget.hasUrgentWork
 local generateChunk = ChunkBuilder.generateChunk
 local unloadChunk = ChunkBuilder.unloadChunk
@@ -95,7 +97,9 @@ local function releaseChunkUse(key, cx, cz)
 	usageCounts[key] = count
 
 	if count <= 0 then
-		if chunks[key] then
+		-- An old copy standing in for a rebuild (ChunkBuilder.replaceChunk)
+		-- leaves the same way.
+		if chunks[key] or ChunkData.replacing[key] then
 			-- Grace period instead of a wider unload radius: walking back and
 			-- forth over a chunk border costs nothing, and the loaded set stays
 			-- bounded by the view distance.
@@ -155,6 +159,36 @@ local function refreshPlayerChunks(player, newCX, newCZ)
 	playerChunk[player] = { x = newCX, z = newCZ, active = active }
 end
 
+--[[
+	The player attribute TerrainLoaded: how much of the ground they want is
+	built, 0..1, in steps of 0.05 (and exactly 1 when all of it is). The
+	loading screen waits on it; nothing else reads it. Written only when the
+	step changes, so a player standing in a finished world costs one count a
+	movement check and no replication.
+]]
+local LOADED_STEPS = 20
+
+local function publishLoaded(player)
+	local info = playerChunk[player]
+	if not info then
+		return
+	end
+	local total, built = 0, 0
+	for key in pairs(info.active) do
+		total += 1
+		if chunks[key] and not generatingChunks[key] then
+			built += 1
+		end
+	end
+	local fraction = if total > 0 then built / total else 1
+	if fraction < 1 then
+		fraction = math.floor(fraction * LOADED_STEPS) / LOADED_STEPS
+	end
+	if player:GetAttribute("TerrainLoaded") ~= fraction then
+		player:SetAttribute("TerrainLoaded", fraction)
+	end
+end
+
 local function onPlayerMoved(player)
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
@@ -188,6 +222,9 @@ local function onPlayerMoved(player)
 	if not previous or previous.x ~= cx or previous.z ~= cz then
 		refreshPlayerChunks(player, cx, cz)
 	end
+
+	CaveReveal.notePlayer(player, position, cx, cz, viewDistanceFor(player))
+	publishLoaded(player)
 end
 
 local function onPlayerRemoving(player)
@@ -199,6 +236,7 @@ local function onPlayerRemoving(player)
 	end
 	playerChunk[player] = nil
 	playerViewDistance[player] = nil
+	CaveReveal.forgetPlayer(player)
 end
 
 --[[
@@ -235,7 +273,12 @@ local function processPendingUnloads()
 	end
 
 	if unloaded > 0 then
-		Profiler.sample("Terrain.unloadFrameMs", (os.clock() - now) * 1000, "ms")
+		local spent = os.clock() - now
+		Profiler.sample("Terrain.unloadFrameMs", spent * 1000, "ms")
+		-- Out of this frame's generation allowance: an unload and a full
+		-- allowance of generation in the same frame stacked into the slowest
+		-- frames of a journey (a cave chunk takes up to 16 ms to leave).
+		chargeBudget(spent)
 	end
 end
 
@@ -349,9 +392,16 @@ local function onHeartbeatGenerate(dt)
 	Profiler.sample("Terrain.queueDepth", ChunkQueue.count(), "chunks")
 	Profiler.sample("Terrain.activeGenerations", activeGenerations, "chunks")
 
+	-- Unloads first: they are charged to this frame's allowance (see
+	-- processPendingUnloads), and the pump should see what is left.
+	processPendingUnloads()
+
+	-- Caves drawn in or out as players go underground (CaveReveal), before
+	-- the pump: also charged to this frame's allowance.
+	CaveReveal.step()
+
 	pumpGeneration()
 
-	processPendingUnloads()
 	BlockParts.trimPoolsIfNeeded()
 	EditZones.closeExpired()
 
@@ -374,11 +424,27 @@ end
 	Checked every frame because it is a handful of table reads per player, and
 	a falling body crosses a thin floor quickly.
 ]]
+-- character -> { root, humanoid }: found once per character rather than
+-- searched for every frame, and looked for again if either is replaced.
+local rescueParts = setmetatable({}, { __mode = "k" })
+
 local function rescueBuriedPlayer(player)
 	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not (root and humanoid) or humanoid.Health <= 0 or root.Anchored then
+	if not character then
+		return
+	end
+	local parts = rescueParts[character]
+	if not parts or parts.root.Parent ~= character or parts.humanoid.Parent ~= character then
+		local root = character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not (root and humanoid) then
+			return
+		end
+		parts = { root = root, humanoid = humanoid }
+		rescueParts[character] = parts
+	end
+	local root, humanoid = parts.root, parts.humanoid
+	if humanoid.Health <= 0 or root.Anchored then
 		return
 	end
 
@@ -400,14 +466,15 @@ local function rescueBuriedPlayer(player)
 	end
 
 	local cell = cellOf(bx, bz)
-	if by < FLOOR_Y or by > MAX_BLOCK_Y or not isPresentInData(data, cell, by) then
+	-- Buried is inside something solid, not standing in a weed.
+	if by < FLOOR_Y or by > MAX_BLOCK_Y or not isObstacleInData(data, cell, by) then
 		return
 	end
 
 	-- The first gap above them two blocks tall: room to stand, with ground
 	-- under it, since everything scanned past on the way was solid.
 	local feet = by + 1
-	while feet <= MAX_BLOCK_Y and (isPresentInData(data, cell, feet) or isPresentInData(data, cell, feet + 1)) do
+	while feet <= MAX_BLOCK_Y and (isObstacleInData(data, cell, feet) or isObstacleInData(data, cell, feet + 1)) do
 		feet += 1
 	end
 	if feet > MAX_BLOCK_Y then
@@ -468,6 +535,27 @@ function ChunkStreaming.start()
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	RunService.Heartbeat:Connect(onHeartbeatGenerate)
 	RunService.Heartbeat:Connect(onHeartbeatMovement)
+end
+
+--[[
+	Keeps a square of chunks loaded for the life of the server, whoever is or
+	is not near them: one more use on each, like a player who never leaves.
+	For ground that everyone should be able to see from afar - the islands of
+	an Island lobby. Built after everything players are waiting for.
+]]
+function ChunkStreaming.keepLoaded(centreCX, centreCZ, radius)
+	for dx = -radius, radius do
+		for dz = -radius, radius do
+			local cx, cz = centreCX + dx, centreCZ + dz
+			local key = chunkKey(cx, cz)
+			if isChunkInBounds(cx, cz) and not ChunkQueue.kept[key] then
+				ChunkQueue.kept[key] = { cx = cx, cz = cz }
+				usageCounts[key] = (usageCounts[key] or 0) + 1
+				pendingUnload[key] = nil
+			end
+		end
+	end
+	ChunkQueue.stale = true
 end
 
 function ChunkStreaming.hold(reason)

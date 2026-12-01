@@ -10,8 +10,10 @@ AbilityConfig.SlotKeys = {Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.V, Enum.K
 AbilityConfig.DefaultCastWeapon = "TestSword"
 AbilityConfig.BroadcastRadius = 520
 AbilityConfig.Definitions = {
+ -- Chaos: a row of crimson crescents torn up along a downward swing. The id is
+ -- the old Violet Tempest's, so saved loadouts and scrolls keep it.
  VioletTempest = {
-  displayName="Violet Tempest", rarity="Legendary", server="ReferenceAbilities", vfx="LegendaryVFX",
+  displayName="Crimson Rend", rarity="Legendary", server="CrimsonRend", vfx="CrimsonRendVFX",
   cooldown=18, manaCost=40, requiresTarget=true, castRange=110, maxConcurrent=1,
  },
  CelestialLance = {
@@ -23,9 +25,11 @@ AbilityConfig.Definitions = {
   displayName="Blighted Fireball", rarity="Legendary", server="ReferenceAbilities", vfx="LegendaryVFX",
   cooldown=18, manaCost=42, requiresTarget=true, castRange=120, maxConcurrent=1,
  },
+ -- Chaos: a red dome of will round the caster, lashing black-cored lightning,
+ -- then bursting. The id is the old Rift Maelstrom's, kept for saves.
  RiftMaelstrom = {
-  displayName="Rift Maelstrom", rarity="Legendary", server="ReferenceAbilities", vfx="LegendaryVFX",
-  cooldown=22, manaCost=48, requiresTarget=true, castRange=110, maxConcurrent=1,
+  displayName="Dread Dominion", rarity="Legendary", server="DreadDominion", vfx="DominionVFX",
+  cooldown=22, manaCost=48, requiresTarget=false, maxConcurrent=1,
  },
  Cataclysm = {
   displayName="Cataclysm", rarity="Legendary", server="Cataclysm", vfx="CataclysmVFX",
@@ -39,9 +43,11 @@ AbilityConfig.Definitions = {
   displayName="Wind Burst", rarity="Common", server="StarterAbilities", vfx="StarterVFX",
   cooldown=5, manaCost=10, requiresTarget=false, maxConcurrent=1, tuning=Plan.WindBurst,
  },
+ -- Tide: an overhead water slash that slams the ground a few studs ahead and
+ -- runs on as geysers. Was a projectile until 2026-11-16; the id is kept.
  WaterBlade = {
-  displayName="Water Blade", rarity="Common", server="StarterAbilities", vfx="StarterVFX",
-  cooldown=6, manaCost=12, requiresTarget=true, castRange=80, maxConcurrent=1, tuning=Plan.WaterBlade,
+  displayName="Water Blade", rarity="Common", server="WaterBlade", vfx="WaterBladeVFX",
+  cooldown=6, manaCost=12, requiresTarget=true, castRange=80, maxConcurrent=1,
  },
  EchoStep = {
   displayName="Echo Step", rarity="Common", server="StarterAbilities", vfx="StarterVFX",
@@ -82,6 +88,11 @@ AbilityConfig.Definitions = {
  AzureComet = {
   displayName="Azure Comet", rarity="Rare", server="AzureComet", vfx="CometVFX",
   cooldown=11, manaCost=30, requiresTarget=true, castRange=85, maxConcurrent=1,
+ },
+ -- Celestial's X: Signus's Worldrend beam, steered by the mouse.
+ Worldrend = {
+  displayName="Worldrend", rarity="Legendary", server="Worldrend", vfx="WorldrendVFX",
+  cooldown=16, manaCost=45, requiresTarget=true, castRange=130, maxConcurrent=1,
  },
  EclipsePrison = {
   displayName="Eclipse Prison", rarity="Legendary", server="EclipsePrison", vfx="EclipseVFX",

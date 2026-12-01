@@ -401,6 +401,24 @@ local function flushChunkMeshSliced(data, slice)
 end
 
 --[[
+	Rebuilds ONE dirty layer of a chunk that is in the world, if it has any;
+	false when nothing is left. For work spread over frames (CaveReveal):
+	layers never merge with each other, so a chunk redrawn a layer a frame
+	is whole on every frame. An edit that flushes the chunk in between simply
+	takes the rest.
+]]
+local function flushOneLayer(data)
+	local by = next(data.dirtyLayers)
+	if by == nil then
+		return false
+	end
+	data.dirtyLayers[by] = nil
+	data.dirtyCount -= 1
+	applyLayerPlans({ planLayer(data, by) })
+	return true
+end
+
+--[[
 	Records that a block should be drawn, and that its layer therefore needs
 	rebuilding.
 
@@ -456,6 +474,7 @@ ChunkMesher.markLayerDirty = markLayerDirty
 ChunkMesher.flushChunks = flushChunks
 ChunkMesher.flushChunkMesh = flushChunkMesh
 ChunkMesher.flushChunkMeshSliced = flushChunkMeshSliced
+ChunkMesher.flushOneLayer = flushOneLayer
 ChunkMesher.setVisible = setVisible
 ChunkMesher.clearVisible = clearVisible
 

@@ -8,7 +8,8 @@
 	server) and how the body is moving.
 
 	  resting     held a little closed behind the shoulders, breathing
-	  take-off    big, quick beats
+	  wind-up     thrown high over the head for a moment (see LAUNCH)
+	  take-off    one big downstroke that launches the body, then quick beats
 	  hovering    full, steady beats
 	  cruising    two beats, then a glide on spread wings, and again
 	  boosting    tucked back for speed
@@ -69,8 +70,10 @@ local player = Players.LocalPlayer
 
 local MODEL_NAME = "WornWings"
 local CULL_DISTANCE = 250 -- studs from the camera beyond which nothing is animated
-local TAKEOFF_TIME = 0.6
+local Launch = WingParticles.Launch
+local TAKEOFF_TIME = 0.7 -- after the wind-up: big beats
 local EASE = 3.5 -- 1/s, how quickly a state's numbers are reached
+local LEVEL_EASE = 8 -- 1/s, how quickly the lean compensation follows the body
 local WEIGHT_EASE = 5 -- 1/s, how quickly flapping starts and stops
 local MEMBRANE_FOLD = 1.4 -- membrane wings fold harder on the upstroke
 local AURA_BRIGHTNESS = 3
@@ -107,9 +110,12 @@ end
 
 local STATES = {
 	rest = state({ holdLift = -6, holdSweep = 22, holdFold = 18, holdFan = -8, trail = 2, breath = 1 }),
+	-- Launch wind-up: wings thrown high and open over the head, ready for the
+	-- one big downstroke that throws the body up (Launch.windup seconds).
+	windup = state({ holdLift = 56, holdSweep = 2, holdFold = 6, holdFan = 14, trail = 6, easeRate = 30 }),
 	takeoff = state({
-		stroke = 1, rate = 1.9, down = 0.4, amp = 44, lift = 8, sweep = 6, fwd = 5, back = 9,
-		fold = 30, droop = 18, twist = 7, trail = 10, holdLift = 8, holdSweep = 6, holdFold = 4,
+		stroke = 1, rate = 2.0, down = 0.36, amp = 50, lift = 6, sweep = 6, fwd = 6, back = 9,
+		fold = 30, droop = 18, twist = 8, trail = 12, holdLift = 8, holdSweep = 6, holdFold = 4,
 	}),
 	hover = state({
 		stroke = 1, rate = 1.2, down = 0.44, amp = 36, lift = 10, sweep = 6, fwd = 5, back = 10,
@@ -136,6 +142,7 @@ local function fairy(values)
 end
 local FAIRY = {
 	rest = fairy({ holdSweep = 24, holdFlap = 2, breath = 1 }),
+	windup = fairy({ holdSweep = 52, holdFlap = 12, easeRate = 30 }),
 	takeoff = fairy({ stroke = 1, rate = 6.5, amp = 34, sweep = 30, rise = 8, twist = 8, holdSweep = 30 }),
 	hover = fairy({ stroke = 1, rate = 5.5, amp = 30, sweep = 32, rise = 7, twist = 7, holdSweep = 30 }),
 	cruise = fairy({ stroke = 1, rate = 5, amp = 24, sweep = 40, rise = 6, twist = 6, holdSweep = 40 }),
@@ -185,8 +192,24 @@ local function roleOf(name)
 	return side, role or rest, tonumber(index) or 0
 end
 
-local function joint(j, flap, sweep, twist)
-	j.joint.Transform = CFrame.Angles(rad(twist), -j.side * rad(sweep), j.side * rad(flap))
+--[[
+	LEVEL FLIGHT
+
+	The poses are written for an upright body: flap about the axis out of the
+	back, sweep about the spine. Flying forward the body leans up to ~70°, and
+	those axes lean with it, so a swept-back wing pointed at the sky and a
+	raised one pointed ahead. Every joint's rotation is therefore turned into
+	a frame levelled with the world (rig.level, the frame's lean undone about
+	X): a beat goes up and down in the world, a sweep goes back along the
+	flight path. Conjugating every joint by the same rotation keeps the chain
+	(arm, then fan, then feathers) consistent.
+]]
+local function joint(j, flap, sweep, twist, level, levelInv)
+	local r = CFrame.Angles(rad(twist), -j.side * rad(sweep), j.side * rad(flap))
+	if level then
+		r = level * r * levelInv
+	end
+	j.joint.Transform = r
 end
 
 -- A mounted library assembly rides `part`: unanchored, weightless, welded.
@@ -278,6 +301,8 @@ local function buildFx(rig, model, character)
 		rig.swirl.Parent = feet
 		rig.puff = WingParticles.make("Puff", { Enabled = false })
 		rig.puff.Parent = feet
+		-- The fall's speed lines, streamed for a moment after the launch.
+		rig.lines = mount(scope, model, WingParticles.Fall.lines, root)
 	end
 end
 
@@ -302,6 +327,10 @@ local function rigFor(model, character)
 			local side, role, index = roleOf(j.Name)
 			if side ~= 0 then
 				table.insert(rig.joints, { joint = j, side = side, role = role, index = index })
+				-- A shoulder joint's C0 gives the frame the poses are written in.
+				if not rig.frameJoint and (role == "Arm" or role == "Upper") then
+					rig.frameJoint = j
+				end
 			end
 		end
 	end
@@ -313,25 +342,53 @@ end
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 
-local function takeOff(rig, character)
-	-- Start on a full downstroke, already half committed to it.
+--[[
+	LAUNCH
+
+	Take-off is two beats of its own: the wind-up (wings thrown high, the
+	body hanging for Launch.windup seconds) and then one big downstroke, which
+	is the moment FlightClient throws the body up (and forward, if moving).
+	The effects go off on that downstroke: a ring of air and a swirl at the
+	feet, dust off the ground, a second ring a moment later as the body
+	clears it, the auras flaring, and speed lines rushing past for a moment.
+]]
+local function windUp(rig)
+	rig.launched = false
+	rig.beating = false
+	rig.beats = 0
+end
+
+local function launch(rig, character, now, target)
+	rig.launched = true
+	rig.launchedAt = now
+	-- Straight into the downstroke from the top of the wind-up, at full weight.
 	rig.u = 0
 	rig.beating = true
 	rig.beats = 0
-	rig.w = math.max(rig.w, 0.6)
+	rig.w = 1
+	rig.params = table.clone(target)
 	if rig.ring then
-		rig.ring:Emit(2)
-		rig.swirl:Emit(2)
+		rig.ring:Emit(3)
+		rig.swirl:Emit(3)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if root then
 			groundParams.FilterDescendantsInstances = { character }
-			if Workspace:Raycast(root.Position, Vector3.new(0, -6, 0), groundParams) then
-				rig.puff:Emit(10)
+			if Workspace:Raycast(root.Position, Vector3.new(0, -7, 0), groundParams) then
+				rig.puff:Emit(Launch.dust)
 			end
 		end
+		local ring = rig.ring
+		task.delay(Launch.secondRing, function()
+			if ring.Parent then
+				ring:Emit(2)
+			end
+		end)
 	end
 	for _, aura in ipairs(rig.auras) do
-		aura:burst(0.5)
+		aura:burst(1)
+	end
+	if rig.lines then
+		rig.lines:stream(true)
 	end
 end
 
@@ -339,13 +396,24 @@ local function stateOf(character, rig, now)
 	local flying = character:GetAttribute("Flying") == true
 	if flying and not rig.flying then
 		rig.flyingSince = now
-		takeOff(rig, character)
+		windUp(rig)
 	end
 	rig.flying = flying
+	if rig.lines and rig.launchedAt and now - rig.launchedAt > Launch.linesFor then
+		rig.launchedAt = nil
+		rig.lines:stream(false)
+	end
 	if not flying then
 		return "rest"
 	end
-	if now - (rig.flyingSince or 0) < TAKEOFF_TIME then
+	local since = now - (rig.flyingSince or 0)
+	if since < Launch.windup then
+		return "windup"
+	end
+	if not rig.launched then
+		launch(rig, character, now, (if rig.style == "Fairy" then FAIRY else STATES).takeoff)
+	end
+	if since < Launch.windup + TAKEOFF_TIME then
 		return "takeoff"
 	end
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -363,13 +431,31 @@ local function stateOf(character, rig, now)
 	return "hover"
 end
 
+-- The frame's forward lean (degrees about X), undone while flying: see LEVEL
+-- FLIGHT at joint().
+local function updateLevel(rig, dt)
+	local j = rig.frameJoint
+	local lean = 0
+	if rig.flying and j and j.Part0 then
+		local frame = j.Part0.CFrame * j.C0
+		lean = math.atan2(frame.ZVector.Y, frame.YVector.Y)
+	end
+	rig.lean = (rig.lean or 0) + (lean - (rig.lean or 0)) * (1 - math.exp(-LEVEL_EASE * dt))
+	if math.abs(rig.lean) < 1e-3 then
+		rig.levelCF, rig.levelInv = nil, nil
+	else
+		rig.levelCF = CFrame.Angles(rig.lean, 0, 0)
+		rig.levelInv = CFrame.Angles(-rig.lean, 0, 0)
+	end
+end
+
 local function ease(rig, target, dt)
 	local params = rig.params
 	if not params then
 		rig.params = table.clone(target)
 		return rig.params
 	end
-	local k = 1 - math.exp(-EASE * dt)
+	local k = 1 - math.exp(-(target.easeRate or EASE) * dt)
 	for key, value in pairs(target) do
 		if type(value) == "number" and type(params[key]) == "number" then
 			params[key] += (value - params[key]) * k
@@ -391,13 +477,13 @@ local function advance(rig, target, p, now, dt)
 				rig.glideUntil = now + (target.glide or 1)
 			end
 		end
-	elseif not target.beats or now >= rig.glideUntil then
+	elseif target.stroke > 0 and (not target.beats or now >= rig.glideUntil) then
 		rig.beating = true
 		rig.beats = 0
 		rig.u = 0
 	end
 	local want = if rig.beating then p.stroke else 0
-	rig.w += (want - rig.w) * (1 - math.exp(-WEIGHT_EASE * dt))
+	rig.w += (want - rig.w) * (1 - math.exp(-(target.easeRate or WEIGHT_EASE) * dt))
 end
 
 local function poseFeather(rig, p, t)
@@ -408,6 +494,7 @@ local function poseFeather(rig, p, t)
 	local sway = still * (1 - p.breath) * math.sin(t * 1.1)
 	local fold = p.fold * (if rig.style == "Membrane" then MEMBRANE_FOLD else 1)
 	local quiver = still * lerp(1.2, 0.35, p.breath)
+	local level, levelInv = rig.levelCF, rig.levelInv
 	for _, j in ipairs(rig.joints) do
 		local role = j.role
 		if role == "Arm" then
@@ -415,20 +502,24 @@ local function poseFeather(rig, p, t)
 				j,
 				lerp(p.holdLift, p.lift + p.amp * F, w) + breath * 1.5 + sway * 1.5,
 				lerp(p.holdSweep, p.sweep + p.back * Up - p.fwd * Dn, w) + breath,
-				w * p.twist * (Up - Dn)
+				w * p.twist * (Up - Dn),
+				level,
+				levelInv
 			)
 		elseif role == "Fan" then
 			joint(
 				j,
 				lerp(p.holdFan, -p.droop * Up + 3 * Dn, w) + breath,
 				lerp(p.holdFold, fold * Up, w),
-				w * p.twist * 0.6 * (Up - Dn)
+				w * p.twist * 0.6 * (Up - Dn),
+				level,
+				levelInv
 			)
 		else
 			local reach = 1 + j.index * 0.08
 			local amount = p.trail * reach * (if role == "Claw" or role == "Thorn" then 1.5 else 1)
 			local shiver = quiver * math.sin(t * 9 + j.index * 1.7 + j.side)
-			joint(j, w * amount * (Dn - 0.6 * Up) + shiver, w * amount * 0.4 * Up, 0)
+			joint(j, w * amount * (Dn - 0.6 * Up) + shiver, w * amount * 0.4 * Up, 0, level, levelInv)
 		end
 	end
 	return w * (Dn - p.down * 2 / math.pi)
@@ -436,13 +527,14 @@ end
 
 local function poseFairy(rig, p, t)
 	local w = rig.w
+	local level, levelInv = rig.levelCF, rig.levelInv
 	for _, j in ipairs(rig.joints) do
 		local lower = j.role == "Lower"
 		local F = beatAt((rig.u - (if lower then 0.08 else 0)) % 1, 0.5)
 		local breath = p.breath * math.sin(t * 1.6 + (if lower then 0.6 else 0))
 		local sweep = lerp(p.holdSweep, p.sweep + p.amp * F, w) * (if lower then 0.9 else 1) + breath * 2
 		local flap = lerp(p.holdFlap, p.rise * F, w) * (if lower then -1 else 1)
-		joint(j, flap, sweep, w * p.twist * F)
+		joint(j, flap, sweep, w * p.twist * F, level, levelInv)
 	end
 	return 0
 end
@@ -576,6 +668,7 @@ RunService.PreSimulation:Connect(function(dt)
 				local target = (if rig.style == "Fairy" then FAIRY else STATES)[name]
 				local p = ease(rig, target, dt)
 				advance(rig, target, p, now, dt)
+				updateLevel(rig, dt)
 				local pulse = if rig.style == "Fairy" then poseFairy(rig, p, now) else poseFeather(rig, p, now)
 				updateAuras(rig)
 				if other == player then

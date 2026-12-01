@@ -29,13 +29,14 @@
 	  /switchisland        to the other island
 	  /switchisland 2      to island 2 (offers the pass if it is not owned)
 
-	Selecting an owned island, here or in the picker, travels there immediately
-	unless the player is already on that island.
+	Selecting an owned island, here or in Island Settings, travels to an island
+	server - or, for a player already in one, swaps the island on their plot
+	there (IslandLobby).
 
 	NAMES
 
 	Each island has a name, "Island 1" until its owner changes it from the
-	top bar's island picker (IslandPickerClient). Names are run through
+	Island Settings window (IslandSettingsClient). Names are run through
 	Roblox's text filter - anything a player types and others could see has to
 	be - saved with the choice, and mirrored as IslandName1, IslandName2.
 	The picker talks to this over the IslandMenu remote: "select", slot and
@@ -116,15 +117,27 @@ end, function(player, value)
 	publish(player)
 end)
 
+local passChecked = setmetatable({}, { __mode = "k" })
+
 local function checkPass(player: Player)
-	if PASS_ID <= 0 then
-		return
+	if PASS_ID > 0 then
+		local ok, has = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, PASS_ID)
+		if ok and has and player.Parent then
+			owned[player] = true
+			publish(player)
+		end
 	end
-	local ok, has = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, PASS_ID)
-	if ok and has and player.Parent then
-		owned[player] = true
-		publish(player)
-	end
+	passChecked[player] = true
+end
+
+--[[
+	Whether `active` can be believed yet: the pass has been asked about and the
+	player's saved choice has loaded. Before that it answers island 1 for
+	everybody, and an island server that acted on it would load the wrong
+	island for the owner of two and then have to swap it.
+]]
+function IslandSlots.settled(player: Player): boolean
+	return passChecked[player] == true and InventoryStore.isLoaded(player)
 end
 
 local function choose(player: Player, slot: number)
@@ -145,6 +158,8 @@ local function choose(player: Player, slot: number)
 	-- Travel requires IslandSlots, so resolve it only when a choice is made,
 	-- after this module has finished loading.
 	local Travel = require(ServerScriptService:WaitForChild("Travel"))
+	-- Already in an island server: their plot there swaps to the chosen
+	-- island (IslandLobby watches ActiveIsland), with no trip at all.
 	if Travel.onOwnIsland(player) then
 		return
 	end

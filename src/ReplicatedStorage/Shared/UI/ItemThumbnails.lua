@@ -13,6 +13,8 @@
 	CANDIDATES, IN ORDER
 	  0. definition.sprite      a 16x16 icon on the item atlas (Shared.UI.
 	                            ItemSprites, Theme.ItemAtlas), drawn pixelated
+	  0b. a render              the item's slot view rendered once, on the
+	                            weapon and tool atlas (Shared.UI.ItemRenders)
 	  1. definition.thumbnail   explicit override, any image content string
 	  2. definition.modelId     uploaded Model/Mesh asset id -> rbxthumb
 	  3. definition.icon        the hand-drawn icon
@@ -33,13 +35,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ItemDefinitions = require(ReplicatedStorage:WaitForChild("ItemDefinitions"))
 local ItemModels = require(script.Parent:WaitForChild("ItemModels"))
 local ItemSprites = require(script.Parent:WaitForChild("ItemSprites"))
+local ItemRenders = require(script.Parent:WaitForChild("ItemRenders"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 
 local ItemThumbnails = {}
 
 -- A sprite candidate is this prefix plus the sprite's name, so it travels
--- through the same queue and cache as an ordinary image string.
+-- through the same queue and cache as an ordinary image string. A render
+-- candidate is the other prefix plus the item's name.
 local SPRITE_PREFIX = "sprite:"
+local RENDER_PREFIX = "render:"
 
 -- One of the fixed set the thumbnail service accepts; the smallest that still
 -- looks right on a slot at 2x display scaling.
@@ -102,6 +107,10 @@ local function candidatesFor(itemName: string): { string }
 			add(SPRITE_PREFIX .. sprite)
 		end
 
+		if ItemRenders.Items[itemName] and ItemRenders.Atlas ~= "" then
+			add(RENDER_PREFIX .. itemName)
+		end
+
 		add(definition.thumbnail)
 
 		local modelId = assetId(definition.modelId)
@@ -141,9 +150,18 @@ end
 
 -- Yields. Anything short of Success is a miss, except a failure of the call
 -- itself, which means "this engine will not tell us" and is answered yes.
-local function spriteOf(image: string)
+-- An atlas candidate's atlas, rect and resampling; nil for a plain image.
+local function atlasOf(image: string): (string?, Vector2?, Vector2?, Enum.ResamplerMode?)
 	if string.sub(image, 1, #SPRITE_PREFIX) == SPRITE_PREFIX then
-		return ItemSprites.Sprites[string.sub(image, #SPRITE_PREFIX + 1)]
+		local sprite = ItemSprites.Sprites[string.sub(image, #SPRITE_PREFIX + 1)]
+		if sprite then
+			return Theme.ItemAtlas, sprite.offset, sprite.size, Enum.ResamplerMode.Pixelated
+		end
+	elseif string.sub(image, 1, #RENDER_PREFIX) == RENDER_PREFIX then
+		local offset = ItemRenders.Items[string.sub(image, #RENDER_PREFIX + 1)]
+		if offset then
+			return ItemRenders.Atlas, offset, ItemRenders.CellSize, Enum.ResamplerMode.Default
+		end
 	end
 	return nil
 end
@@ -154,12 +172,12 @@ end
 	a plain image - a potion's rect left on a pickaxe thumbnail would crop it.
 ]]
 local function paint(label: any, image: string)
-	local sprite = spriteOf(image)
-	if sprite then
-		label.Image = Theme.ItemAtlas
-		label.ImageRectOffset = sprite.offset
-		label.ImageRectSize = sprite.size
-		label.ResampleMode = Enum.ResamplerMode.Pixelated
+	local atlas, offset, size, resample = atlasOf(image)
+	if atlas then
+		label.Image = atlas
+		label.ImageRectOffset = offset
+		label.ImageRectSize = size
+		label.ResampleMode = resample
 	else
 		label.Image = image
 		label.ImageRectOffset = Vector2.zero
@@ -170,7 +188,7 @@ end
 
 local function loads(image: string): boolean
 	local probe = Instance.new("ImageLabel")
-	probe.Image = if spriteOf(image) then Theme.ItemAtlas else image
+	probe.Image = atlasOf(image) or image
 
 	local good = true
 

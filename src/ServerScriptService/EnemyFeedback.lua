@@ -326,6 +326,7 @@ local function burst(position, color, height)
 		chunk.Color = color
 		chunk.Material = Enum.Material.SmoothPlastic
 		chunk.CanCollide = false
+		chunk.CastShadow = false
 		chunk.CanQuery = false
 		chunk.CanTouch = false
 		chunk.Massless = true
@@ -358,12 +359,35 @@ local function refreshNamePlate(entry)
 		return
 	end
 
-	local fraction = math.clamp(entry.health / math.max(1, entry.def.health), 0, 1)
+	local fraction = math.clamp(entry.health / math.max(1, entry.maxHealth or entry.def.health), 0, 1)
 	fill.Size = UDim2.fromScale(fraction, 1)
 
 	fill.BackgroundColor3 = if fraction > 0.5
 		then Theme.Color.Good
 		else Theme.Color.Good:Lerp(Theme.Color.Bad, 1 - fraction * 2)
+end
+
+--[[
+	A promoted creature's plate (EnemyService.promote): its title in its
+	rank's colour, seen from further off, and wide enough for the longer name.
+]]
+function EnemyFeedback.setRank(entry, title: string, color: Color3)
+	local plate = entry.model:FindFirstChild("NamePlate")
+	local label = plate and plate:FindFirstChild("Title")
+	if not label then
+		return
+	end
+	-- A line each for the creature and what it is lord of, so a long title
+	-- does not lie across every plate beside it.
+	local lines = #string.split(title, "\n")
+	plate.Size = UDim2.fromOffset(
+		math.max(PLATE.width, 230),
+		PLATE.height * lines + PLATE.gap + PLATE.barHeight
+	)
+	label.Size = UDim2.new(1, 0, 0, PLATE.height * lines)
+	plate.MaxDistance = PLATE.maxDistance * 1.5
+	label.Text = title
+	label.TextColor3 = color
 end
 
 EnemyFeedback.buildNamePlate = buildNamePlate

@@ -62,7 +62,6 @@ local CraftingRecipes = {
 
 	-- Armor
 	LeatherArmor  = { ingredients = { Leather = 6 }, station = "CraftingTable" },
-	LeatherBoots  = { ingredients = { Leather = 3 }, station = "CraftingTable" },
 
 	-- =======================================================================
 	-- Furnace. Ore in, metal out - this is what the depth progression feeds.
@@ -91,6 +90,7 @@ local CraftingRecipes = {
 	IronPickaxe = { ingredients = { IronIngot = 3, Stick = 2 }, station = "Anvil" },
 	IronSword   = { ingredients = { IronIngot = 2, Stick = 1 }, station = "Anvil" },
 	IronArmor   = { ingredients = { IronIngot = 8 }, station = "Anvil" },
+	GoldArmor   = { ingredients = { GoldIngot = 8 }, station = "Anvil" },
 	GoldPickaxe = { ingredients = { GoldIngot = 3, Stick = 2 }, station = "Anvil" },
 	GoldSword   = { ingredients = { GoldIngot = 2, Stick = 1 }, station = "Anvil" },
 	ArcaneForge = { ingredients = { Stone = 8, GoldIngot = 2 }, station = "Anvil" },
@@ -103,17 +103,21 @@ local CraftingRecipes = {
 		station = "Anvil",
 	},
 
-	-- Accessories, worn in the accessory column. See ItemDefinitions.
-	VitalityAmulet = { ingredients = { GoldIngot = 2, Herb = 4 }, station = "Anvil" },
-	ManaAmulet     = { ingredients = { GoldIngot = 2, Bottle = 2 }, station = "Anvil" },
-	SpellRing      = { ingredients = { GoldIngot = 3, IronIngot = 1 }, station = "Anvil" },
-	BattleRing     = { ingredients = { IronIngot = 4, GoldIngot = 1 }, station = "Anvil" },
+	-- Accessories: Shared.Accessories.AccessoryCatalog, added at the bottom.
 
 	-- =======================================================================
 	-- Alchemy bench. Consumables, and the essence the deep recipes need.
 	-- =======================================================================
 	HealthPotion = { ingredients = { Herb = 3, Bottle = 1 }, station = "AlchemyBench" },
 	ManaPotion   = { ingredients = { EssenceShard = 1, Bottle = 1 }, station = "AlchemyBench" },
+	-- The potion tiers (Shared.Potions.PotionConfig): each tier brews from two of
+	-- the one below and something found further out.
+	LesserHealingPotion  = { ingredients = { Herb = 1, Bottle = 1 }, station = "AlchemyBench" },
+	GreaterHealingPotion = { ingredients = { HealthPotion = 2, FrostShard = 1 }, station = "AlchemyBench" },
+	SuperHealingPotion   = { ingredients = { GreaterHealingPotion = 2, EmberDust = 2, MythrilIngot = 1 }, station = "AlchemyBench" },
+	LesserManaPotion     = { ingredients = { Mushroom = 2, Bottle = 1 }, station = "AlchemyBench" },
+	GreaterManaPotion    = { ingredients = { ManaPotion = 2, MushroomGlowing = 1 }, station = "AlchemyBench" },
+	SuperManaPotion      = { ingredients = { GreaterManaPotion = 2, EmberDust = 2, MythrilIngot = 1 }, station = "AlchemyBench" },
 	EssenceShard = { ingredients = { MythrilOre = 1, Bottle = 1 }, station = "AlchemyBench" },
 
 	-- =======================================================================
@@ -121,6 +125,7 @@ local CraftingRecipes = {
 	-- =======================================================================
 	MythrilSword    = { ingredients = { MythrilIngot = 5, Stick = 1 }, station = "ArcaneForge" },
 	MythrilPickaxe  = { ingredients = { MythrilIngot = 4, Stick = 2 }, station = "ArcaneForge" },
+	MythrilArmor    = { ingredients = { MythrilIngot = 10 }, station = "ArcaneForge" },
 	VoidCore        = { ingredients = { VoidCrystal = 4, EssenceShard = 2 }, station = "ArcaneForge" },
 	EnchantingTable = {
 		ingredients = { Stone = 6, MythrilIngot = 2, EssenceShard = 3 },
@@ -166,6 +171,20 @@ do
 				ingredients = recipe.ingredients,
 				station = recipe.station,
 				output = if recipe.count and recipe.count > 1 then { item = entry.id, count = recipe.count } else nil,
+			}
+		end
+	end
+end
+
+-- Accessories: each Shared.Accessories.AccessoryCatalog row with a `craft`.
+do
+	local Shared = script.Parent:WaitForChild("Shared")
+	local AccessoryCatalog = require(Shared:WaitForChild("Accessories"):WaitForChild("AccessoryCatalog"))
+	for _, entry in ipairs(AccessoryCatalog.Entries) do
+		if entry.craft then
+			CraftingRecipes[entry.id] = {
+				ingredients = entry.craft.ingredients,
+				station = entry.craft.station,
 			}
 		end
 	end

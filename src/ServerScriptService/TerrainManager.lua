@@ -16,6 +16,7 @@
 	  Terrain.BiomeMap           position -> height + biome
 	  Terrain.IslandShape        the same, for the Island place (see PlaceConfig)
 	  Terrain.StructureRegistry  position -> what gets built there
+	  Terrain.Landmarks          seed -> the big built structures
 	  Terrain.OreRegistry        position -> which ore, if any
 	  Terrain.CaveConfig         how caves occur and how each biome shapes them
 	  Terrain.CaveMap            position -> cave air, plans, content candidates
@@ -37,6 +38,7 @@
 	                     (isPresentInData, blockNameFor...), edit primitives
 	                     (markRemoved, applyPlacement) and the structure writer
 	  BlockParts         block templates, face variants, part pools, partRect
+	  PlaceholderArt     the look of prop blocks that have no art yet
 	  FaceCulling        which faces of a drawn Part show their images
 	  ChunkMesher        visible blocks -> merged Parts, layer plans, flushes
 	  ColumnVisibility   which blocks of a column are drawn; edit/border refresh
@@ -44,6 +46,7 @@
 	  TerrainWater       water as Terrain voxels
 	  ChunkQueue         the generation queue and its re-ordering
 	  GenerationBudget   the shared adaptive frame budget and urgency
+	  CaveReveal         which chunks draw their caves (none nobody can see)
 	  ChunkBuilder       building and unloading one chunk
 	  ChunkStreaming     view distances, active sets, unloads, Heartbeat work
 	  BlockEdits         click resolution, inspect / break / place
@@ -59,7 +62,9 @@
 	  TerrainManager:InspectBlock(part | x, y, z, initiator) -> name, item, reason
 	  TerrainManager:BreakBlock(part | x, y, z, initiator) -> ok, itemName, reason
 	  TerrainManager:PlaceBlock(player, blockX, by, blockZ, name) -> ok, reason
-	  TerrainManager:IsSolidAt(blockX, by, blockZ) -> boolean
+	  TerrainManager:IsSolidAt(blockX, by, blockZ) -> boolean      the cell is taken
+	  TerrainManager:IsObstacleAt(blockX, by, blockZ) -> boolean   a body cannot pass
+	  TerrainManager:GetSupportY / :GetStandY(worldX, worldZ, y, climb, drop) -> studs?
 	  TerrainManager:CheckBuildZone(blockX, by, blockZ) -> ok, reason
 	  TerrainManager:NoteChange(blockX, blockZ) / :OnChunkReset(listener)
 	  TerrainManager:GetCaveInfo(worldPosition) -> info?
@@ -89,6 +94,7 @@ local StructureRegistry = require(TerrainShared:WaitForChild("StructureRegistry"
 local OreRegistry = require(TerrainShared:WaitForChild("OreRegistry"))
 local ChunkEdits = require(TerrainShared:WaitForChild("ChunkEdits"))
 local CaveMap = require(TerrainShared:WaitForChild("CaveMap"))
+local Landmarks = require(TerrainShared:WaitForChild("Landmarks"):WaitForChild("Landmarks"))
 
 local Modules = script.Parent:WaitForChild("Terrain")
 local GeneratedColumns = require(Modules:WaitForChild("GeneratedColumns"))
@@ -98,6 +104,7 @@ local ChunkMesher = require(Modules:WaitForChild("ChunkMesher"))
 local TerrainWater = require(Modules:WaitForChild("TerrainWater"))
 local ChunkQueue = require(Modules:WaitForChild("ChunkQueue"))
 local GenerationBudget = require(Modules:WaitForChild("GenerationBudget"))
+local CaveReveal = require(Modules:WaitForChild("CaveReveal"))
 local ChunkBuilder = require(Modules:WaitForChild("ChunkBuilder"))
 local ChunkStreaming = require(Modules:WaitForChild("ChunkStreaming"))
 local BlockEdits = require(Modules:WaitForChild("BlockEdits"))
@@ -119,7 +126,7 @@ local getGeneratedColumn = GeneratedColumns.get
 local chunks = ChunkData.chunks
 local generatingChunks = ChunkData.generating
 local pendingUnload = ChunkData.pendingUnload
-local isBlockPresent = ChunkData.isBlockPresent
+local isObstacle = ChunkData.isObstacle
 local chunkKey = TerrainGrid.chunkKey
 local isBlockInWorld = TerrainGrid.isBlockInWorld
 local cellOf = TerrainGrid.cellOf
@@ -127,6 +134,29 @@ local blockToChunkLocal = TerrainGrid.blockToChunkLocal
 
 local baseSeed = 0
 local isInitialized = false
+
+-- Kept from Init so Reseed can hand the same wiring a new seed.
+local caveOptions = {
+	sampler = function(blockX, blockZ)
+		local height, biome, _top, _under, _variant, water = getGeneratedColumn(blockX, blockZ)
+		return height, biome, water
+	end,
+	isInWorld = isBlockInWorld,
+}
+local structureOptions = nil
+
+-- The built structures: open world only, and an island never hears of them.
+local function initLandmarks(seed)
+	Landmarks.init(if PlaceConfig.isIsland() then nil else {
+		seed = seed,
+		getColumn = getGeneratedColumn,
+		isInWorld = isBlockInWorld,
+		airBelow = if CAVES_ENABLED then CaveMap.hasAirBelowSurface else nil,
+		prepareAir = if CAVES_ENABLED then CaveMap.prepareRecord else nil,
+		-- The underground structures stand in the caves (Landmarks/CaveSites).
+		caves = if CAVES_ENABLED then CaveMap else nil,
+	})
+end
 
 -- ---------------------------------------------------------------------------
 -- Edits (BlockEdits, TerrainExcavation)
@@ -137,7 +167,11 @@ TerrainManager.BreakBlock = BlockEdits.BreakBlock
 TerrainManager.OpenEditZone = BlockEdits.OpenEditZone
 TerrainManager.PlaceBlock = BlockEdits.PlaceBlock
 TerrainManager.IsSolidAt = BlockEdits.IsSolidAt
+TerrainManager.IsObstacleAt = BlockEdits.IsObstacleAt
 TerrainManager.CheckBuildZone = BlockEdits.CheckBuildZone
+-- Plain function, no self: TerrainManager.IsWaterAt(blockX, by, blockZ).
+TerrainManager.IsWaterAt = TerrainWater.isWaterAt
+TerrainManager.SetOccupied = BlockEdits.SetOccupied
 
 TerrainManager.MineMeteorCrater = TerrainExcavation.MineMeteorCrater
 TerrainManager.MineAbilityCrater = TerrainExcavation.MineAbilityCrater
@@ -160,6 +194,12 @@ function TerrainManager:Init()
 	isInitialized = true
 
 	baseSeed = TerrainConfig.WorldSeed
+	-- In Studio only: a number attribute `WorldSeed` on Workspace pins the
+	-- seed, so a world from a review note can be opened again. Ignored in
+	-- live servers, like PlaceConfig's PlaceKind.
+	if type(baseSeed) ~= "number" and game:GetService("RunService"):IsStudio() then
+		baseSeed = workspace:GetAttribute("WorldSeed")
+	end
 	if type(baseSeed) ~= "number" then
 		baseSeed = math.floor(os.clock() * 1000000) % 2147483647
 	end
@@ -168,18 +208,26 @@ function TerrainManager:Init()
 	OreRegistry.init(baseSeed)
 	ChunkBuilder.setSeed(baseSeed)
 
+	-- The engine deletes anything below Workspace.FallenPartsDestroyHeight,
+	-- players included, and the world (and its deepest caves) goes down to
+	-- WorldFloorY. Only Studio can set it (scripts lack the capability), so
+	-- the place has to: say so loudly if it does not.
+	local lowestStud = TerrainConfig.WorldFloorY * TerrainConfig.StudSize
+	if workspace.FallenPartsDestroyHeight > lowestStud - 16 then
+		warn(string.format(
+			"[TerrainManager] Workspace.FallenPartsDestroyHeight is %d but the world goes down to %d studs: "
+				.. "anyone deeper is deleted. Set it to %d or lower in Studio and save the place.",
+			workspace.FallenPartsDestroyHeight, lowestStud, lowestStud - 64
+		))
+	end
+
 	-- Caves read the surface through the same cached column path everything
 	-- else uses, so a plan's origin and the cover under a column come from
 	-- exactly the heightmap the chunk will build.
 	if CAVES_ENABLED then
-		CaveMap.init(baseSeed, {
-			sampler = function(blockX, blockZ)
-				local height, biome, _top, _under, _variant, water = getGeneratedColumn(blockX, blockZ)
-				return height, biome, water
-			end,
-			isInWorld = isBlockInWorld,
-		})
+		CaveMap.init(baseSeed, caveOptions)
 	end
+	initLandmarks(baseSeed)
 
 	BlockParts.ensureGeneratedTemplates()
 	TerrainWater.applyLook()
@@ -194,7 +242,7 @@ function TerrainManager:Init()
 		return chunks[key] ~= nil
 	end)
 
-	StructureRegistry.init({
+	structureOptions = {
 		seed = baseSeed,
 		chunkSize = CHUNK_SIZE,
 		studSize = STUD_SIZE,
@@ -216,6 +264,9 @@ function TerrainManager:Init()
 
 		isInWorld = isBlockInWorld,
 
+		-- Island place only: every plot is a copy of one template island.
+		templateChunk = ColumnSource.templateChunk,
+
 		-- The island keeps its spawn clearing and beach free of trees; the
 		-- open world keeps structures off ground a cave has hollowed out.
 		allowStructureAt = function(blockX, blockZ, radius)
@@ -227,7 +278,8 @@ function TerrainManager:Init()
 			end
 			return ChunkBuilder.structureHasSupport(blockX, blockZ, radius)
 		end,
-	})
+	}
+	StructureRegistry.init(structureOptions)
 
 	BlockParts.warnForMissingTemplates()
 
@@ -260,6 +312,29 @@ end
 function TerrainManager:GetChunk(cx, cz)
 	return chunks[chunkKey(cx, cz)]
 end
+
+-- The seed this world was generated from (it changes on /seed).
+function TerrainManager:GetSeed()
+	return baseSeed
+end
+
+-- Builds a chunk again from its ChunkEdits as they are now; false means it
+-- is busy and to ask again. See ChunkRegeneration.rebuild.
+function TerrainManager:RebuildChunk(cx, cz)
+	return ChunkRegeneration.rebuild(cx, cz)
+end
+
+-- Keeps a square of chunks loaded whether or not a player is near.
+function TerrainManager:KeepLoaded(cx, cz, radius)
+	ChunkStreaming.keepLoaded(cx, cz, radius)
+end
+
+-- Island place: who may change which ground. See BlockEdits.setEditGuard.
+function TerrainManager:SetEditGuard(guard)
+	BlockEdits.setEditGuard(guard)
+end
+
+TerrainManager.MayEdit = BlockEdits.MayEdit
 
 --[[
 	Pauses chunk generation until every hold is released. Chunks players walk
@@ -403,8 +478,55 @@ function TerrainManager:GetSupportY(worldX, worldZ, referenceY, climbBlocks, dro
 	end
 
 	for by = from, to, -1 do
-		if isBlockPresent(cx, cz, bx, bz, by) then
+		if isObstacle(cx, cz, bx, bz, by) then
 			-- The TOP of that block: what something standing on it rests on.
+			return (by + 1) * STUD_SIZE
+		end
+	end
+
+	return nil
+end
+
+--[[
+	Where something whose FEET are at feetY comes to rest in a column, in
+	world studs; nil when nothing is within dropBlocks below.
+
+	GetSupportY scans down from referenceY + climb, and that start can be
+	inside a cave's ceiling: a hopper in a low tunnel then "stood" on top of
+	the rock over its head. This one starts at the feet and never looks past
+	solid rock to find a floor:
+
+	  feet in open air   the first solid block below, up to dropBlocks
+	  feet inside rock   (sinking into the floor on landing) the first open
+	                     cell above, up to climbBlocks: the top of that floor
+
+	nil also when the feet are deeper in rock than climbBlocks; the caller
+	decides what that means.
+]]
+function TerrainManager:GetStandY(worldX, worldZ, feetY, climbBlocks, dropBlocks)
+	local blockX = math.floor(worldX / STUD_SIZE)
+	local blockZ = math.floor(worldZ / STUD_SIZE)
+
+	if not isBlockInWorld(blockX, blockZ) then
+		return nil
+	end
+
+	local cx, cz, bx, bz = blockToChunkLocal(blockX, blockZ)
+	-- A hair up, so feet resting exactly on a block's top read as in the air
+	-- above it rather than inside it.
+	local feetBlock = math.floor(feetY / STUD_SIZE + 0.001)
+
+	if isObstacle(cx, cz, bx, bz, feetBlock) then
+		for by = feetBlock + 1, math.min(feetBlock + math.max(1, climbBlocks or 2), MAX_BLOCK_Y + 1) do
+			if not isObstacle(cx, cz, bx, bz, by) then
+				return by * STUD_SIZE
+			end
+		end
+		return nil
+	end
+
+	for by = feetBlock - 1, math.max(feetBlock - math.max(1, dropBlocks or 8), FLOOR_Y), -1 do
+		if isObstacle(cx, cz, bx, bz, by) then
 			return (by + 1) * STUD_SIZE
 		end
 	end
@@ -518,6 +640,7 @@ function TerrainManager:GetStats()
 		regeneration = ChunkRegeneration.getStats(),
 		oreDepletion = OreDepletion.getStats(),
 		caves = if CAVES_ENABLED then CaveMap.getStats() else { enabled = false },
+		caveReveal = CaveReveal.getStats(),
 	}
 end
 
@@ -550,6 +673,11 @@ end
 	MAX_PRIORITY is no longer re-derived here - it is fixed at what the largest
 	permitted distance needs, because a player may sit above the default.
 ]]
+-- "all" draws every cave, "auto" only the ones somebody can see (CaveReveal).
+function TerrainManager:SetCaveRevealMode(mode)
+	return CaveReveal.setMode(mode)
+end
+
 function TerrainManager:SetViewDistance(distance)
 	return ChunkStreaming.setViewDistance(distance)
 end
@@ -607,6 +735,11 @@ function TerrainManager:_FlushAll(alsoDropPools)
 			ChunkBuilder.unloadChunk(data.cx, data.cz)
 		end
 	end
+	for key, data in pairs(ChunkData.replacing) do
+		if not generatingChunks[key] then
+			ChunkBuilder.unloadChunk(data.cx, data.cz)
+		end
+	end
 
 	GeneratedColumns.clear()
 
@@ -631,6 +764,50 @@ end
 	teardown spike as if it were load cost.
 ]]
 function TerrainManager:_ReseatPlayers()
+	ChunkStreaming.reseatPlayers()
+end
+
+--[[
+	Swaps the whole open world for the one `seed` makes, live: generation is
+	held until the chunks being built finish, everything streamed is torn
+	down, player edits and mined-ore memory go (they belong to the old
+	ground), every generator is re-seeded, and the world reloads round the
+	players. The caller moves players and rebuilds the village (DebugConsole
+	/seed). Not on an island: its template is part of every save.
+]]
+function TerrainManager:Reseed(seed)
+	assert(isInitialized, "[TerrainManager] Reseed before Init")
+	assert(not PlaceConfig.isIsland(), "[TerrainManager] islands keep their seed")
+	assert(type(seed) == "number", "[TerrainManager] Reseed needs a number")
+
+	ChunkStreaming.hold("reseed")
+	local deadline = os.clock() + 10
+	while next(generatingChunks) and os.clock() < deadline do
+		task.wait(0.1)
+	end
+
+	self:_FlushAll(false)
+	local keys = {}
+	ChunkEdits.forEachChunk(function(key)
+		keys[#keys + 1] = key
+	end)
+	for _, key in ipairs(keys) do
+		ChunkEdits.discard(key)
+	end
+	OreDepletion.clear()
+
+	baseSeed = seed
+	ColumnSource.init(seed)
+	OreRegistry.init(seed)
+	ChunkBuilder.setSeed(seed)
+	if CAVES_ENABLED then
+		CaveMap.init(seed, caveOptions)
+	end
+	initLandmarks(seed)
+	structureOptions.seed = seed
+	StructureRegistry.init(structureOptions)
+
+	ChunkStreaming.release("reseed")
 	ChunkStreaming.reseatPlayers()
 end
 

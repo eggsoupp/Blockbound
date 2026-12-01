@@ -85,6 +85,14 @@ ContentAudit.TestOnlyItems = {
 ContentAudit.UseHandlers = {
 	ScrollChest = { script = "ScrollChest", remote = "ScrollChestRequest" },
 	GelatinousCrown = { script = "AltarSummon", remote = "AltarUseRequest" },
+	LesserHealingPotion = { script = "PotionService", remote = "PotionRequest" },
+	HealthPotion = { script = "PotionService", remote = "PotionRequest" },
+	GreaterHealingPotion = { script = "PotionService", remote = "PotionRequest" },
+	SuperHealingPotion = { script = "PotionService", remote = "PotionRequest" },
+	LesserManaPotion = { script = "PotionService", remote = "PotionRequest" },
+	ManaPotion = { script = "PotionService", remote = "PotionRequest" },
+	GreaterManaPotion = { script = "PotionService", remote = "PotionRequest" },
+	SuperManaPotion = { script = "PotionService", remote = "PotionRequest" },
 }
 
 --[[
@@ -98,6 +106,10 @@ ContentAudit.VfxAssets = {
 	ThunderVFX = {"PackAssembly"},
 	PenumbraVFX = {"PackAssembly", "EclipseParticles", "CastPose", "ImpactFX", "AbilityKit"},
 	SignusVFX = {"SignusFX", "SignusParticles", "SignusVisuals", "SignusChoreography", "SignusAssemblies"},
+	WorldrendVFX = {"SignusVFX", "SignusVisuals", "SignusChoreography", "SignusAssemblies", "PackAssembly", "CastPose"},
+	CrimsonRendVFX = {"CrimsonParticles", "CastPose", "ImpactFX", "AbilityKit", "PackAssembly"},
+	WaterBladeVFX = {"TideWater", "TideFlipbooks", "VfxMeshes", "CastPose", "ImpactFX", "AbilityKit", "PackAssembly"},
+	DominionVFX = {"CrimsonParticles", "CastPose", "ImpactFX", "AbilityKit", "PackAssembly"},
 }
 
 -- Swing animations ToolConfig leaves blank on purpose (see ToolConfig.Animations).
@@ -109,10 +121,12 @@ ContentAudit.NoCastAnimationByDesign = {
 	Cataclysm = "cast and impact are communicated by authored particles",
 	Fireball = "particle charge and release",
 	WindBurst = "particle gather and directional pressure fan",
-	WaterBlade = "particle charge and crescent slash",
+	WaterBlade = "overhead slam posed in code by CastPose",
 	EchoStep = "departure, travel ribbon and arrival particles",
 	BlockWall = "physical terrain movement and dust particles",
 	Penumbra = "posed in code by CastPose (ground and flying poses differ)",
+	VioletTempest = "Crimson Rend: overhead-to-downward swing posed in code by CastPose",
+	RiftMaelstrom = "Dread Dominion: standing will pose posed in code by CastPose",
 }
 
 -- Every field ItemDefinitions documents or a system reads. Anything else is
@@ -123,6 +137,8 @@ ContentAudit.KnownItemFields = {
 	modelId = true, icon = true, description = true, value = true, buffs = true,
 	displayName = true, look = true, dropOnly = true, sprite = true, catalogOnly = true,
 	gearGroup = true, decor = true,
+	-- Accessories (Shared.Accessories.AccessoryCatalog).
+	dayBuffs = true, nightBuffs = true, effects = true, accessoryTier = true,
 }
 
 -- Ids in this range were typed in as placeholders before there was any art;
@@ -767,6 +783,12 @@ function ContentAudit.run()
 			if type(decor.drop) == "string" then
 				addSource(decor.drop, "mined from " .. tostring(decor.block) .. " in caves")
 			end
+		end
+	end
+	local ChestLoot = load(report, ServerScriptService:FindFirstChild("Landmarks"), "ChestLoot", "ServerScriptService.Landmarks.ChestLoot")
+	if ChestLoot and type(ChestLoot.itemSources) == "function" then
+		for item, where in pairs(ChestLoot.itemSources()) do
+			addSource(item, "found in " .. where)
 		end
 	end
 	if EnemyDrops and EnemyDrops.Tables then

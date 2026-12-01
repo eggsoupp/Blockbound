@@ -110,9 +110,37 @@ TerrainConfig.WorldSeed = nil
 -- ===========================================================================
 -- SPAWN
 -- ===========================================================================
--- Climate is pulled toward SpawnBiome inside this radius, blended rather than
--- stamped, so players never open into Corruption and there is no hard edge.
+--[[
+	THE STARTING PLAINS
+
+	Within SpawnPlainsRadiusBlocks of the world spawn, measured on the ground,
+	SpawnBiome is the only biome: no other biome's blocks, no share of its
+	terrain numbers, no infection, and none of the landmarks that belong to
+	one kind of country. Hills, lakes and rivers of the Plains itself are
+	welcome.
+
+	Two things keep it:
+
+	  the plan   BiomeLayout gives no other biome a cell whose site is within
+	             SpawnPlainsCoreBlocks, so nearly always the Plains simply
+	             runs on well past the radius and ends at an ordinary border.
+	  the edge   the domain warp can still pull a far cell's ground inward, so
+	             BiomeMap also forces the blend to pure Plains out to an edge
+	             that is never nearer than the radius. The edge is not a
+	             circle: it runs between SpawnPlainsRadiusBlocks +
+	             SpawnPlainsFadeBlocks and that plus SpawnPlainsEdgeVaryBlocks,
+	             further out over rising ground and nearer in hollows, and
+	             the other biome fades in over the Fade beyond the radius.
+]]
 TerrainConfig.SpawnBiome = "Plains"
+TerrainConfig.SpawnPlainsRadiusBlocks = 500
+TerrainConfig.SpawnPlainsCoreBlocks = 1150
+TerrainConfig.SpawnPlainsFadeBlocks = 170
+TerrainConfig.SpawnPlainsEdgeVaryBlocks = 230
+
+-- Inside this radius the ground is also eased to neutral elevation and kept
+-- dry (no dug water, no landmarks), blended out rather than stamped, so the
+-- spawn point is never in a sea, a lake or a crater.
 TerrainConfig.SpawnSafeRadiusBlocks = 300
 
 -- The GUARANTEED starting area, as a square (Chebyshev) distance in blocks so
@@ -138,14 +166,16 @@ TerrainConfig.SpawnGuaranteeBlocks = 64
 	                      for a bench and a step, not for a wall round spawn.
 ]]
 TerrainConfig.SpawnZones = {
-	ProtectedBlocks = 12,
+	-- Covers the whole spawn town (VillageFlatBlocks) and a little more, so
+	-- trees and rocks stay off it too (TerrainManager allowStructureAt).
+	ProtectedBlocks = 28,
 	StarterBlocks = 64,
 	StarterBuildHeight = 3,
 	-- Spawn village ground (GeneratedColumns): a level circle this many blocks
 	-- in radius, at the median natural height inside it, then a ring this
 	-- wide easing back to the natural ground in whole-block terraces.
-	VillageFlatBlocks = 13,
-	VillageBlendBlocks = 9,
+	VillageFlatBlocks = 26,
+	VillageBlendBlocks = 10,
 }
 
 --[[
@@ -408,8 +438,48 @@ TerrainConfig.ConvertDecalsToTextures = true
 ]]
 TerrainConfig.CullHiddenFaces = true
 
+--[[
+	Deep caves nobody can see are not drawn (ServerScriptService.Terrain.
+	CaveReveal). A cave below the ground is sealed in rock: from the surface
+	it shows only through a mouth. So the cave blocks under a column's surface
+	band are drawn only where one of these holds:
+
+	  * the column is within MouthReachBlocks (square) of an opening: a
+	    mouth on top or a side opening on a slope, in its chunk or the
+	    next. What shows through a mouth is always there
+	  * a player stands within NearChunks of the chunk (Chebyshev):
+	    whatever they dig into or fall through is already drawn
+	  * a player at least UndergroundDepth blocks under the generated
+	    ground is within UndergroundChunks of the chunk (capped by their
+	    view distance)
+
+	Everything else - the ground, structures, what can be mined - is
+	unchanged; the blocks are only not drawn. Measured above a colossal hall
+	at view distance 7, same spot both ways (/bbreveal all|auto): see
+	CaveReveal for the numbers.
+
+	  HideDelaySeconds  a chunk keeps its caves drawn this long after the
+	                    last reason went, so walking in and out of a cave
+	                    does not redraw it every time
+	  BudgetSeconds     server time per frame for drawing caves in or out
+	                    (at least one step a frame while any is waiting),
+	                    charged to the generation allowance
+	  Enabled = false   draws every cave, as before, for ruling it out
+]]
+TerrainConfig.CaveReveal = {
+	Enabled = true,
+	MouthReachBlocks = 10,
+	NearChunks = 1,
+	UndergroundChunks = 4,
+	UndergroundDepth = 3,
+	HideDelaySeconds = 15,
+	BudgetSeconds = 0.003,
+}
+
 TerrainConfig.CastTerrainShadows = false
-TerrainConfig.CastStructureShadows = true
+-- Trees and ground cover cast no shadows either: shadows are for characters
+-- and creatures only.
+TerrainConfig.CastStructureShadows = false
 
 --[[
 	How water looks. Water is Roblox Terrain (see TerrainManager, WATER), so
@@ -470,6 +540,7 @@ if PlaceConfig.isIsland() then
 		WorldFloorY = true,
 		WorldSeed = true,
 		EdgeFalloffBlocks = true,
+		MaxStoredEdits = true,
 	}
 	for key, value in pairs(IslandConfig.Terrain) do
 		assert(overridable[key], "[TerrainConfig] IslandConfig.Terrain cannot override " .. key)

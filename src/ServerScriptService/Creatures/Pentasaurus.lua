@@ -1,6 +1,6 @@
 --[[
 	Pentasaurus - a young horned dinosaur of the desert, jointed head, tail
-	and legs (Shared.Enemies.CreatureRigs.Pentasaurus).
+	and legs (Shared.Enemies.VoxelRigs.Pentasaurus).
 
 	THE CHARGE (`chargeMin` to `chargeRange`, with a clear line). It stops,
 	lowers its head and paws the ground for `pawSeconds` - snorting dust, the
@@ -140,11 +140,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.goreRange * 0.8 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.goreRange * 0.8) then
 		return false
 	end
 	CreatureKit.service().touch(entry, CreatureKit.feet(entry) + Vector3.new(0, entry.height * 0.5, 0))

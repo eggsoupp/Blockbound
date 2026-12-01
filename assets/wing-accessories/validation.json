@@ -11,11 +11,11 @@
   "files": {
     "AllWings.vox": {
       "parts": 101,
-      "voxels": 129959
+      "voxels": 139569
     },
     "AngelWings.vox": {
       "parts": 21,
-      "voxels": 14172
+      "voxels": 22896
     },
     "BatWings.vox": {
       "parts": 7,
@@ -27,19 +27,19 @@
     },
     "FairyWings.vox": {
       "parts": 5,
-      "voxels": 18484
+      "voxels": 18560
     },
     "FlameWings.vox": {
       "parts": 17,
-      "voxels": 31156
+      "voxels": 31458
     },
     "FrostWings.vox": {
       "parts": 17,
-      "voxels": 15322
+      "voxels": 15542
     },
     "LeafWings.vox": {
       "parts": 21,
-      "voxels": 15889
+      "voxels": 16177
     },
     "parts\\AngelWings\\Frame.vox": {
       "parts": 1,
@@ -47,83 +47,83 @@
     },
     "parts\\AngelWings\\L_Arm.vox": {
       "parts": 1,
-      "voxels": 963
+      "voxels": 1537
     },
     "parts\\AngelWings\\L_Fan.vox": {
       "parts": 1,
-      "voxels": 736
+      "voxels": 2422
     },
     "parts\\AngelWings\\L_Feather01.vox": {
       "parts": 1,
-      "voxels": 550
+      "voxels": 503
     },
     "parts\\AngelWings\\L_Feather02.vox": {
       "parts": 1,
-      "voxels": 627
+      "voxels": 796
     },
     "parts\\AngelWings\\L_Feather03.vox": {
       "parts": 1,
-      "voxels": 622
+      "voxels": 1047
     },
     "parts\\AngelWings\\L_Feather04.vox": {
       "parts": 1,
-      "voxels": 595
+      "voxels": 1042
     },
     "parts\\AngelWings\\L_Feather05.vox": {
       "parts": 1,
-      "voxels": 611
+      "voxels": 977
     },
     "parts\\AngelWings\\L_Feather06.vox": {
       "parts": 1,
-      "voxels": 543
+      "voxels": 944
     },
     "parts\\AngelWings\\L_Feather07.vox": {
       "parts": 1,
-      "voxels": 457
+      "voxels": 668
     },
     "parts\\AngelWings\\L_Feather08.vox": {
       "parts": 1,
-      "voxels": 362
+      "voxels": 492
     },
     "parts\\AngelWings\\R_Arm.vox": {
       "parts": 1,
-      "voxels": 963
+      "voxels": 1537
     },
     "parts\\AngelWings\\R_Fan.vox": {
       "parts": 1,
-      "voxels": 736
+      "voxels": 2422
     },
     "parts\\AngelWings\\R_Feather01.vox": {
       "parts": 1,
-      "voxels": 550
+      "voxels": 503
     },
     "parts\\AngelWings\\R_Feather02.vox": {
       "parts": 1,
-      "voxels": 627
+      "voxels": 796
     },
     "parts\\AngelWings\\R_Feather03.vox": {
       "parts": 1,
-      "voxels": 622
+      "voxels": 1047
     },
     "parts\\AngelWings\\R_Feather04.vox": {
       "parts": 1,
-      "voxels": 595
+      "voxels": 1042
     },
     "parts\\AngelWings\\R_Feather05.vox": {
       "parts": 1,
-      "voxels": 611
+      "voxels": 977
     },
     "parts\\AngelWings\\R_Feather06.vox": {
       "parts": 1,
-      "voxels": 543
+      "voxels": 944
     },
     "parts\\AngelWings\\R_Feather07.vox": {
       "parts": 1,
-      "voxels": 457
+      "voxels": 668
     },
     "parts\\AngelWings\\R_Feather08.vox": {
       "parts": 1,
-      "voxels": 362
+      "voxels": 492
     },
     "parts\\BatWings\\Frame.vox": {
       "parts": 1,
@@ -211,19 +211,19 @@
     },
     "parts\\FairyWings\\L_Lower.vox": {
       "parts": 1,
-      "voxels": 3224
+      "voxels": 3245
     },
     "parts\\FairyWings\\L_Upper.vox": {
       "parts": 1,
-      "voxels": 4876
+      "voxels": 4893
     },
     "parts\\FairyWings\\R_Lower.vox": {
       "parts": 1,
-      "voxels": 3224
+      "voxels": 3245
     },
     "parts\\FairyWings\\R_Upper.vox": {
       "parts": 1,
-      "voxels": 4876
+      "voxels": 4893
     },
     "parts\\FlameWings\\Frame.vox": {
       "parts": 1,
@@ -239,27 +239,27 @@
     },
     "parts\\FlameWings\\L_Plume01.vox": {
       "parts": 1,
-      "voxels": 1539
+      "voxels": 1575
     },
     "parts\\FlameWings\\L_Plume02.vox": {
       "parts": 1,
-      "voxels": 1592
+      "voxels": 1614
     },
     "parts\\FlameWings\\L_Plume03.vox": {
       "parts": 1,
-      "voxels": 1257
+      "voxels": 1290
     },
     "parts\\FlameWings\\L_Plume04.vox": {
       "parts": 1,
-      "voxels": 1148
+      "voxels": 1169
     },
     "parts\\FlameWings\\L_Plume05.vox": {
       "parts": 1,
-      "voxels": 1051
+      "voxels": 1072
     },
     "parts\\FlameWings\\L_Plume06.vox": {
       "parts": 1,
-      "voxels": 897
+      "voxels": 915
     },
     "parts\\FlameWings\\R_Arm.vox": {
       "parts": 1,
@@ -271,27 +271,27 @@
     },
     "parts\\FlameWings\\R_Plume01.vox": {
       "parts": 1,
-      "voxels": 1539
+      "voxels": 1575
     },
     "parts\\FlameWings\\R_Plume02.vox": {
       "parts": 1,
-      "voxels": 1592
+      "voxels": 1614
     },
     "parts\\FlameWings\\R_Plume03.vox": {
       "parts": 1,
-      "voxels": 1257
+      "voxels": 1290
     },
     "parts\\FlameWings\\R_Plume04.vox": {
       "parts": 1,
-      "voxels": 1148
+      "voxels": 1169
     },
     "parts\\FlameWings\\R_Plume05.vox": {
       "parts": 1,
-      "voxels": 1051
+      "voxels": 1072
     },
     "parts\\FlameWings\\R_Plume06.vox": {
       "parts": 1,
-      "voxels": 897
+      "voxels": 915
     },
     "parts\\FrostWings\\Frame.vox": {
       "parts": 1,
@@ -303,23 +303,23 @@
     },
     "parts\\FrostWings\\L_Crystal01.vox": {
       "parts": 1,
-      "voxels": 826
+      "voxels": 839
     },
     "parts\\FrostWings\\L_Crystal02.vox": {
       "parts": 1,
-      "voxels": 923
+      "voxels": 850
     },
     "parts\\FrostWings\\L_Crystal03.vox": {
       "parts": 1,
-      "voxels": 887
+      "voxels": 971
     },
     "parts\\FrostWings\\L_Crystal04.vox": {
       "parts": 1,
-      "voxels": 898
+      "voxels": 849
     },
     "parts\\FrostWings\\L_Crystal05.vox": {
       "parts": 1,
-      "voxels": 799
+      "voxels": 934
     },
     "parts\\FrostWings\\L_Crystal06.vox": {
       "parts": 1,
@@ -335,23 +335,23 @@
     },
     "parts\\FrostWings\\R_Crystal01.vox": {
       "parts": 1,
-      "voxels": 826
+      "voxels": 839
     },
     "parts\\FrostWings\\R_Crystal02.vox": {
       "parts": 1,
-      "voxels": 923
+      "voxels": 850
     },
     "parts\\FrostWings\\R_Crystal03.vox": {
       "parts": 1,
-      "voxels": 887
+      "voxels": 971
     },
     "parts\\FrostWings\\R_Crystal04.vox": {
       "parts": 1,
-      "voxels": 898
+      "voxels": 849
     },
     "parts\\FrostWings\\R_Crystal05.vox": {
       "parts": 1,
-      "voxels": 799
+      "voxels": 934
     },
     "parts\\FrostWings\\R_Crystal06.vox": {
       "parts": 1,
@@ -367,11 +367,11 @@
     },
     "parts\\LeafWings\\L_Arm.vox": {
       "parts": 1,
-      "voxels": 628
+      "voxels": 622
     },
     "parts\\LeafWings\\L_Fan.vox": {
       "parts": 1,
-      "voxels": 411
+      "voxels": 561
     },
     "parts\\LeafWings\\L_Leaf01.vox": {
       "parts": 1,
@@ -407,11 +407,11 @@
     },
     "parts\\LeafWings\\R_Arm.vox": {
       "parts": 1,
-      "voxels": 628
+      "voxels": 622
     },
     "parts\\LeafWings\\R_Fan.vox": {
       "parts": 1,
-      "voxels": 411
+      "voxels": 561
     },
     "parts\\LeafWings\\R_Leaf01.vox": {
       "parts": 1,
@@ -449,8 +449,8 @@
   "models": {
     "AngelWings": {
       "joints": 21,
-      "triangles": 11822,
-      "bind_max_error": 0,
+      "triangles": 12816,
+      "bind_max_error": 7.723418748994959e-08,
       "surface_area_max_error": 0,
       "animations": [
         "Flap",
@@ -459,7 +459,7 @@
     },
     "BatWings": {
       "joints": 7,
-      "triangles": 11178,
+      "triangles": 11090,
       "bind_max_error": 0,
       "surface_area_max_error": 0,
       "animations": [
@@ -469,7 +469,7 @@
     },
     "DemonWings": {
       "joints": 13,
-      "triangles": 15472,
+      "triangles": 15570,
       "bind_max_error": 8.812541141267616e-09,
       "surface_area_max_error": 0,
       "animations": [
@@ -479,7 +479,7 @@
     },
     "FairyWings": {
       "joints": 5,
-      "triangles": 10526,
+      "triangles": 10726,
       "bind_max_error": 0,
       "surface_area_max_error": 0,
       "animations": [
@@ -489,7 +489,7 @@
     },
     "FlameWings": {
       "joints": 17,
-      "triangles": 12242,
+      "triangles": 12800,
       "bind_max_error": 0,
       "surface_area_max_error": 0,
       "animations": [
@@ -499,7 +499,7 @@
     },
     "FrostWings": {
       "joints": 17,
-      "triangles": 11262,
+      "triangles": 12546,
       "bind_max_error": 0,
       "surface_area_max_error": 0,
       "animations": [
@@ -509,7 +509,7 @@
     },
     "LeafWings": {
       "joints": 21,
-      "triangles": 13918,
+      "triangles": 14660,
       "bind_max_error": 0,
       "surface_area_max_error": 0,
       "animations": [

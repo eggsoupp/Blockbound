@@ -63,6 +63,10 @@ local function check(player: Player)
 	InventoryStore.markDirty(player)
 	push(player)
 
+	-- The tutorial counts its independent repeat from here. Required late:
+	-- QuestService starts from InitEnemies, long after the tutorial exists.
+	require(script.Parent:WaitForChild("TutorialService")).QuestsCompleted(player, completed)
+
 	-- One line for one quest; a returning player catching up on a dozen gets
 	-- a count rather than a dozen lines.
 	if #completed == 1 then

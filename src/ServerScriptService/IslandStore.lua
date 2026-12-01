@@ -24,7 +24,14 @@
 	      },
 	    },
 	    stations = { { id = "Workbench", x = 3, y = 38, z = -2 }, ... },
+	    access = { visit = "everyone", builders = { { userId, name }, ... } },
+	    backdrop = "Crimson",   -- optional: the sky an altar gave it (nil = plains)
 	  }
+
+	Positions are relative to the island's own centre, wherever in a server
+	the island is standing (Shared.Terrain.IslandPlots); IslandLobby adds and
+	takes away the plot's offset. `access` is who may visit and build, and is
+	optional like everything added since the first format.
 
 	A storage station (a chest) also carries `items = { { slot, name, count },
 	... }` when it holds anything, and `facing` (quarter turns, 1 to 3) when
@@ -91,9 +98,11 @@ local CONFIG = {
 
 	-- A lock older than this belonged to a server that died without releasing
 	-- it, and is taken over. Studio's is short because a playtest killed hard
-	-- never releases, and fifteen minutes locked out of your own island looks
-	-- exactly like broken saving. Same reasoning as InventoryStore.
-	SessionLockTimeout = 900,
+	-- never releases. A live server's used to be fifteen minutes, which is
+	-- fifteen minutes an owner could not build on their own island after a
+	-- crash; five is still well over the 60 s every live lock is refreshed at
+	-- (LockRefreshInterval), and over the 240 s older servers used.
+	SessionLockTimeout = 300,
 	StudioSessionLockTimeout = 30,
 
 	-- How long to wait for another server to let go before loading read-only:
@@ -317,6 +326,54 @@ local function cleanItems(list)
 end
 
 --[[
+	Who may come onto an island and who may build on it, as stored:
+
+	  { visit = "everyone" | "friends" | "builders" | "nobody",
+	    builders = { { userId, name }, ... } }
+
+	Anything missing or misshapen falls back to the defaults - everyone may
+	visit, nobody else may build - so a record from before permissions loads
+	as an island its owner alone can change.
+]]
+local VISIT_MODES = { everyone = true, friends = true, builders = true, nobody = true }
+local MAX_BUILDERS = 30
+IslandStore.MaxBuilders = MAX_BUILDERS
+
+function IslandStore.cleanAccess(value)
+	local access = { visit = "everyone", builders = {} }
+	if type(value) ~= "table" then
+		return access
+	end
+	if VISIT_MODES[value.visit] then
+		access.visit = value.visit
+	end
+	if type(value.builders) == "table" then
+		local seen = {}
+		for _, entry in ipairs(value.builders) do
+			local userId = type(entry) == "table" and entry[1]
+			local name = type(entry) == "table" and entry[2]
+			if isInteger(userId) and userId > 0 and not seen[userId] and #access.builders < MAX_BUILDERS then
+				seen[userId] = true
+				table.insert(access.builders, {
+					userId,
+					if type(name) == "string" then string.sub(name, 1, 40) else tostring(userId),
+				})
+			end
+		end
+	end
+	return access
+end
+
+-- The island's backdrop: a biome name or nil. Whether that biome still has
+-- an altar is IslandLobby's question; this only keeps junk out of a save.
+function IslandStore.cleanBackdrop(value)
+	if type(value) == "string" and #value <= 32 and string.match(value, "^%a+$") then
+		return value
+	end
+	return nil
+end
+
+--[[
 	Snapshot -> the table that goes into the DataStore.
 
 	Returns the payload and how many entries had to be dropped because they
@@ -399,6 +456,8 @@ function IslandStore.encode(snapshot, floorY, templateVersion)
 		palette = palette,
 		chunks = chunks,
 		stations = stations,
+		access = IslandStore.cleanAccess(snapshot.access),
+		backdrop = IslandStore.cleanBackdrop(snapshot.backdrop),
 		editCount = editCount,
 		savedAt = os.time(),
 	}, skipped
@@ -410,10 +469,12 @@ end
 	loads.
 ]]
 function IslandStore.decode(record)
-	local snapshot = { chunks = {}, stations = {} }
+	local snapshot = { chunks = {}, stations = {}, access = IslandStore.cleanAccess(nil) }
 	if type(record) ~= "table" then
 		return snapshot, 0
 	end
+	snapshot.access = IslandStore.cleanAccess(record.access)
+	snapshot.backdrop = IslandStore.cleanBackdrop(record.backdrop)
 
 	local problems = 0
 	local floorY = tonumber(record.floorY)
@@ -768,7 +829,52 @@ end
 
 -- How long a server with nothing to save may leave its lock untouched. Well
 -- under SessionLockTimeout, so a couple of failed refreshes are fine.
-IslandStore.LockRefreshInterval = 240
+IslandStore.LockRefreshInterval = 60
+
+--[[
+	THE JOURNAL
+
+	A short history, per player, of what happened each time their island was
+	opened or could not be saved: when, on which server and place version, and
+	the reason. Written because the only account of a failed island used to be
+	what the player remembered of a line of text; this is read after the fact
+	from Studio (the command bar in a running playtest):
+
+		print(game:GetService("HttpService"):JSONEncode(
+			game:GetService("DataStoreService"):GetDataStore("IslandJournal_v1"):GetAsync("u_<UserId>")))
+
+	Its own DataStore, so nothing here can ever touch a save. Best effort and
+	never waited on: a journal that cannot be written loses a line, not an
+	island.
+]]
+local JOURNAL_STORE = "IslandJournal_v1"
+local JOURNAL_LENGTH = 30
+
+function IslandStore.journal(userId, event, detail)
+	if storeUnavailableReason or type(userId) ~= "number" or userId <= 0 then
+		return
+	end
+	local entry = {
+		t = os.time(),
+		job = string.sub(SERVER_ID, 1, 13),
+		v = game.PlaceVersion,
+		e = tostring(event),
+		d = if detail ~= nil then string.sub(tostring(detail), 1, 120) else nil,
+	}
+	task.spawn(function()
+		pcall(function()
+			local journal = DataStoreService:GetDataStore(JOURNAL_STORE)
+			journal:UpdateAsync("u_" .. userId, function(old)
+				local list = if type(old) == "table" then old else {}
+				table.insert(list, entry)
+				while #list > JOURNAL_LENGTH do
+					table.remove(list, 1)
+				end
+				return list
+			end)
+		end)
+	end)
+end
 
 function IslandStore.isReadOnly(ownerUserId)
 	local session = sessions[ownerUserId]

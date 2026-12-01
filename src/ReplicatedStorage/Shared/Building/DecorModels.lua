@@ -71,7 +71,7 @@ local function pointLight(parent, range, color)
 	light.Color = color
 	light.Range = range
 	light.Brightness = 1.4
-	light.Shadows = true
+	light.Shadows = false
 	light:SetAttribute("LightFx", true)
 	light.Parent = parent
 end

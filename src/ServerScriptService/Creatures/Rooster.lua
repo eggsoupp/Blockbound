@@ -1,7 +1,7 @@
 --[[
 	Rooster - a big, belligerent cockerel of the Plains, and a rabble-rouser.
 	Not much on its own; deadly in company. Head, wings, legs and tail are
-	jointed (Shared.Enemies.CreatureRigs.Rooster).
+	jointed (Shared.Enemies.VoxelRigs.Rooster).
 
 	RALLYING CROW (with a target within `crowRange`). It stops, puffs up and
 	crows, and every other creature within `rallyRadius` of it hits
@@ -158,11 +158,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.peckRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.peckRange * 0.7) then
 		return false
 	end
 	return true

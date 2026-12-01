@@ -78,6 +78,11 @@ local TerrainFolder = script.Parent
 local StructureConfig = require(TerrainFolder:WaitForChild("StructureConfig"))
 local BiomeConfig = require(TerrainFolder:WaitForChild("BiomeConfig"))
 local TerrainGrid = require(TerrainFolder:WaitForChild("TerrainGrid"))
+local LandformConfig = require(TerrainFolder:WaitForChild("LandformConfig"))
+
+-- The beach: shore sand no higher than this (see BiomeMap's `beach`).
+local SHORE_BLOCK = LandformConfig.ShoreBlock
+local SHORE_TOP = LandformConfig.SeaLevel + LandformConfig.ShoreHeightBlocks
 
 local StructureRegistry = {}
 
@@ -264,7 +269,7 @@ local function buildModelPools(def)
 			table.insert(pools.__all, model)
 			total += 1
 
-			local matchedBiome, matchedVariant = nil, nil
+			local matchedBiome, matchedVariant, variantOnly, also = nil, nil, false, nil
 			if def.modelKeywords then
 				local lower = string.lower(model.Name)
 				for _, entry in ipairs(def.modelKeywords) do
@@ -278,6 +283,8 @@ local function buildModelPools(def)
 					if hit then
 						matchedBiome = entry.biome
 						matchedVariant = entry.variant
+						variantOnly = entry.variantOnly == true
+						also = entry.also
 						break
 					end
 				end
@@ -300,14 +307,40 @@ local function buildModelPools(def)
 					table.insert(variantPool, model)
 				end
 
+				-- `variantOnly` keeps a model to its sub-biome alone: out of the
+				-- biome pool the other variants fall back to, and out of the
+				-- default pool.
 				local biomePool = pools[matchedBiome]
-				if biomePool then
+				if variantOnly and variantPool then
+					biomePool = nil
+				elseif biomePool then
 					table.insert(biomePool, model)
 				elseif not variantPool then
 					table.insert(pools.__default, model)
 				end
 			else
 				table.insert(pools.__default, model)
+			end
+
+			-- `also = { Biome = n }`: the model grows there too, n times over
+			-- in that pool, which is its weight against the biome's own (the
+			-- Corruption's dead trees outnumber its purple ones).
+			-- Sorted: pool order is what a roll indexes, so it must not
+			-- depend on pairs.
+			if also then
+				local names = {}
+				for biomeName in pairs(also) do
+					table.insert(names, biomeName)
+				end
+				table.sort(names)
+				for _, biomeName in ipairs(names) do
+					local pool = pools[biomeName]
+					if pool then
+						for _ = 1, math.max(1, math.floor(also[biomeName])) do
+							table.insert(pool, model)
+						end
+					end
+				end
 			end
 		end
 	end
@@ -401,6 +434,8 @@ local function prepareDefinition(def, index)
 		end
 		entry.surfaces = set
 	end
+	-- Sand counts as ground only in these biomes, and never on the beach.
+	entry.sandBiomes = def.sandBiomes
 
 	--[[
 		Highest density multiplier any biome - or any sub-biome of it - can
@@ -648,12 +683,10 @@ local function patchWeight(entry, blockX, blockZ)
 end
 
 --[[
-	Every candidate whose origin lies inside chunk (cx, cz), post density roll
-	and post validation. Cached, because neighbouring chunks ask for the same
-	list during overlap resolution.
+	The cached list for a chunk key, from either generation (an aged one is
+	promoted), or nil.
 ]]
-local function getCandidates(cx, cz)
-	local key = chunkKeyOf(cx, cz)
+local function cachedCandidates(key)
 	local cached = candidateCache[key]
 	if cached then
 		return cached
@@ -673,8 +706,56 @@ local function getCandidates(cx, cz)
 		candidateCacheCount += 1
 		return aged
 	end
+	return nil
+end
+
+--[[
+	Every candidate whose origin lies inside chunk (cx, cz), post density roll
+	and post validation. Cached, because neighbouring chunks ask for the same
+	list during overlap resolution.
+
+	`slice`, from prepare only, is called between definitions and every few
+	sampled cells, and may yield: one chunk's list measured up to 12 ms in one
+	piece. A list another caller finished during a yield wins, so every caller
+	holds the same candidate tables (isAccepted memoises on them).
+]]
+local function getCandidates(cx, cz, slice)
+	local key = chunkKeyOf(cx, cz)
+	local cached = cachedCandidates(key)
+	if cached then
+		return cached
+	end
 
 	local list = {}
+	local sampledCells = 0
+
+	--[[
+		A place made of repeats of one template (the Island place's plots): a
+		chunk is a copy of a template chunk, moved. Its candidates are that
+		chunk's, moved with it - same rolls, same species, same turn - rather
+		than rolled again from this chunk's own position, which would grow
+		every plot a different set of trees. gx, gz and the patch stay the
+		template's, since those are what every later roll is made from.
+	]]
+	if options.templateChunk then
+		local tcx, tcz, shiftX, shiftZ = options.templateChunk(cx, cz)
+		if tcx == nil or tcx ~= cx or tcz ~= cz then
+			if tcx ~= nil then
+				for _, source in ipairs(getCandidates(tcx, tcz)) do
+					local copy = table.clone(source)
+					copy.x = source.x + shiftX
+					copy.z = source.z + shiftZ
+					copy.cx, copy.cz = cx, cz
+					copy.hashX, copy.hashZ = source.hashX or source.x, source.hashZ or source.z
+					copy.accepted = nil
+					table.insert(list, copy)
+				end
+			end
+			candidateCache[key] = list
+			candidateCacheCount += 1
+			return list
+		end
+	end
 
 	local minBlockX = cx * chunkSize
 	local minBlockZ = cz * chunkSize
@@ -749,6 +830,17 @@ local function getCandidates(cx, cz)
 									perBiome = 0
 								end
 
+								-- Not on the beach, nor on the sand of a
+								-- biome that has no sand trees: a Plains oak
+								-- on a sea shore was the wrong picture.
+								if
+									entry.sandBiomes
+									and surfaceBlock == SHORE_BLOCK
+									and (surfaceY <= SHORE_TOP or not entry.sandBiomes[biome])
+								then
+									perBiome = 0
+								end
+
 								-- The sub-biome, if this column has one. A
 								-- structure that lists `variants` is banned
 								-- wherever it does not name the variant, exactly
@@ -789,11 +881,29 @@ local function getCandidates(cx, cz)
 										table.insert(list, candidate)
 									end
 								end
+
+								-- A cell can read a few dozen columns nobody has
+								-- sampled yet (footprintIsValid), each up to a
+								-- tenth of a millisecond cold.
+								sampledCells += 1
+								if slice and sampledCells % 4 == 0 then
+									slice()
+								end
 							end
 						end
 					end
 				end
 			end
+		end
+		if slice then
+			slice()
+		end
+	end
+
+	if slice then
+		local raced = cachedCandidates(key)
+		if raced then
+			return raced
 		end
 	end
 
@@ -930,7 +1040,7 @@ end
 	is what keeps cross-border structures identical on both sides.
 ]]
 function BuildContext:random(salt)
-	return hashUnit(self.blockX, self.blockZ, self.defIndex, SALT_CUSTOM + (salt or 0))
+	return hashUnit(self.hashX, self.hashZ, self.defIndex, SALT_CUSTOM + (salt or 0))
 end
 
 local function makeContext(candidate, writer)
@@ -938,6 +1048,10 @@ local function makeContext(candidate, writer)
 		writer = writer,
 		blockX = candidate.x,
 		blockZ = candidate.z,
+		-- What `random` rolls from: the position, or for a copy of a template
+		-- structure the template's (see getCandidates).
+		hashX = candidate.hashX or candidate.x,
+		hashZ = candidate.hashZ or candidate.z,
 		surfaceY = candidate.surfaceY,
 		biome = candidate.biome,
 		variant = candidate.variant,
@@ -1177,6 +1291,73 @@ local function seatHeight(entry, candidate, writer, minX, maxX, minZ, maxZ)
 	return if best < lowest then lowest else best
 end
 
+--[[
+	What every copy of `template` placed by `entry` starts as, or false for a
+	template with no part.
+
+	Ground cover never casts a shadow. Measured on the same route: a desert
+	arrival averaged 40.8 ms a frame with flowers, rocks and logs casting,
+	24.2 ms with them not - the same as with no ground cover at all. Every new
+	caster is more shadow-map work while chunks stream in, and a flower's
+	shadow is too small to see.
+
+	Anchoring, touch, shadow, tags, the Health value and stripping scripts used
+	to be done to every placed copy, part by part. None of it depends on where
+	the copy goes or how it is scaled, so it is done once here, to a copy that
+	is kept out of the world, and placements clone that instead: the same
+	model, without a pass over its descendants each time. Kept on the entry, so
+	a new init (new entries) starts again.
+]]
+local function prototypeFor(entry, template)
+	local prototypes = entry.prototypes
+	if not prototypes then
+		prototypes = {}
+		entry.prototypes = prototypes
+	end
+	local prototype = prototypes[template]
+	if prototype ~= nil then
+		return prototype
+	end
+
+	prototype = template:Clone()
+	local primary = prototype.PrimaryPart or prototype:FindFirstChildWhichIsA("BasePart")
+	if not primary then
+		prototype:Destroy()
+		prototypes[template] = false
+		return false
+	end
+	prototype.PrimaryPart = primary
+
+	local castShadow = options.castStructureShadows and not entry.groundCover
+	for _, descendant in ipairs(prototype:GetDescendants()) do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanTouch = false
+			descendant.CastShadow = castShadow
+			if entry.tag then
+				CollectionService:AddTag(descendant, entry.tag)
+			end
+			if entry.groundCover then
+				CollectionService:AddTag(descendant, GROUND_COVER_TAG)
+			end
+		elseif descendant:IsA("Script") or descendant:IsA("LocalScript") then
+			descendant:Destroy()
+		end
+	end
+
+	if entry.health ~= nil then
+		local health = prototype:FindFirstChild("Health")
+		if not health or not health:IsA("IntValue") then
+			health = Instance.new("IntValue")
+			health.Name = "Health"
+			health.Parent = prototype
+		end
+	end
+
+	prototypes[template] = prototype
+	return prototype
+end
+
 local function placeModel(candidate, writer)
 	local entry = candidate.entry
 
@@ -1195,13 +1376,11 @@ local function placeModel(candidate, writer)
 		return
 	end
 
-	local model = template:Clone()
-	local primary = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
-	if not primary then
-		model:Destroy()
+	local prototype = prototypeFor(entry, template)
+	if not prototype then
 		return
 	end
-	model.PrimaryPart = primary
+	local model = prototype:Clone()
 
 	--[[
 		A little variation in size, so a stand of one model does not read as the
@@ -1291,30 +1470,7 @@ local function placeModel(candidate, writer)
 			else math.max(1, math.floor(entry.health))
 	end
 
-	--[[
-		Ground cover never casts a shadow. Measured on the same route: a desert
-		arrival averaged 40.8 ms a frame with flowers, rocks and logs casting,
-		24.2 ms with them not - the same as with no ground cover at all. Every
-		new caster is more shadow-map work while chunks stream in, and a
-		flower's shadow is too small to see.
-	]]
-	local castShadow = options.castStructureShadows and not entry.groundCover
-	for _, descendant in ipairs(model:GetDescendants()) do
-		if descendant:IsA("BasePart") then
-			descendant.Anchored = true
-			descendant.CanTouch = false
-			descendant.CastShadow = castShadow
-			if entry.tag then
-				CollectionService:AddTag(descendant, entry.tag)
-			end
-			if entry.groundCover then
-				CollectionService:AddTag(descendant, GROUND_COVER_TAG)
-			end
-		elseif descendant:IsA("Script") or descendant:IsA("LocalScript") then
-			descendant:Destroy()
-		end
-	end
-
+	-- Anchoring, shadows, tags and scripts came with the prototype.
 	writer.addModel(model)
 end
 
@@ -1345,6 +1501,10 @@ end
 	                       radius is the definition's footprint radius, so a
 	                       provider can check the ground under the whole base
 	                       (TerrainManager refuses footprints over cave air).
+	  templateChunk        optional function(cx, cz) -> tcx, tcz, shiftX, shiftZ
+	                       for a place built from repeats of one template: the
+	                       chunk this one copies and the blocks it is moved by,
+	                       or nil where nothing stands. See getCandidates.
 	}
 ]]
 function StructureRegistry.init(opts)
@@ -1420,7 +1580,7 @@ function StructureRegistry.prepare(cx, cz, slice)
 
 	for ox = cx - 2, cx + 2 do
 		for oz = cz - 2, cz + 2 do
-			getCandidates(ox, oz)
+			getCandidates(ox, oz, slice)
 			if slice then
 				slice()
 			end

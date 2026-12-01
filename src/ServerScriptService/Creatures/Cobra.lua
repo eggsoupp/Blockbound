@@ -48,11 +48,16 @@ function Trait.pose(entry, now)
 	CreatureKit.tilt(entry, sway(now))
 end
 
--- What the neck and head are doing, for StarterPlayerScripts.CreatureFX.
+-- What the neck and head are doing, for StarterPlayerScripts.CreatureFX:
+-- the jointed rig (Shared.Enemies.VoxelRigs.Cobra) plays it as its Pose.
 local function setPose(entry, pose: string)
+	if entry.model:GetAttribute("Rig") ~= "Cobra" then
+		entry.model:SetAttribute("Rig", "Cobra")
+	end
 	if entry.model:GetAttribute("CobraPose") ~= pose then
 		entry.model:SetAttribute("CobraPose", pose)
 	end
+	CreatureKit.pose(entry, pose)
 end
 
 local function strike(entry, now: number): boolean
@@ -130,9 +135,9 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		return true
 	end
 
-	-- A step or a drop: the hop movement climbs it.
+	-- In, round toward your back (a stalker; CreatureBrain.engage).
 	setPose(entry, "slither")
-	if not CreatureKit.slide(entry, toward * Tuning.slitherSpeed * dt, toward, sway(now), Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.slitherSpeed, Tuning.strikeRange) then
 		return false
 	end
 	CreatureKit.service().touch(entry, CreatureKit.feet(entry) + Vector3.new(0, entry.height * 0.5, 0))

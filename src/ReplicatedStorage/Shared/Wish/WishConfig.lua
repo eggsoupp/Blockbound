@@ -1,9 +1,9 @@
 --[[
 	WishConfig
 
-	The Starfall banner: what a wish costs, the odds, the pity, and where Wish
-	Stars come from. Shared, because the banner window shows the rates and the
-	pity counter, and the server rolls from the same numbers.
+	The Starfall banner: what a wish costs, the odds, and where Wish Stars come
+	from. Shared, because the banner window shows the rates and the server
+	rolls from the same numbers.
 
 	THE ODDS
 
@@ -12,14 +12,16 @@
 	allowed - a second Ember goes to aspect storage like any other, even past
 	the bought extra slots, so a wish is never lost.
 
-	  Legendary  1.5%, rising from the 22nd wish without one, certain on the 30th
-	  Epic       7%, and at least one in every 10 wishes (a Legendary counts)
-	  Rare       20%
-	  Uncommon   30%
-	  Common     the rest (41.5%)
+	  Legendary  1.5%
+	  Epic       7%
+	  Rare       25%
+	  Uncommon   the rest (66.5%)
 
-	The two counters carry over between sessions and between single and ten
-	wishes - they count wishes, not purchases.
+	There are no Common aspects (since 2026-12-01). Aspects with no abilities
+	yet (AspectConfig.rollable) never come out; a tier left with none passes
+	its share to the next tier down, or up when nothing is below.
+
+	There is no pity: every wish has the same odds, one wish at a time.
 
 	PRODUCTS
 
@@ -36,29 +38,32 @@ WishConfig.CurrencyName = "Wish Stars"
 -- Wish Stars per wish.
 WishConfig.Cost = 1
 
--- The two buttons on the banner.
-WishConfig.Batches = { 1, 10 }
+-- One wish at a time: the banner has a single Wish button.
+WishConfig.Batches = { 1 }
 
 WishConfig.Rates = {
 	Legendary = 0.015,
 	Epic = 0.07,
-	Rare = 0.20,
-	Uncommon = 0.30,
-	-- Common takes whatever is left.
+	Rare = 0.25,
+	-- Uncommon, the last tier, takes whatever is left.
 }
 
--- The Legendary is certain on this wish, counting from the last one.
-WishConfig.LegendaryPity = 30
--- From this wish on, each wish without one adds SoftPityStep to its chance:
--- 11.5% on the 22nd, 81.5% on the 29th.
-WishConfig.SoftPityFrom = 22
-WishConfig.SoftPityStep = 0.10
-
--- At least one Epic or better in this many wishes.
-WishConfig.EpicPity = 10
-
 -- Highest first: the order the summary and the meteor's colour are chosen in.
-WishConfig.Tiers = { "Legendary", "Epic", "Rare", "Uncommon", "Common" }
+-- The last tier takes the share the rates above leave.
+WishConfig.Tiers = { "Legendary", "Epic", "Rare", "Uncommon" }
+
+-- A tier's chance, the last tier's being the rest.
+function WishConfig.rate(tier: string): number
+	local rate = WishConfig.Rates[tier]
+	if rate then
+		return rate
+	end
+	local rest = 1
+	for _, other in ipairs(WishConfig.Tiers) do
+		rest -= WishConfig.Rates[other] or 0
+	end
+	return math.max(0, rest)
+end
 
 -- Stars on a reveal card, by rarity.
 WishConfig.Stars = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
@@ -72,6 +77,28 @@ WishConfig.Products = {
 	{ id = 0, stars = 10, label = "10" },
 }
 
+--[[
+	Wish Stars for coins, from the Starfall Merchant (his "Buy wishes", the
+	banner's coin buttons). Each star bought costs more than the last:
+	Base for the first, Step more for each one after, never more than Cap.
+
+	The cap is where a player who has cleared most of the game sits: by then
+	they sell boss drops and legendary gear (150-170 coins apiece at the
+	Shopkeeper) and mythril by the stack, so 2,000 a wish is a real but
+	reachable sink. It is reached after (Cap - Base) / Step = 95 stars.
+]]
+WishConfig.CoinPrice = { Base = 100, Step = 20, Cap = 2000 }
+
+-- What the next `count` stars cost a player who has bought `bought` so far.
+function WishConfig.coinCost(bought: number, count: number): number
+	local price = WishConfig.CoinPrice
+	local total = 0
+	for i = 0, count - 1 do
+		total += math.min(price.Cap, price.Base + price.Step * (bought + i))
+	end
+	return total
+end
+
 -- Where Wish Stars come from.
 WishConfig.Earn = {
 	Welcome = 10, -- once, the first time a player's save loads with this feature
@@ -80,15 +107,5 @@ WishConfig.Earn = {
 	Boss = 5, -- the killing blow on a boss
 	EnemyChance = 0.01, -- any other kill: this chance of one star
 }
-
--- Chance of a Legendary on the wish `sinceLegendary + 1`.
-function WishConfig.legendaryChance(sinceLegendary: number): number
-	local nth = sinceLegendary + 1
-	if nth >= WishConfig.LegendaryPity then
-		return 1
-	end
-	local soft = math.max(0, nth - WishConfig.SoftPityFrom + 1) * WishConfig.SoftPityStep
-	return math.min(1, WishConfig.Rates.Legendary + soft)
-end
 
 return WishConfig

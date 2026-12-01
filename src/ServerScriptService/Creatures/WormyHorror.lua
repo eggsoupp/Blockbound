@@ -1,6 +1,6 @@
 --[[
 	Wormy Horror - the Corruption's stalker: a hanging, mouthed body on four
-	long arched legs (Shared.Enemies.CreatureRigs.WormyHorror). It walks
+	long arched legs (Shared.Enemies.VoxelRigs.WormyHorror). It walks
 	slowly and never stops coming.
 
 	ICHOR (`spitMin` to `spitRange`, with a clear line). It throws its mouth
@@ -142,11 +142,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.keepDistance then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.keepDistance) then
 		return false
 	end
 	return true

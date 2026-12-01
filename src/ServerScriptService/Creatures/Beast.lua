@@ -159,14 +159,7 @@ function Beast.trait(spec)
 		end
 
 		CreatureKit.pose(entry, "walk")
-		if distance <= (spec.closeEnough or 2) then
-			CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-			return true
-		end
-		if not CreatureKit.slide(entry, toward * spec.walkSpeed * dt, toward, nil, spec.slideStep or 2) then
-			return false
-		end
-		return true
+		return CreatureKit.engage(entry, targetPosition, dt, spec.walkSpeed, spec.closeEnough or 2)
 	end
 
 	return Trait

@@ -15,6 +15,7 @@
 	  CaveMap.surfaceAt(blockX, blockZ)    -> height?    lowered by an entrance
 	  CaveMap.describeAt(blockX, by, blockZ) -> info?    cave, kind, biome ...
 	  CaveMap.getPlansIntersectingChunk(cx, cz) -> { plan }
+	  CaveMap.plansInBox(minX, minZ, maxX, maxZ, onSlice?) -> { plan }  no records
 	  CaveMap.getCandidates(plan)          -> { candidate }  future content
 	  CaveMap.getCandidatesInChunk(cx, cz) -> { candidate }
 	  CaveMap.findNearestPlan(blockX, blockZ, radius, category?) -> plan?
@@ -80,11 +81,107 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Perlin = require(ReplicatedStorage:WaitForChild("Perlin"))
 
+--[[
+	ReplicatedStorage.Perlin's noise, copied here on purpose: it roughens the
+	walls inside carveColumn's per-block test, and a call across modules
+	cannot be inlined there. Exactly Perlin's arithmetic in Perlin's order, so
+	every value is bit for bit what Perlin:noise returns. Keep it identical to
+	Perlin.lua (NoiseField holds the same copy for constant planes).
+]]
+local perlinP = Perlin.p
+local perlinFloor = math.floor
+local perlinBand = bit32.band
+
+local function perlinGrad(hash, x, y, z)
+	local h = hash % 12
+	local u, v
+
+	if h < 4 then
+		u, v = x, y
+	elseif h < 8 then
+		u, v = x, z
+	else
+		u, v = y, z
+	end
+
+	if h % 2 == 1 then
+		u = -u
+	end
+	if h % 4 >= 2 then
+		v = -v
+	end
+
+	return u + v
+end
+
+local function perlinFade(t)
+	return t * t * t * (t * (t * 6 - 15) + 10)
+end
+
+local function perlinLerp(t, a, b)
+	return a + t * (b - a)
+end
+
+local function perlinNoise(x, y, z)
+	local fx = perlinFloor(x)
+	local fy = perlinFloor(y)
+	local fz = perlinFloor(z)
+
+	local xi = perlinBand(fx, 255)
+	local yi = perlinBand(fy, 255)
+	local zi = perlinBand(fz, 255)
+
+	x -= fx
+	y -= fy
+	z -= fz
+
+	local u = perlinFade(x)
+	local v = perlinFade(y)
+	local w = perlinFade(z)
+
+	local p = perlinP
+	local A = p[xi] + yi
+	local AA = p[A] + zi
+	local AB = p[A + 1] + zi
+
+	local B = p[xi + 1] + yi
+	local BA = p[B] + zi
+	local BB = p[B + 1] + zi
+
+	local x1 = x - 1
+	local y1 = y - 1
+	local z1 = z - 1
+
+	return perlinLerp(w,
+		perlinLerp(v,
+			perlinLerp(u,
+				perlinGrad(p[AA], x, y, z),
+				perlinGrad(p[BA], x1, y, z)
+			),
+			perlinLerp(u,
+				perlinGrad(p[AB], x, y1, z),
+				perlinGrad(p[BB], x1, y1, z)
+			)
+		),
+		perlinLerp(v,
+			perlinLerp(u,
+				perlinGrad(p[AA + 1], x, y, z1),
+				perlinGrad(p[BA + 1], x1, y, z1)
+			),
+			perlinLerp(u,
+				perlinGrad(p[AB + 1], x, y1, z1),
+				perlinGrad(p[BB + 1], x1, y1, z1)
+			)
+		)
+	)
+end
+
 local TerrainFolder = script.Parent
 local TerrainConfig = require(TerrainFolder:WaitForChild("TerrainConfig"))
 local StrataConfig = require(TerrainFolder:WaitForChild("StrataConfig"))
 local CaveConfig = require(TerrainFolder:WaitForChild("CaveConfig"))
 local CaveDecor = require(TerrainFolder:WaitForChild("CaveDecor"))
+local CaveBiomeMap = require(TerrainFolder:WaitForChild("CaveBiomeMap"))
 local TerrainGrid = require(TerrainFolder:WaitForChild("TerrainGrid"))
 
 local CaveMap = {}
@@ -120,6 +217,8 @@ local INV_ROUGH_SCALE = 1 / CaveConfig.RoughnessScaleBlocks
 local INV_CAVERN_SCALE = 1 / CaveConfig.CavernRoughnessScaleBlocks
 local CURL = math.rad(TUNNEL.CurlDegrees)
 local MAX_TURN = math.rad(TUNNEL.MaxTurnDegrees)
+local STARTER = CaveConfig.Starter
+local STARTER_R2 = STARTER.RadiusBlocks * STARTER.RadiusBlocks
 
 local CATEGORY_NAMES = CaveConfig.CategoryOrder
 local CATEGORY_COUNT = #CATEGORY_NAMES
@@ -129,6 +228,7 @@ local CATEGORY_INDEX = {}
 local FREQUENCY_FIELD = {}
 local DEPTH_FIELD = {}
 local CELL_CHANCE = {} -- Chance * DensityMultiplier, capped at 1
+local STARTER_BOOST = {} -- CaveConfig.Starter.ChanceMultiplier, by index
 local SMALL, LARGE, NETWORK, COLOSSAL = 1, 2, 3, 4
 
 -- Furthest any primitive can lie from its plan origin: the extent box, plus
@@ -146,6 +246,7 @@ for index, name in ipairs(CATEGORY_NAMES) do
 	FREQUENCY_FIELD[index] = CaveConfig.FrequencyField[name]
 	DEPTH_FIELD[index] = CaveConfig.DepthField[name]
 	CELL_CHANCE[index] = math.min(1, category.Chance * CaveConfig.DensityMultiplier)
+	STARTER_BOOST[index] = STARTER.ChanceMultiplier[name]
 
 	local widest = if name == "Colossal" then CaveConfig.MaxCavernRadius else CaveConfig.MaxChamberRadius
 	PLAN_REACH[index] = category.MaxExtentBlocks + widest * (1 + ROUGH_AMP) + 24
@@ -185,6 +286,8 @@ local stats = {
 	plansRejectedWet = 0,
 	plansRejectedDepth = 0,
 	entrancesPlanned = 0,
+	starterPlans = 0,
+	stairsPlanned = 0,
 	loopsPlanned = 0,
 	pocketsPlanned = 0,
 	shaftsPlanned = 0,
@@ -414,7 +517,7 @@ local function containsPoint(prim, px, py, pz)
 			return false
 		end
 		local inv = prim.inv
-		return d <= r * (1 + amp * Perlin:noise(px * inv + noiseOffX, py * inv + noiseOffY, pz * inv + noiseOffZ))
+		return d <= r * (1 + amp * perlinNoise(px * inv + noiseOffX, py * inv + noiseOffY, pz * inv + noiseOffZ))
 	end
 
 	local ex = (px - prim.cx) * prim.invRx
@@ -438,7 +541,7 @@ local function containsPoint(prim, px, py, pz)
 		return false
 	end
 	local inv = prim.inv
-	return d <= 1 + amp * Perlin:noise(px * inv + noiseOffX, py * inv + noiseOffY, pz * inv + noiseOffZ)
+	return d <= 1 + amp * perlinNoise(px * inv + noiseOffX, py * inv + noiseOffY, pz * inv + noiseOffZ)
 end
 
 -- ---------------------------------------------------------------------------
@@ -465,6 +568,7 @@ local function newPlan(site)
 		extent = CATEGORIES[catIndex].MaxExtentBlocks,
 		biome = site.biome,
 		profile = site.profile,
+		starter = site.starter, -- CaveConfig.Starter: origin near spawn
 		prims = {},
 		primCount = 0,
 		-- Content candidate seeds: { kind, x, y, z, radius }. Every path node
@@ -490,6 +594,21 @@ local function addNode(plan, kind, x, y, z, radius)
 	local node = { kind = kind, x = x, y = y, z = z, radius = radius }
 	plan.nodes[#plan.nodes + 1] = node
 	return node
+end
+
+--[[
+	A chance to yield while a plan is drawn, when the chunk generator asked for
+	one (plan.slice, set by getPlan for the length of the build). A big plan
+	reads hundreds of columns nobody has sampled yet and measured up to 26 ms
+	in one piece. Drawing touches nothing but the plan and its own stream, and
+	getPlan keeps whichever copy of a plan reached the cache first, so where
+	the yields fall changes nothing that is drawn.
+]]
+local function breathe(plan)
+	local slice = plan.slice
+	if slice then
+		slice()
+	end
 end
 
 -- A node tunnels can attach to. `heading` is the direction a tunnel arrived
@@ -779,6 +898,7 @@ local function walk(plan, stream, opts, from, heading, radius, count, walkId, de
 		if plan.primCount >= MAX_PRIMS - 6 then
 			break
 		end
+		breathe(plan)
 		local f = i / count
 
 		if spiral > 0 then
@@ -1043,8 +1163,9 @@ local function crossesSpawn(x0, z0, x1, z1)
 	return false
 end
 
--- A bowed, wobbling tunnel from a path node to a fixed point.
-local function tunnelTo(plan, stream, from, tx, ty, tz)
+-- A bowed, wobbling tunnel from a path node to a fixed point. `tag` is the
+-- capsules' tag, "link" unless given.
+local function tunnelTo(plan, stream, from, tx, ty, tz, tag)
 	local dx, dz = tx - from.x, tz - from.z
 	local dist = math.sqrt(dx * dx + dz * dz)
 	local pieces = math.max(2, math.ceil(dist / LINK.SegmentBlocks))
@@ -1081,7 +1202,7 @@ local function tunnelTo(plan, stream, from, tx, ty, tz)
 			end
 		end
 
-		addCapsule(plan, x, y, z, nx, ny, nz, radius, nr, "link")
+		addCapsule(plan, x, y, z, nx, ny, nz, radius, nr, tag or "link")
 		if i < pieces then
 			addPathNode(plan, "tunnel", nx, ny, nz, nr, plan.walks, heading)
 		end
@@ -1187,6 +1308,80 @@ local function interiorNodes(plan, first, last, into)
 		into[#into + 1] = plan.path[index]
 	end
 	return into
+end
+
+-- ---------------------------------------------------------------------------
+-- Starter stairs
+-- ---------------------------------------------------------------------------
+
+--[[
+	A starter cave's own way down (CaveConfig.Starter). Large systems and
+	colossal halls lie deeper than an entrance ramp reaches, so one near spawn
+	that still has no mouth gets a stair.
+
+	The mouth is chosen first, because much of the starting Plains is lake
+	and a tunnel that comes up blind often surfaces where no mouth may open.
+	From the host nearest spawn it looks out, the spawn side first, far
+	enough to climb there at StairSlope, for a site an ordinary entrance may
+	open at (entranceSiteOk). Then a tunnel climbs from the host to the foot
+	of an entrance ramp under that site, and the ramp opens it.
+]]
+local STAIR_DIRECTIONS = 16
+local STAIR_STRETCH = { 1, 1.2, 1.4 }
+local STAIR_RAMP_RUN = 20
+
+local function addDeepStair(plan, stream, hosts)
+	local host, best = nil, math.huge
+	for _, node in ipairs(hosts) do
+		local d2 = node.x * node.x + node.z * node.z
+		if d2 < best then
+			host, best = node, d2
+		end
+	end
+	if not host then
+		return false
+	end
+
+	local slope = STARTER.StairSlope
+	local rampRise = STAIR_RAMP_RUN * ENTRANCE.MaxSlope
+	-- tunnelTo keeps the host's width too.
+	local radius = clampTunnel(plan.profile, host.radius)
+	local climb = sampler(math.floor(host.x), math.floor(host.z)) - host.y
+	local run = climb / slope + STAIR_RAMP_RUN
+	local extent = plan.extent - 4
+	local toSpawn = math.atan2(-host.z, -host.x)
+	local step = math.pi * 2 / STAIR_DIRECTIONS
+
+	for k = 0, STAIR_DIRECTIONS - 1 do
+		-- 0, +1, -1, +2, -2 ... steps away from the way to spawn.
+		local offset = if k % 2 == 1 then (k + 1) // 2 else -(k // 2)
+		local c, s = math.cos(toSpawn + offset * step), math.sin(toSpawn + offset * step)
+		for _, stretch in ipairs(STAIR_STRETCH) do
+			local dist = run * stretch
+			local sx, sz = math.floor(host.x + c * dist), math.floor(host.z + s * dist)
+			if math.abs(sx - plan.originX) > extent or math.abs(sz - plan.originZ) > extent then
+				break -- further out this way is outside the box too
+			end
+			local ok, siteHeight = entranceSiteOk(sx, sz)
+			if ok and not crossesSpawn(host.x, host.z, sx, sz) then
+				-- The ramp's foot, back along the line toward the host. Where
+				-- the ground there is lower the cover pulls it down, and a
+				-- ramp steeper than the entrance slope is no good.
+				local fx, fz = sx + 0.5 - c * STAIR_RAMP_RUN, sz + 0.5 - s * STAIR_RAMP_RUN
+				local fy = math.min(siteHeight + 0.6 - rampRise, ceilingAt(fx, fz, radius))
+				if siteHeight + 0.6 - fy <= rampRise + 0.5
+					and fy - host.y <= (dist - STAIR_RAMP_RUN) * slope
+					and fy > plan.yLow + radius
+					and tunnelTo(plan, stream, host, fx, fy, fz, "tunnel")
+				then
+					addEntranceRamp(plan, stream, sx, sz, siteHeight, fx, fy, fz, radius)
+					stats.stairsPlanned += 1
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 -- ---------------------------------------------------------------------------
@@ -1434,6 +1629,9 @@ local function buildLargePlan(plan, stream, category)
 			end
 		end
 	end
+	if plan.starter and #plan.entrances == 0 then
+		addDeepStair(plan, stream, epic)
+	end
 
 	addShafts(plan, stream, nextInt(stream, category.Shafts))
 	addLinks(plan, stream, category)
@@ -1468,6 +1666,7 @@ local function buildColossalPlan(plan, stream, category)
 	local floorY = plan.hubY - 2
 
 	for i = 1, count do
+		breathe(plan)
 		local r = math.min(maxRadius, nextRange(stream, profile.cavernRadius) * (if i == 1 then 1 else 0.75 + nextUnit(stream) * 0.35))
 		local rz = math.min(maxRadius, r * (0.7 + nextUnit(stream) * 0.5))
 		local ry = math.max(7, r * profile.cavernFlatten * (0.85 + nextUnit(stream) * 0.3))
@@ -1564,6 +1763,10 @@ local function buildColossalPlan(plan, stream, category)
 			end
 		end
 	end
+	-- Near spawn the hall always has a way in, even when no feeder came out.
+	if plan.starter and #plan.entrances == 0 then
+		addDeepStair(plan, stream, hosts)
+	end
 
 	addShafts(plan, stream, nextInt(stream, category.Shafts))
 	addLinks(plan, stream, category)
@@ -1591,14 +1794,25 @@ local SITE_DRAWS = 8
 	Rejections in cost order: the hash against the ceiling chance (no world
 	sampling at all), then spawn and world-edge distance, then the origin
 	column's biome, wetness and depth of rock.
+
+	A site whose origin is within CaveConfig.Starter.RadiusBlocks of spawn is
+	a starter cave: its chance is multiplied and its profile is the starter
+	one (more mouths, shallower halls). The draws are the same either way, so
+	every cave outside the ring is planned exactly as it was.
 ]]
 local function buildSite(catIndex, gx, gz)
 	local category = CATEGORIES[catIndex]
 	local cell = category.CellBlocks
 	local stream = { gx = gx, gz = gz, salt = catIndex * 1000, n = 0 }
 
+	-- The ceiling allows for the starter boost when any of the cell is in
+	-- the ring; the origin decides below.
+	local nearX = math.clamp(0, gx * cell, gx * cell + cell - 1)
+	local nearZ = math.clamp(0, gz * cell, gz * cell + cell - 1)
+	local cellBoost = if nearX * nearX + nearZ * nearZ <= STARTER_R2 then STARTER_BOOST[catIndex] else 1
+
 	local roll = nextUnit(stream)
-	if roll >= CELL_CHANCE[catIndex] * MAX_FREQUENCY[catIndex] then
+	if roll >= CELL_CHANCE[catIndex] * MAX_FREQUENCY[catIndex] * cellBoost then
 		stats.plansRejectedChance += 1
 		return false
 	end
@@ -1607,6 +1821,7 @@ local function buildSite(catIndex, gx, gz)
 	local originZ = gz * cell + math.floor(nextUnit(stream) * cell)
 	local hubRoll = nextUnit(stream)
 	local reach = math.max(math.abs(originX), math.abs(originZ))
+	local starter = originX * originX + originZ * originZ <= STARTER_R2
 
 	-- A cave starts clear of the protected square round spawn. Its tunnels
 	-- may come up to the square's edge, never into it (nodeOk, carveColumn).
@@ -1627,8 +1842,9 @@ local function buildSite(catIndex, gx, gz)
 		return false
 	end
 
-	local profile = CaveConfig.profileFor(biome)
-	if roll >= CELL_CHANCE[catIndex] * profile[FREQUENCY_FIELD[catIndex]] then
+	local profile = if starter then CaveConfig.starterProfileFor(biome) else CaveConfig.profileFor(biome)
+	local boost = if starter then STARTER_BOOST[catIndex] else 1
+	if roll >= CELL_CHANCE[catIndex] * profile[FREQUENCY_FIELD[catIndex]] * boost then
 		stats.plansRejectedChance += 1
 		return false
 	end
@@ -1655,6 +1871,7 @@ local function buildSite(catIndex, gx, gz)
 		height = height,
 		biome = biome,
 		profile = profile,
+		starter = starter,
 		hubX = originX + 0.5,
 		hubY = hubY,
 		hubZ = originZ + 0.5,
@@ -1687,7 +1904,9 @@ local PLAN_STAT = { "plansSmall", "plansLarge", "plansNetwork", "plansColossal" 
 local planBuilds = 0
 
 -- The plan hosted by grid cell (gx, gz) of a category, or false. Cached.
-local function getPlan(catIndex, gx, gz)
+-- `onSlice`, when given, may be called (and may yield) while it is drawn;
+-- see breathe.
+local function getPlan(catIndex, gx, gz, onSlice)
 	local key = planKeyOf(catIndex, gx, gz)
 	local cached = cacheGet(planCache, key)
 	if cached ~= nil then
@@ -1699,11 +1918,42 @@ local function getPlan(catIndex, gx, gz)
 	if site then
 		planBuilds += 1
 		local built = newPlan(site)
+		built.slice = onSlice
 		local stream = { gx = gx, gz = gz, salt = catIndex * 1000, n = SITE_DRAWS }
-		if BUILDERS[catIndex](built, stream, CATEGORIES[catIndex]) and built.primCount > 0 then
+		local category = CATEGORIES[catIndex]
+		local drawn = BUILDERS[catIndex](built, stream, category)
+		if drawn and built.primCount > 0 then
+			-- A cave biome's cave grows side caves from the path nodes near
+			-- its hub, so the biome is a place to explore, not one room.
+			local zone = CaveBiomeMap.siteZone(site)
+			if zone then
+				local hosts = {}
+				local reach2 = (zone.radius * 0.6) ^ 2
+				for _, node in ipairs(built.path) do
+					local dx, dz = node.x - site.hubX, node.z - site.hubZ
+					if dx * dx + dz * dz <= reach2 then
+						hosts[#hosts + 1] = node
+					end
+				end
+				addBranches(built, stream, category, tunnelOptions(category, built.profile), hosts, nextInt(stream, zone.sideCaves), true)
+			end
+			built.slice = nil
 			plan = finishPlan(built)
 			stats.plansBuilt += 1
 			stats[PLAN_STAT[catIndex]] += 1
+			if built.starter then
+				stats.starterPlans += 1
+			end
+		end
+		built.slice = nil
+	end
+
+	-- Another generator may have drawn the same plan during the yields: keep
+	-- the cached one, so every record holds the same plan table.
+	if onSlice then
+		local raced = cacheGet(planCache, key)
+		if raced ~= nil then
+			return raced
 		end
 	end
 
@@ -1720,11 +1970,7 @@ end
 -- built rather than read from the cache, and may yield: walking into new
 -- country means a dozen plans at once, and the longest are a few
 -- milliseconds each.
-local function collectPlans(cx, cz, out, onSlice)
-	local minX = cx * CHUNK_SIZE - 1
-	local minZ = cz * CHUNK_SIZE - 1
-	local maxX = minX + CHUNK_SIZE + 1
-	local maxZ = minZ + CHUNK_SIZE + 1
+local function collectPlansInBox(minX, minZ, maxX, maxZ, out, onSlice)
 	local count = 0
 
 	for catIndex = 1, CATEGORY_COUNT do
@@ -1738,7 +1984,7 @@ local function collectPlans(cx, cz, out, onSlice)
 		for gx = gxMin, gxMax do
 			for gz = gzMin, gzMax do
 				local before = planBuilds
-				local plan = getPlan(catIndex, gx, gz)
+				local plan = getPlan(catIndex, gx, gz, onSlice)
 				if plan and plan.minX <= maxX and plan.maxX >= minX and plan.minZ <= maxZ and plan.maxZ >= minZ then
 					count += 1
 					out[count] = plan
@@ -1754,6 +2000,12 @@ local function collectPlans(cx, cz, out, onSlice)
 		table.sort(out, byKey)
 	end
 	return count
+end
+
+local function collectPlans(cx, cz, out, onSlice)
+	local minX = cx * CHUNK_SIZE - 1
+	local minZ = cz * CHUNK_SIZE - 1
+	return collectPlansInBox(minX, minZ, minX + CHUNK_SIZE + 1, minZ + CHUNK_SIZE + 1, out, onSlice)
 end
 
 -- ---------------------------------------------------------------------------
@@ -1877,7 +2129,7 @@ local function carveColumn(x, z, prims, owners, primCount, record, slot, halo)
 					-- each stepping a block up or down in broad patches.
 					local floorRow = prim.floorRow
 					if floorRow then
-						local n = Perlin:noise(px * 0.085 + noiseOffZ, floorRow * 0.31 + noiseOffY, pz * 0.085 + noiseOffX)
+						local n = perlinNoise(px * 0.085 + noiseOffZ, floorRow * 0.31 + noiseOffY, pz * 0.085 + noiseOffX)
 						floorRow += math.floor(n * 2 + 0.5)
 						if yLo < floorRow then
 							yLo = floorRow
@@ -1885,7 +2137,7 @@ local function carveColumn(x, z, prims, owners, primCount, record, slot, halo)
 					end
 					local roofRow = prim.roofRow
 					if roofRow then
-						local n = Perlin:noise(pz * 0.07 + noiseOffX, roofRow * 0.37 + noiseOffZ, px * 0.07 + noiseOffY)
+						local n = perlinNoise(pz * 0.07 + noiseOffX, roofRow * 0.37 + noiseOffZ, px * 0.07 + noiseOffY)
 						roofRow += math.floor(n * 2 + 0.5)
 						if yHi > roofRow then
 							yHi = roofRow
@@ -2052,16 +2304,23 @@ local function buildRecord(cx, cz, onSlice)
 		decor = {},
 		decorCount = 0,
 		raw = {},
+		-- The cave biomes reaching this chunk (CaveBiomeMap.zonesFor), set
+		-- once carved; nil when none does.
+		zones = nil,
+		zoneTerms = nil,
 		count = 0,
 		blocks = 0,
 	}
 
+	-- A slice every four columns: inside a colossal cavern one column can be
+	-- most of a millisecond of block tests, and a whole row measured 13 ms.
+	-- Columns are independent (the scratch is clean between them).
 	for bx = 0, CHUNK_SIZE - 1 do
 		for bz = 0, CHUNK_SIZE - 1 do
 			carveColumn(minX + bx, minZ + bz, prims, owners, primCount, record, bx * CHUNK_SIZE + bz + 1, false)
-		end
-		if onSlice then
-			onSlice()
+			if onSlice and bz % 4 == 3 then
+				onSlice()
+			end
 		end
 	end
 
@@ -2072,15 +2331,30 @@ local function buildRecord(cx, cz, onSlice)
 	end
 
 	-- The one-block ring outside, so border walls and border faces know
-	-- about air in the neighbour without that neighbour existing yet.
+	-- about air in the neighbour without that neighbour existing yet. In
+	-- slices too: the ring, the zones and the decorations together ran up to
+	-- 17 ms without one.
 	for i = 0, CHUNK_SIZE - 1 do
 		carveColumn(minX - 1, minZ + i, prims, owners, primCount, record, 0 * HALO_SIZE + (i + 1) + 1, true)
 		carveColumn(minX + CHUNK_SIZE, minZ + i, prims, owners, primCount, record, (CHUNK_SIZE + 1) * HALO_SIZE + (i + 1) + 1, true)
+		if onSlice and i % 4 == 3 then
+			onSlice()
+		end
+	end
+	for i = 0, CHUNK_SIZE - 1 do
 		carveColumn(minX + i, minZ - 1, prims, owners, primCount, record, (i + 1) * HALO_SIZE + 0 + 1, true)
 		carveColumn(minX + i, minZ + CHUNK_SIZE, prims, owners, primCount, record, (i + 1) * HALO_SIZE + (CHUNK_SIZE + 1) + 1, true)
+		if onSlice and i % 4 == 3 then
+			onSlice()
+		end
 	end
 
 	stats.carvedBlocks += record.blocks
+	-- Before the decorations: inside a cave biome its own list is used.
+	record.zones, record.zoneTerms = CaveBiomeMap.zonesFor(minX, minZ)
+	if onSlice then
+		onSlice()
+	end
 	stats.decorations += CaveDecor.decorate(record, minX, minZ)
 	return record
 end
@@ -2280,6 +2554,20 @@ function CaveMap.getPlansIntersectingChunk(cx, cz)
 end
 
 --[[
+	Every plan whose box touches the block rectangle, in a fixed order,
+	without building a single record: cave structures pick their spots from
+	plan nodes this way. `onSlice` as for the chunk records (may yield).
+]]
+function CaveMap.plansInBox(minX, minZ, maxX, maxZ, onSlice)
+	local out = {}
+	if not isReady then
+		return out
+	end
+	collectPlansInBox(minX, minZ, maxX, maxZ, out, onSlice)
+	return out
+end
+
+--[[
 	Stable content candidates for a plan: one per node the walk laid down,
 	seated on the actual carved floor of its column.
 
@@ -2296,76 +2584,120 @@ end
 	  floorSupported  true when there is a solid floor and room to stand
 	  tags, content   from the biome profile
 
-	Computed once per plan and kept on it. Placing nothing is the point:
-	chests, props and spawns decide later what to do with these.
+	Computed per node on first ask and kept on the plan. Placing nothing is
+	the point: chests, props and spawns decide later what to do with these.
+
+	A node's candidate reads only its own column, so it is built on its own:
+	asking about one chunk (getCandidatesInChunk, the enemy spawner) builds
+	that chunk's nodes and nothing else. Building every node of a plan to
+	answer for one chunk read the carve record of every chunk a long cave
+	crosses, unsliced - up to 500 ms in one spawner pass for a colossal one.
 ]]
+local function nodeCandidate(plan, index)
+	local built = plan.candidateAt
+	if not built then
+		built = {}
+		plan.candidateAt = built
+	end
+	local candidate = built[index]
+	if candidate then
+		return candidate
+	end
+
+	local node = plan.nodes[index]
+	local x, z = math.floor(node.x), math.floor(node.z)
+	local by = math.floor(node.y)
+	local intervals = CaveMap.columnAir(x, z)
+	local lo, hi = nil, nil
+
+	if intervals and #intervals > 0 then
+		-- The interval holding the node, else the nearest one below it,
+		-- else the lowest.
+		for i = 1, #intervals, 2 do
+			local a, b = intervals[i], intervals[i + 1]
+			if by >= a and by <= b then
+				lo, hi = a, b
+				break
+			elseif b < by then
+				lo, hi = a, b
+			end
+		end
+		if lo == nil then
+			lo, hi = intervals[1], intervals[2]
+		end
+	end
+
+	local height = sampler(x, z)
+	local supported = lo ~= nil and (hi - lo + 1) >= 2 and lo - 1 >= FLOOR_LIMIT - 1
+	candidate = {
+		id = string.format("%s#%d", plan.id, index),
+		planId = plan.id,
+		category = plan.category,
+		biome = plan.biome,
+		kind = node.kind,
+		x = x,
+		z = z,
+		y = lo or by,
+		floorY = if lo then lo - 1 else nil,
+		clearance = if lo then hi - lo + 1 else 0,
+		radius = node.radius,
+		depth = height - (lo or by),
+		floorSupported = supported,
+		tags = plan.profile.content.tags,
+		content = plan.profile.content,
+	}
+	built[index] = candidate
+	return candidate
+end
+
 function CaveMap.getCandidates(plan)
 	if plan.candidates then
 		return plan.candidates
 	end
 
 	local list = {}
-	for index, node in ipairs(plan.nodes) do
-		local x, z = math.floor(node.x), math.floor(node.z)
-		local by = math.floor(node.y)
-		local intervals = CaveMap.columnAir(x, z)
-		local lo, hi = nil, nil
-
-		if intervals and #intervals > 0 then
-			-- The interval holding the node, else the nearest one below it,
-			-- else the lowest.
-			for i = 1, #intervals, 2 do
-				local a, b = intervals[i], intervals[i + 1]
-				if by >= a and by <= b then
-					lo, hi = a, b
-					break
-				elseif b < by then
-					lo, hi = a, b
-				end
-			end
-			if lo == nil then
-				lo, hi = intervals[1], intervals[2]
-			end
-		end
-
-		local height = sampler(x, z)
-		local supported = lo ~= nil and (hi - lo + 1) >= 2 and lo - 1 >= FLOOR_LIMIT - 1
-		list[#list + 1] = {
-			id = string.format("%s#%d", plan.id, index),
-			planId = plan.id,
-			category = plan.category,
-			biome = plan.biome,
-			kind = node.kind,
-			x = x,
-			z = z,
-			y = lo or by,
-			floorY = if lo then lo - 1 else nil,
-			clearance = if lo then hi - lo + 1 else 0,
-			radius = node.radius,
-			depth = height - (lo or by),
-			floorSupported = supported,
-			tags = plan.profile.content.tags,
-			content = plan.profile.content,
-		}
+	for index = 1, #plan.nodes do
+		list[index] = nodeCandidate(plan, index)
 	end
 
 	plan.candidates = list
 	return list
 end
 
+-- A plan's node indices in chunk (cx, cz), in node order, or nil. Indexed
+-- once per plan: one pass over its nodes, no columns read.
+local function nodesInChunk(plan, cx, cz)
+	local byChunk = plan.nodesByChunk
+	if not byChunk then
+		byChunk = {}
+		for index, node in ipairs(plan.nodes) do
+			local key = chunkKeyOf(math.floor(node.x) // CHUNK_SIZE, math.floor(node.z) // CHUNK_SIZE)
+			local list = byChunk[key]
+			if list then
+				list[#list + 1] = index
+			else
+				byChunk[key] = { index }
+			end
+		end
+		plan.nodesByChunk = byChunk
+	end
+	return byChunk[chunkKeyOf(cx, cz)]
+end
+
 -- Candidates whose column lies inside chunk (cx, cz), across every plan
--- that reaches it. For chunk-scoped future spawning.
+-- that reaches it. For chunk-scoped spawning.
 function CaveMap.getCandidatesInChunk(cx, cz)
 	local record = CaveMap.getRecord(cx, cz)
 	local out = {}
 	if record.empty then
 		return out
 	end
-	local minX, minZ = cx * CHUNK_SIZE, cz * CHUNK_SIZE
 	for p = 1, record.planCount do
-		for _, candidate in ipairs(CaveMap.getCandidates(record.plans[p])) do
-			if candidate.x >= minX and candidate.x < minX + CHUNK_SIZE and candidate.z >= minZ and candidate.z < minZ + CHUNK_SIZE then
-				out[#out + 1] = candidate
+		local plan = record.plans[p]
+		local indices = nodesInChunk(plan, cx, cz)
+		if indices then
+			for _, index in ipairs(indices) do
+				out[#out + 1] = nodeCandidate(plan, index)
 			end
 		end
 	end
@@ -2470,7 +2802,9 @@ function CaveMap.init(seed, options)
 	CaveConfig.validate()
 
 	activeSeed = seed or 0
-	hashSeed = (activeSeed % 4096) * 2.0943951024
+	-- Irrational against 2*pi: hashUnit runs through sin, and the old 2*pi/3
+	-- gave every seed one of only three cave layouts.
+	hashSeed = (activeSeed % 4096) * 2.2360679775
 	sampler = options.sampler
 	isInWorld = options.isInWorld
 
@@ -2479,11 +2813,16 @@ function CaveMap.init(seed, options)
 	noiseOffY = hashUnit(4, 5, 6, 7) * 200
 	noiseOffZ = hashUnit(7, 8, 9, 7) * 200
 
+	-- Before anything reads a site: a reseed must not see the old seed's.
+	CaveMap.clearCaches()
+
 	-- Registers the decoration blocks, so it has to come before the terrain
 	-- builds its block templates.
 	CaveDecor.init(activeSeed)
+	-- Cave biome zones hang off the caves' sites (and a one-per-world biome
+	-- reads them all to choose its cave).
+	CaveBiomeMap.init(activeSeed, getSite)
 
-	CaveMap.clearCaches()
 	isReady = true
 end
 
@@ -2491,6 +2830,7 @@ function CaveMap.clearCaches()
 	cacheClear(planCache)
 	cacheClear(recordCache)
 	cacheClear(siteCache)
+	CaveBiomeMap.clearCaches()
 end
 
 -- Drops the carve records only, keeping the plans they are carved from. For

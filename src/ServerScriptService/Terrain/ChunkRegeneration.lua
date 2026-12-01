@@ -103,14 +103,18 @@ local function resetChunk(key, cx, cz)
 	end
 
 	if chunks[key] then
-		ChunkBuilder.unloadChunk(cx, cz)
 		rebuiltCount += 1
 
-		-- Still in somebody's view: build it again. Queued last and marked
-		-- stale, so the next Heartbeat gives it its real priority.
+		-- Still in somebody's view: build it again in place, the old ground
+		-- standing until the new is in (ChunkBuilder.replaceChunk), so it
+		-- regrows without blinking out. Queued last and marked stale, so the
+		-- next Heartbeat gives it its real priority.
 		if ChunkData.isWanted(key) then
+			ChunkBuilder.replaceChunk(cx, cz)
 			ChunkQueue.enqueue(cx, cz, ChunkQueue.MAX_PRIORITY)
 			ChunkQueue.stale = true
+		else
+			ChunkBuilder.unloadChunk(cx, cz)
 		end
 	end
 end
@@ -188,6 +192,36 @@ function ChunkRegeneration.noteChange(blockX, blockZ)
 	if started then
 		touch(chunkKey(blockX // CHUNK_SIZE, blockZ // CHUNK_SIZE))
 	end
+end
+
+--[[
+	Builds a chunk again from its ChunkEdits as they are now, for a caller that
+	has just replaced them (an island being loaded into a plot, or cleared out
+	of one). Works whether or not regeneration is running.
+
+	Returns true when there is nothing left to do: the chunk was not standing,
+	or it has been taken down and queued. false when it cannot be touched yet -
+	mid-build, or holding blocks in flight - and the caller should ask again:
+	a chunk that was mid-build may have replayed the old edits.
+]]
+function ChunkRegeneration.rebuild(cx, cz)
+	local key = chunkKey(cx, cz)
+	if generatingChunks[key] or pinnedChunks[key] then
+		return false
+	end
+
+	if chunks[key] then
+		rebuiltCount += 1
+		if ChunkData.isWanted(key) then
+			-- In place, the old ground underfoot until the new is in; first
+			-- in line: somebody is probably standing on it.
+			ChunkBuilder.replaceChunk(cx, cz)
+			ChunkQueue.enqueue(cx, cz, 0)
+		else
+			ChunkBuilder.unloadChunk(cx, cz)
+		end
+	end
+	return true
 end
 
 -- listener(cx, cz) runs when a chunk is reset, loaded or not. It must not

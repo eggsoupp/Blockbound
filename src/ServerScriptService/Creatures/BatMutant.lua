@@ -1,7 +1,7 @@
 --[[
 	Bat Mutant - a wingless bat of the Desert, all ears and teeth, that bounds
 	about where you cannot quite pin it and screams at you. Head, arms and legs
-	are jointed (Shared.Enemies.CreatureRigs.BatMutant).
+	are jointed (Shared.Enemies.VoxelRigs.BatMutant).
 
 	ERRATIC BOUNDS (`boundMin` to `boundRange`). Every `boundEvery` or so it
 	squats and leaps - forward, but well off to one side or the other, never
@@ -199,11 +199,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.biteRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.biteRange * 0.7) then
 		return false
 	end
 	return true

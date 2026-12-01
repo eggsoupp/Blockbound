@@ -13,12 +13,14 @@ local TerrainShared = Shared:WaitForChild("Terrain")
 local TerrainConfig = require(TerrainShared:WaitForChild("TerrainConfig"))
 local TerrainGrid = require(TerrainShared:WaitForChild("TerrainGrid"))
 local StructureRegistry = require(TerrainShared:WaitForChild("StructureRegistry"))
+local Landmarks = require(TerrainShared:WaitForChild("Landmarks"):WaitForChild("Landmarks"))
 local StrataConfig = require(TerrainShared:WaitForChild("StrataConfig"))
 local BiomeConfig = require(TerrainShared:WaitForChild("BiomeConfig"))
 local ChunkEdits = require(TerrainShared:WaitForChild("ChunkEdits"))
 local CaveConfig = require(TerrainShared:WaitForChild("CaveConfig"))
 local CaveMap = require(TerrainShared:WaitForChild("CaveMap"))
 local CaveDecor = require(TerrainShared:WaitForChild("CaveDecor"))
+local CaveBiomeMap = require(TerrainShared:WaitForChild("CaveBiomeMap"))
 local OreConfig = require(TerrainShared:WaitForChild("OreConfig"))
 local OreRegistry = require(TerrainShared:WaitForChild("OreRegistry"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
@@ -31,6 +33,7 @@ local ChunkMesher = require(script.Parent:WaitForChild("ChunkMesher"))
 local ColumnVisibility = require(script.Parent:WaitForChild("ColumnVisibility"))
 local TerrainWater = require(script.Parent:WaitForChild("TerrainWater"))
 local GenerationBudget = require(script.Parent:WaitForChild("GenerationBudget"))
+local CaveReveal = require(script.Parent:WaitForChild("CaveReveal"))
 
 local ChunkBuilder = {}
 
@@ -59,6 +62,7 @@ local chunks = ChunkData.chunks
 local generatingChunks = ChunkData.generating
 local pendingUnload = ChunkData.pendingUnload
 local pinnedChunks = ChunkData.pinnedChunks
+local replacing = ChunkData.replacing
 local isChunkWanted = ChunkData.isWanted
 local markRemoved = ChunkData.markRemoved
 local markDisturbed = ChunkData.markDisturbed
@@ -86,6 +90,9 @@ local ORE_MIN_DEPTH, ORE_MAX_DEPTH = 0, math.huge
 local exposedOreAt = OreRegistry.exposedBlockAt
 local decorBlockName = CaveDecor.blockName
 local intervalsContain = CaveMap.intervalsContain
+local caveBiomeAt = CaveBiomeMap.biomeAt
+local caveSkinFor = CaveBiomeMap.skinFor
+local SKIN_FLOOR, SKIN_CEILING, SKIN_WALL = CaveBiomeMap.FLOOR, CaveBiomeMap.CEILING, CaveBiomeMap.WALL
 
 local chargeBudget = GenerationBudget.chargeBudget
 local newGenBudget = GenerationBudget.newGenBudget
@@ -122,6 +129,11 @@ end
 local function strataJitter(blockX, blockZ)
 	if STRATA_JITTER <= 0 then
 		return 0
+	end
+
+	-- Island place: every plot is a copy of one template, soil depth included.
+	if ColumnSource.templateBlock then
+		blockX, blockZ = ColumnSource.templateBlock(blockX, blockZ)
 	end
 
 	local v = math.sin(blockX * 91.7 + blockZ * 47.3 + baseSeed * 0.618) * 43758.5453
@@ -186,17 +198,41 @@ end
 
 	A block's answer depends only on its own position, so the wall a chunk
 	shares with its neighbour comes out the same from either side.
+
+	CAVE BIOMES ride the same pass. A block that shows no ore and lies in a
+	cave biome (CaveBiomeMap) takes that biome's skin instead: its floor
+	block with cave air above, its ceiling block with air below, its wall
+	block otherwise. Ore first, so a Glowshroom Grotto's walls still pay.
+	Like the ore, the skin follows the caves as carved (record.raw), so the
+	floor under a see-through decoration wears it too.
 ]]
 local exposedOres = 0
 
+-- The record being skinned while exposeCaveOres runs on a chunk a cave
+-- biome reaches (record.zones); nil otherwise, which costs one test.
+local skinRecord = nil
+
+local function caveSkin(data, cell, by, depth)
+	local record = skinRecord
+	local biome = caveBiomeAt(record, cell, by, depth)
+	if not biome then
+		return nil
+	end
+	local own = record.raw[cell] or record.cells[cell]
+	local face = SKIN_WALL
+	if own then
+		if intervalsContain(own, by + 1) then
+			face = SKIN_FLOOR
+		elseif intervalsContain(own, by - 1) then
+			face = SKIN_CEILING
+		end
+	end
+	local index = cell - 1
+	return caveSkinFor(biome, face, data.minBlockX + index // CHUNK_SIZE, by, data.minBlockZ + index % CHUNK_SIZE)
+end
+
 local function exposeOre(data, cell, by)
 	if by <= BEDROCK_TOP_Y or by >= data.currentHeight[cell] then
-		return
-	end
-
-	local height = data.height[cell]
-	local depth = height - 1 - by
-	if depth < ORE_MIN_DEPTH or depth > ORE_MAX_DEPTH then
 		return
 	end
 
@@ -205,15 +241,25 @@ local function exposeOre(data, cell, by)
 		return -- already decided, by this pass or by a cave material
 	end
 
-	local base = StrataConfig.blockAt(depth, data.underName[cell], data.jitter[cell], data.stoneName[cell])
-	local index = cell - 1
-	local ore = exposedOreAt(data.minBlockX + index // CHUNK_SIZE, by, data.minBlockZ + index % CHUNK_SIZE, base, depth)
-	if not ore then
-		return
+	local height = data.height[cell]
+	local depth = height - 1 - by
+	local name = nil
+	if EXPOSE_ORES and depth >= ORE_MIN_DEPTH and depth <= ORE_MAX_DEPTH then
+		local base = StrataConfig.blockAt(depth, data.underName[cell], data.jitter[cell], data.stoneName[cell])
+		local index = cell - 1
+		local ore = exposedOreAt(data.minBlockX + index // CHUNK_SIZE, by, data.minBlockZ + index % CHUNK_SIZE, base, depth)
+		local gone = data.oreGone
+		if ore and not (gone and gone[cell * ORE_GONE_STRIDE + (by - FLOOR_Y)]) then
+			name = ore
+		end
 	end
 
-	local gone = data.oreGone
-	if gone and gone[cell * ORE_GONE_STRIDE + (by - FLOOR_Y)] then
+	local isOre = name ~= nil
+	if not isOre and skinRecord then
+		-- Depth as CaveBiomeMap measures it: blocks below the ground.
+		name = caveSkin(data, cell, by, depth + 1)
+	end
+	if not name then
 		return
 	end
 
@@ -225,8 +271,10 @@ local function exposeOre(data, cell, by)
 		override = {}
 		data.override[cell] = override
 	end
-	override[by] = ore
-	exposedOres += 1
+	override[by] = name
+	if isOre then
+		exposedOres += 1
+	end
 end
 
 -- The rows of `air` (a neighbouring column's cave air) beside which the
@@ -245,15 +293,18 @@ local function exposeHaloEdge(data, record, hx, hz, bx, bz)
 	local air = CaveMap.haloIntervals(record, hx, hz)
 	if air then
 		local cell = bx * CHUNK_SIZE + bz + 1
-		exposeWall(data, cell, air, record.cells[cell])
+		exposeWall(data, cell, air, record.raw[cell] or record.cells[cell])
 	end
 end
 
 local function exposeCaveOres(data, record)
-	local cells = record.cells
+	local cells, raw = record.cells, record.raw
 	exposedOres = 0
 
-	for cell, intervals in pairs(cells) do
+	-- As carved (raw), not as decorated: a decoration is a see-through cell,
+	-- so the floor it stands on and the walls beside it are on show.
+	for cell, decorated in pairs(cells) do
+		local intervals = raw[cell] or decorated
 		local index = cell - 1
 		local bx, bz = index // CHUNK_SIZE, index % CHUNK_SIZE
 
@@ -266,7 +317,7 @@ local function exposeCaveOres(data, record)
 			local nbx, nbz = bx + DIR_X[d], bz + DIR_Z[d]
 			if nbx >= 0 and nbx < CHUNK_SIZE and nbz >= 0 and nbz < CHUNK_SIZE then
 				local neighbour = nbx * CHUNK_SIZE + nbz + 1
-				exposeWall(data, neighbour, intervals, cells[neighbour])
+				exposeWall(data, neighbour, intervals, raw[neighbour] or cells[neighbour])
 			end
 		end
 	end
@@ -387,12 +438,15 @@ local function applyCaves(data, record)
 		restyleHaloEdge(data, record, i, CHUNK_SIZE, i, CHUNK_SIZE - 1)
 	end
 
-	-- Ore after the materials (a restyled block is not asked again) and the
-	-- decorations last, since a floor material lands on the cell under the
-	-- lowest air, which is where a floor decoration stands.
+	-- Ore (and a cave biome's skin) after the materials (a restyled block is
+	-- not asked again) and the decorations last, since a floor material
+	-- lands on the cell under the lowest air, which is where a floor
+	-- decoration stands.
 	local ores = 0
-	if EXPOSE_ORES then
+	if EXPOSE_ORES or record.zones then
+		skinRecord = if record.zones then record else nil
 		ores = exposeCaveOres(data, record)
+		skinRecord = nil
 	end
 	if record.decorCount > 0 then
 		applyDecor(data, record)
@@ -409,6 +463,10 @@ end
 ]]
 local function structureHasSupport(blockX, blockZ, radius)
 	if ColumnSource.allowStructureAt and not ColumnSource.allowStructureAt(blockX, blockZ, radius) then
+		return false
+	end
+	-- Nothing grows through a built structure.
+	if Landmarks.blocksFootprint(blockX, blockZ, radius) then
 		return false
 	end
 	if not CAVES_ENABLED then
@@ -435,6 +493,52 @@ local function structureHasSupport(blockX, blockZ, radius)
 	end
 
 	return true
+end
+
+--[[
+	A chunk's Parts back to the pool and its container destroyed: out of the
+	world FIRST, as one piece. Taking the Parts out of a chunk that is still
+	in the world is a separate removal for every Part - a hundred or so per
+	chunk, each one something the engine's streaming has to account for and
+	send to every client. Detached, the whole chunk leaves as a single
+	removal, and the Parts go back to the pool from a folder nothing is
+	watching. Returns how many Parts went back.
+]]
+local function releaseChunkParts(data)
+	local startedAt = os.clock()
+	local released = 0
+
+	if data.model then
+		data.model.Parent = nil
+	end
+	local detachedAt = os.clock()
+	Profiler.sample("Terrain.unload.detachMs", (detachedAt - startedAt) * 1000, "ms")
+
+	for by, bucket in pairs(data.layerParts) do
+		for i = #bucket, 1, -1 do
+			releasePart(bucket[i])
+			bucket[i] = nil
+			released += 1
+		end
+		data.layerParts[by] = nil
+	end
+
+	-- Parts on their way off screen go now, before the folder they are in is
+	-- destroyed - their timers would otherwise hand a destroyed Part back to
+	-- the pool.
+	for part in pairs(data.retiring) do
+		releasePart(part)
+	end
+	table.clear(data.retiring)
+	local releasedAt = os.clock()
+	Profiler.sample("Terrain.unload.releaseMs", (releasedAt - detachedAt) * 1000, "ms")
+
+	if data.model then
+		data.model:Destroy()
+	end
+	Profiler.sample("Terrain.unload.destroyMs", (os.clock() - releasedAt) * 1000, "ms")
+
+	return released
 end
 
 local function generateChunk(cx, cz, job)
@@ -470,6 +574,24 @@ local function generateChunk(cx, cz, job)
 
 	local minBlockX = cx * CHUNK_SIZE
 	local minBlockZ = cz * CHUNK_SIZE
+
+	local function slice()
+		yieldIfOverBudget(ctx)
+	end
+
+	-- The column source's costly cells first (BiomeMap: lakes), in slices: a
+	-- column meeting a new lake cell otherwise surveyed it inside one sample.
+	-- Three chunks out, as far as the cave records and structure planning
+	-- below read columns; a lake cell is hundreds of blocks, so that is
+	-- seldom more than one extra cell.
+	if ColumnSource.prepareArea then
+		local margin = 3 * CHUNK_SIZE
+		ColumnSource.prepareArea(
+			minBlockX - margin, minBlockZ - margin,
+			minBlockX + CHUNK_SIZE - 1 + margin, minBlockZ + CHUNK_SIZE - 1 + margin,
+			slice
+		)
+	end
 
 	for cell = 1, CHUNK_AREA do
 		local index = cell - 1
@@ -509,10 +631,6 @@ local function generateChunk(cx, cz, job)
 		chunk gets the shared empty record back in a few hash lookups; one a
 		cave crosses carves in time slices like everything else.
 	]]
-	local function slice()
-		yieldIfOverBudget(ctx)
-	end
-
 	local caveRecord = nil
 	if CAVES_ENABLED then
 		phaseStart = chunkCpuSpent(ctx)
@@ -543,6 +661,13 @@ local function generateChunk(cx, cz, job)
 		end
 	end
 
+	-- The columns near a cave mouth, in this chunk or the next: their caves
+	-- are always drawn (see CaveReveal). From the records just prepared.
+	local mouthNear = nil
+	if caveRecord and not caveRecord.empty then
+		mouthNear = CaveReveal.mouthCells(cx, cz, slice)
+	end
+
 	--[[
 		Phase 0c: which structures stand in and around this chunk. Working that
 		out means candidates for the 5x5 chunks around it and an overlap contest
@@ -550,6 +675,14 @@ local function generateChunk(cx, cz, job)
 		frame, because applyBlocks below cannot yield. Done here in slices
 		instead; applyBlocks and applyModels then read the cached answer.
 	]]
+	phaseStart = chunkCpuSpent(ctx)
+	-- The built structures first: the registry asks where they stand.
+	local landmarks = Landmarks.prepare(cx, cz, slice)
+	Profiler.sample("Terrain.gen.1e_landmarkPlan", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
+	if not isChunkWanted(key) then
+		return
+	end
+
 	phaseStart = chunkCpuSpent(ctx)
 	StructureRegistry.prepare(cx, cz, slice)
 	Profiler.sample("Terrain.gen.1d_structurePlan", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
@@ -656,6 +789,12 @@ local function generateChunk(cx, cz, job)
 		yieldIfOverBudget(ctx)
 	end
 
+	if landmarks then
+		local applyStart = chunkCpuSpent(ctx)
+		Landmarks.apply(landmarks, cx, cz, writer)
+		Profiler.sample("Terrain.gen.2a_landmarks", (chunkCpuSpent(ctx) - applyStart) * 1000, "ms")
+		yieldIfOverBudget(ctx)
+	end
 	StructureRegistry.applyBlocks(cx, cz, writer)
 	Profiler.sample("Terrain.gen.2structures", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 	yieldIfOverBudget(ctx)
@@ -677,6 +816,14 @@ local function generateChunk(cx, cz, job)
 	-- From here on the chunk has Parts whose faces depend on its cells, so a
 	-- change to a cell has to reach them. See HIDDEN FACES.
 	data.trackFaces = true
+
+	-- Its caves drawn or not (CaveReveal), decided now from where players
+	-- are; CaveReveal follows them from here on.
+	if caveRecord and not caveRecord.empty then
+		data.mouthNear = mouthNear
+		data.hideDeep = not CaveReveal.wantsShown(cx, cz, data)
+		CaveReveal.track(key, data)
+	end
 
 	-- Neighbours that finished before this point are read in full below.
 	data.bordersStale = nil
@@ -710,7 +857,12 @@ local function generateChunk(cx, cz, job)
 	flushChunkMeshSliced(data, slice)
 
 	-- Water last, once every edit has been replayed: a block a player put in a
-	-- lake has to be in place before the water around it is written.
+	-- lake has to be in place before the water around it is written. A chunk
+	-- built again in place takes its old water away first, in the same step.
+	local old = replacing[key]
+	if old then
+		clearChunkWater(old)
+	end
 	syncChunkWater(data)
 	Profiler.sample("Terrain.gen.4render", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 
@@ -738,6 +890,16 @@ local function generateChunk(cx, cz, job)
 	-- them never shows.
 	phaseStart = chunkCpuSpent(ctx)
 	model.Parent = TerrainRoot
+	-- The copy it replaces leaves in the same frame (see replaceChunk).
+	old = replacing[key]
+	if old then
+		replacing[key] = nil
+		releaseChunkParts(old)
+	end
+	Profiler.sample("Terrain.gen.6aParentMs", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
+	-- When players could first see it: EnemySpawner fills a new chunk's spawn
+	-- site at once, so its creatures arrive with the ground.
+	data.shownAt = os.clock()
 	refreshChunkBorders(cx, cz)
 	Profiler.sample("Terrain.gen.6borders", (chunkCpuSpent(ctx) - phaseStart) * 1000, "ms")
 
@@ -759,6 +921,14 @@ local function unloadChunk(cx, cz)
 		return
 	end
 
+	-- An old copy still standing in for a rebuild that will not happen now.
+	local old = replacing[key]
+	if old then
+		replacing[key] = nil
+		releaseChunkParts(old)
+		clearChunkWater(old)
+	end
+
 	local data = chunks[key]
 	if not data then
 		return
@@ -768,44 +938,14 @@ local function unloadChunk(cx, cz)
 	ChunkData.loadedCount -= 1
 	ChunkMesher.forgetVisible(data.visibleCount)
 	pendingUnload[key] = nil
+	CaveReveal.forget(key)
 
 	local startedAt = os.clock()
-	local released = 0
-
-	--[[
-		Out of the world FIRST, as one piece. Taking the Parts out of a chunk
-		that is still in the world is a separate removal for every Part - a
-		hundred or so per chunk, each one something the engine's streaming has
-		to account for and send to every client. Detached, the whole chunk
-		leaves as a single removal, and the Parts go back to the pool from a
-		folder nothing is watching.
-	]]
-	if data.model then
-		data.model.Parent = nil
-	end
-
-	for by, bucket in pairs(data.layerParts) do
-		for i = #bucket, 1, -1 do
-			releasePart(bucket[i])
-			bucket[i] = nil
-			released += 1
-		end
-		data.layerParts[by] = nil
-	end
-
-	-- Parts on their way off screen go now, before the folder they are in is
-	-- destroyed - their timers would otherwise hand a destroyed Part back to
-	-- the pool.
-	for part in pairs(data.retiring) do
-		releasePart(part)
-	end
-	table.clear(data.retiring)
-
-	if data.model then
-		data.model:Destroy()
-	end
+	local released = releaseChunkParts(data)
+	local destroyedAt = os.clock()
 
 	clearChunkWater(data)
+	Profiler.sample("Terrain.unload.waterMs", (os.clock() - destroyedAt) * 1000, "ms")
 
 	--[[
 		A chunk is not split across frames: its Parts leave together, so each
@@ -819,8 +959,50 @@ local function unloadChunk(cx, cz)
 	Profiler.count("Terrain.chunkUnloaded")
 end
 
+--[[
+	Takes a loaded chunk out of `chunks` so it can be built again from its
+	ChunkEdits as they are now, WITHOUT taking it off screen: its Parts (and
+	water) stay where they are, solid underfoot, until the new build is
+	parented, and leave in that same frame. Unloading it instead - what
+	regeneration used to do - blinked the chunk out of every view it was in
+	until its rebuild came round, which with the rebuild queued last was
+	seconds of hole in front of a player who had not moved.
+
+	The caller queues the rebuild. If nobody wants the chunk any more by
+	then, unloadChunk takes the old copy away. false when it cannot be
+	touched now (mid-build or pinned): ask again.
+]]
+local function replaceChunk(cx, cz)
+	local key = chunkKey(cx, cz)
+	if pinnedChunks[key] or generatingChunks[key] then
+		return false
+	end
+	local data = chunks[key]
+	if not data then
+		return true
+	end
+
+	chunks[key] = nil
+	ChunkData.loadedCount -= 1
+	ChunkMesher.forgetVisible(data.visibleCount)
+	pendingUnload[key] = nil
+	CaveReveal.forget(key)
+
+	-- One replaced again before its first rebuild landed: the older copy
+	-- goes, the newer one stands in.
+	local older = replacing[key]
+	if older then
+		releaseChunkParts(older)
+		clearChunkWater(older)
+	end
+	replacing[key] = data
+	Profiler.count("Terrain.chunkReplaced")
+	return true
+end
+
 ChunkBuilder.generateChunk = generateChunk
 ChunkBuilder.unloadChunk = unloadChunk
+ChunkBuilder.replaceChunk = replaceChunk
 ChunkBuilder.structureHasSupport = structureHasSupport
 
 return ChunkBuilder

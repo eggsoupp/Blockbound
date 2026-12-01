@@ -1,7 +1,6 @@
 local CombatAudio = require(game:GetService("ReplicatedStorage").Shared.Audio.CombatAudio)
 local ImportedAudio = require(game:GetService("ReplicatedStorage").Shared.Audio.DownloadedSounds)
 local Sounds = require(game:GetService("ReplicatedStorage").Shared.Audio.Sounds)
-local RS=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
 local Content=game:GetService("ContentProvider")
 local Plan=require(script.Parent.Parent.StarterPlan)
@@ -10,13 +9,10 @@ local Base=require(script.Parent.CataclysmParticles)
 local Pack=require(script.Parent.PackAssembly)
 local ImpactFX=require(script.Parent.ImpactFX)
 local ReferenceVFX=require(script.Parent.ReferenceVFX)
-local Remotes=require(RS.Shared.Net.Remotes)
 local VFX={}
-local shots={}
-local listening,preloaded=false,false
+local preloaded=false
 local FIRE=Color3.fromRGB(255,123,34)
 local GOLD=Color3.fromRGB(255,221,142)
-local WATER=Color3.fromRGB(59,184,255)
 local FOAM=Color3.fromRGB(191,246,255)
 local WIND=Color3.fromRGB(211,255,235)
 local ECHO=Color3.fromRGB(133,194,255)
@@ -59,14 +55,6 @@ local function ring(parent,color,from,to,lifetime)
 end
 function VFX.preload()
 	ReferenceVFX.preload()
-	if not listening and RunService:IsRunning() and RunService:IsClient() then
-		listening=true
-		Remotes.wait("AbilityImpact").OnClientEvent:Connect(function(payload)
-			if type(payload)=="table" and type(payload.id)=="string" and typeof(payload.position)=="Vector3" then
-				local receive=shots[payload.id];if receive then receive(payload) end
-			end
-		end)
-	end
 	Pack.preload()
 	if preloaded then return end
 	preloaded=true
@@ -88,21 +76,7 @@ function VFX.duration() return Plan.duration() end
 
 -- Fireball shares Blighted Fireball's particle body in ReferenceVFX;
 -- its original authored explosion and tint remain here.
-local MUZZLE=3.5
-local Shots={
-	Fireball={
-		tint={deep=Color3.fromRGB(150,12,3),main=Color3.fromRGB(255,58,8),hot=Color3.fromRGB(255,142,44)},
-	},
-	WaterBlade={
-		tint={deep=Color3.fromRGB(8,74,190),main=WATER,hot=FOAM},
-		body={"CrescentSlash",1,90},bodyPart="Crescent Slash",meshTint={deep=Color3.fromRGB(6,58,170),main=Color3.fromRGB(16,112,235),hot=FOAM},
-		-- The arc cuts forward, tipped up and rolled so its face stays to the camera;
-		-- lying flat it turns edge-on from behind the caster.
-		lie=CFrame.Angles(math.rad(58),0,math.rad(-16))*CFrame.fromMatrix(Vector3.zero,Vector3.yAxis,-Vector3.xAxis,Vector3.zAxis),
-		glow={"Droplets69",.55,40},tail={"KiBlast2",.09},length=15,
-		muzzle={"SlashImpact1",1.2,1},light=WATER,launch=1.5,
-	},
-}
+local FIREBALL_TINT={deep=Color3.fromRGB(150,12,3),main=Color3.fromRGB(255,58,8),hot=Color3.fromRGB(255,142,44)}
 
 local function fireBlast(scope,folder,point,direction,tint,silent)
 	local frame=CFrame.lookAt(point,point+direction)
@@ -134,91 +108,6 @@ local function fireBlast(scope,folder,point,direction,tint,silent)
 		linger:stream(true)
 		scope:delay(.45,function() linger:stream(false) end)
 	end)
-end
-
-local function waterSplash(scope,folder,point,direction,tint)
-	local frame=CFrame.lookAt(point,point+direction)
-	local p=host(folder,"Impact",point,direction)
-	local function mount(name,scale,budget)
-		return Pack.mount(scope,folder,name,{cframe=frame,scale=scale,budget=budget,tint=tint,brightness=2})
-	end
-	mount("SlashImpact1",2.6):burst(1)
-	mount("SlashImpact3",2.2):burst(1)
-	mount("Impact36",2.4):burst(1)
-	mount("Droplets69",.8):burst(1)
-	local splash=Pack.mount(scope,folder,"IceSplash",{cframe=CFrame.new(point),scale=.16,tint=tint,brightness=2,visible=true})
-	splash:burst(1)
-	splash:grow(scope,.3,.45)
-	local drops=mount("Droplets69",.55,36)
-	drops:stream(true)
-	scope:delay(.3,function() drops:stream(false) end)
-	sound(p,"impact.water",.6,1.15)
-	ImpactFX.shake(point,.9,.3,60);ImpactFX.punch(point,2,.3,60)
-end
-
-local function projectile(payload,scope,folder,age)
-	local tuning=Plan[payload.ability]
-	local shot=Shots[payload.ability]
-	local origin=payload.origin.Position
-	local direction=payload.direction
-	local frame=CFrame.lookAt(origin,origin+direction)
-	local p=host(folder,"Projectile",origin,direction)
-	local function part(entry,extra)
-		local options={cframe=frame,scale=entry[2],budget=entry[3],tint=shot.tint,brightness=2}
-		for key,value in pairs(extra or {}) do options[key]=value end
-		return Pack.mount(scope,folder,entry[1],options)
-	end
-	local body=part(shot.body,{visible=true,locked=true,meshTint=shot.meshTint})
-	if shot.bodyPart then body:alignPart(shot.bodyPart,shot.lie) end
-	if shot.head then body:trailBeams(shot.head) end
-	if shot.slim then body:slim(shot.slim) end
-	local glow,tail=part(shot.glow),part(shot.tail)
-	tail:taper(.2)
-	-- The body gathers at the muzzle through the windup, small, then swells.
-	body:rescale(shot.body[2]*.35)
-	body:stream(true)
-	local function place(at)
-		local to=CFrame.lookAt(at,at+direction)
-		body:place(to)
-		glow:place(to)
-	end
-	place(origin+direction*MUZZLE)
-	local light=Instance.new("PointLight");light.Color=shot.light;light.Brightness=2;light.Range=18;light.Parent=p
-	local stopped,launched=false,false
-	local function stop(packet)
-		if stopped then return end
-		stopped=true;p.Position=packet.position
-		body:clear();body:fade(0);glow:stream(false);tail:clear()
-		light.Enabled=false
-		if not packet.cancelled then
-			local normal=packet.normal or -direction
-			waterSplash(scope,folder,packet.position,normal,shot.tint)
-		end
-		-- The shot is over: its server cast may still be open, its visuals need not be.
-		scope:delay(2.2,function() scope:destroy() end)
-	end
-	if payload.id then shots[payload.id]=stop;scope:add(function() shots[payload.id]=nil end) end
-	local function update()
-		if stopped then return end
-		local elapsed=workspace:GetServerTimeNow()-payload.startedAt
-		local travel=math.clamp((elapsed-tuning.windup)*tuning.speed,0,tuning.range)
-		local at=origin+direction*(travel+math.min(MUZZLE,tuning.range-travel))
-		p.CFrame=CFrame.lookAt(at,at+direction)
-		if not launched then body:rescale(shot.body[2]*(.35+.65*math.clamp(elapsed/tuning.windup,0,1))) end
-		place(at)
-		if elapsed>=tuning.windup and not launched then
-			launched=true
-			body:rescale(shot.body[2])
-			glow:stream(true);tail:beamsOn(true);body:beamsOn(true)
-			Pack.mount(scope,folder,shot.muzzle[1],{cframe=frame,scale=shot.muzzle[2],tint=shot.tint,brightness=2}):burst(shot.muzzle[3])
-			sound(p,"whoosh.light",.36,shot.launch)
-		end
-		if launched then tail:stretch(at,at-direction*math.min(travel,shot.length)) end
-		if elapsed>tuning.windup+tuning.range/tuning.speed+.3 then stop({position=p.Position}) end
-		local caster=payload.caster
-		if caster and (not caster.Character or not caster.Character:FindFirstChildOfClass("Humanoid") or caster.Character:FindFirstChildOfClass("Humanoid").Health<=0) then stop({position=p.Position,cancelled=true}) end
-	end
-	update();scope:add(RunService.Heartbeat:Connect(update))
 end
 
 local function wind(payload,scope,folder,at)
@@ -296,7 +185,7 @@ function VFX.play(payload,scope)
 	VFX.preload()
 	if payload.ability=="Fireball" then
 		return ReferenceVFX.play(payload,scope,function(impactScope,impactFolder,point,normal)
-			fireBlast(impactScope,impactFolder,point,normal,Shots.Fireball.tint,true)
+			fireBlast(impactScope,impactFolder,point,normal,FIREBALL_TINT,true)
 		end)
 	end
 	local folder=scope:add(Instance.new("Folder"));folder.Name=payload.ability.."VFX";folder.Parent=workspace
@@ -304,8 +193,7 @@ function VFX.play(payload,scope)
 		if age>t+.3 then return end
 		scope:delay(math.max(0,t-age),callback)
 	end
-	if payload.ability=="WaterBlade" then projectile(payload,scope,folder,age)
-	elseif payload.ability=="WindBurst" then wind(payload,scope,folder,at)
+	if payload.ability=="WindBurst" then wind(payload,scope,folder,at)
 	elseif payload.ability=="EchoStep" then echo(payload,scope,folder,at)
 	elseif payload.ability=="BlockWall" then wall(payload,scope,folder,at)
 	else return false end

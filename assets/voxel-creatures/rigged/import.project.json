@@ -1,0 +1,8 @@
+{
+  "name": "CreatureRigImport",
+  "tree": {
+    "$className": "Folder",
+    "BuildEnemyRigs": { "$path": "../../voxel-enemies/roblox/BuildEnemyRigs.lua" },
+    "Data": { "$path": "data" }
+  }
+}

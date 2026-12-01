@@ -66,7 +66,7 @@ local function block(parent, name, size)
 	end
 	p.Name = name
 	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
-	p.CastShadow, p.Transparency = true, 0
+	p.CastShadow, p.Transparency = false, 0
 	p.Size = Vector3.one * size
 	p.Parent = parent
 	return p

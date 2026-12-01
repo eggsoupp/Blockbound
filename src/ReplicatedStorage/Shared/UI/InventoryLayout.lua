@@ -127,6 +127,11 @@ local MENU_ROW_MARGIN = 10
 -- The gear column is wider than its slots, so its titles fit inside its panel.
 local GEAR_WIDTH = 104
 
+-- Closed, the hotbar sits with the HUD; open, the bag goes over it (below the
+-- crafting and chest windows at 10).
+local CLOSED_DISPLAY_ORDER = 5
+local OPEN_DISPLAY_ORDER = 7
+
 -- ---------------------------------------------------------------------------
 -- Fitting to the screen
 -- ---------------------------------------------------------------------------
@@ -208,30 +213,62 @@ local BIN_ICON_SCALE = 0.62
 local BIN_ICON_TRANSPARENCY = 0.45
 
 --[[
-	Drawn BEHIND the slot's icon and count rather than instead of them: an
-	empty bin shows what it is, and a bin holding something shows the item over
-	the picture - so the thing about to be destroyed is never hidden by the
-	label saying it is about to be destroyed.
+	What goes in an empty gear slot, drawn the same way as the bin: a faint
+	picture that says what the slot takes. Hidden while the slot holds
+	something (the item is the picture then).
 ]]
-local function drawBinIcon(tile: GuiObject)
+local ARMOR_HINT = {
+	"..##.....##..",
+	".###.###.###.",
+	"####.....####",
+	"####.....####",
+	"###.#####.###",
+	"..#.#####.#..",
+	"..#.#####.#..",
+	"..#.......#..",
+	"..#.#####.#..",
+	"..#.......#..",
+	"..#########..",
+}
+
+local RING_HINT = {
+	"....###....",
+	"...#...#...",
+	"....###....",
+	"..#######..",
+	".##.....##.",
+	"##.......##",
+	"##.......##",
+	"##.......##",
+	".##.....##.",
+	"..#######..",
+}
+
+-- Light on the gear column's dark slots.
+local HINT_TRANSPARENCY = 0.8
+
+-- Pixel art from rows of "#" and ".", as Frames, filling `scale` of the tile.
+local function drawPixels(tile: GuiObject, name: string, sprite: { string }, scale: number, transparency: number, color: Color3): Frame
 	local art = Instance.new("Frame")
-	art.Name = "BinIcon"
+	art.Name = name
 	art.AnchorPoint = Vector2.new(0.5, 0.5)
 	art.Position = UDim2.fromScale(0.5, 0.5)
-	art.Size = UDim2.fromScale(BIN_ICON_SCALE, BIN_ICON_SCALE)
 	art.BackgroundTransparency = 1
 	art.ZIndex = 1
 	art.Parent = tile
 
-	local rows = #BIN_SPRITE
-	local columns = #BIN_SPRITE[1]
+	local rows = #sprite
+	local columns = #sprite[1]
+	-- Square pixels whatever the drawing's proportions.
+	local longest = math.max(rows, columns)
+	art.Size = UDim2.fromScale(scale * columns / longest, scale * rows / longest)
 
-	for row, line in ipairs(BIN_SPRITE) do
+	for row, line in ipairs(sprite) do
 		for column = 1, columns do
 			if string.sub(line, column, column) == "#" then
 				local pixel = Instance.new("Frame")
-				pixel.BackgroundColor3 = Theme.PixelColor.Ink
-				pixel.BackgroundTransparency = BIN_ICON_TRANSPARENCY
+				pixel.BackgroundColor3 = color
+				pixel.BackgroundTransparency = transparency
 				pixel.BorderSizePixel = 0
 				pixel.ZIndex = 1
 				pixel.Position = UDim2.fromScale((column - 1) / columns, (row - 1) / rows)
@@ -240,6 +277,28 @@ local function drawBinIcon(tile: GuiObject)
 			end
 		end
 	end
+	return art
+end
+
+--[[
+	Drawn BEHIND the slot's icon and count rather than instead of them: an
+	empty bin shows what it is, and a bin holding something shows the item over
+	the picture - so the thing about to be destroyed is never hidden by the
+	label saying it is about to be destroyed.
+]]
+local function drawBinIcon(tile: GuiObject)
+	drawPixels(tile, "BinIcon", BIN_SPRITE, BIN_ICON_SCALE, BIN_ICON_TRANSPARENCY, Theme.PixelColor.Ink)
+end
+
+-- A gear slot's hint, shown only while the slot is empty.
+local function drawGearHint(tile: GuiObject, sprite: { string })
+	local art = drawPixels(tile, "Hint", sprite, 0.5, HINT_TRANSPARENCY, Theme.PixelColor.OnWood)
+	local icon = tile:FindFirstChild("icon") :: GuiObject
+	local function sync()
+		art.Visible = not icon.Visible
+	end
+	icon:GetPropertyChangedSignal("Visible"):Connect(sync)
+	sync()
 end
 
 -- ---------------------------------------------------------------------------
@@ -438,6 +497,63 @@ local function newSelectionMarker(row: Instance)
 end
 
 -- ---------------------------------------------------------------------------
+-- Shared with the windows drawn over the bag
+-- ---------------------------------------------------------------------------
+
+--[[
+	The bag's measurements, for a window that draws the bag again in the same
+	place (ChestClient): same tiles, same rows, same panel, so opening a chest
+	looks like the inventory with the chest beside it.
+]]
+InventoryLayout.Metrics = table.freeze({
+	slot = SLOT,
+	pitch = PITCH,
+	gap = GAP,
+	rowGap = ROW_GAP,
+	rowPitch = ROW_PITCH,
+	columns = COLUMNS,
+	bagRows = BAG_ROWS,
+	bagTop = BAG_TOP,
+	gridWidth = GRID_WIDTH,
+	framePad = FRAME_PAD,
+	icon = ICON,
+	iconInset = ICON_INSET,
+	countHeight = COUNT_HEIGHT,
+	countInset = COUNT_INSET,
+	titleHeight = TITLE_HEIGHT,
+})
+
+--[[
+	Where the bag group goes and at what scale: its top-left corner under
+	Roblox's top bar, the panel's FRAME_PAD clear of the edges. `fallback` is
+	the scale to keep while the screen has no size yet.
+]]
+function InventoryLayout.placeBag(fallback: number): (number, UDim2)
+	local scale = fallback
+	local screenSize = Responsive.viewport()
+	local top = Responsive.topbarBottom()
+	local safe = Responsive.safe()
+	if screenSize.X > 0 and screenSize.Y > 0 then
+		-- The height the open bag has, as a scale.
+		local room = screenSize.Y - safe.bottom - top - TOPBAR_CLEARANCE - Theme.Spacing.Edge
+		local fitRoom = room / (BAG_HEIGHT + FRAME_PAD * 2)
+		if Responsive.isTouch() and screenSize.X >= screenSize.Y then
+			--[[
+				Sideways, TouchControls' Bag/Craft/Menu row goes beside
+				the hotbar, and the hotbar gives way to it: under it, the
+				row would sit among the buttons round the jump button.
+			]]
+			local beside = screenSize.X - safe.left - safe.right - Theme.Spacing.Edge
+				- Responsive.MenuRow.X - MENU_ROW_MARGIN * 2
+			fitRoom = math.min(fitRoom, beside / (GRID_WIDTH + FRAME_PAD))
+		end
+		scale = scaleFor(screenSize, fitRoom)
+	end
+	local hang = FRAME_PAD * scale
+	return scale, UDim2.fromOffset(safe.left + Theme.Spacing.Edge + hang, top + TOPBAR_CLEARANCE + hang)
+end
+
+-- ---------------------------------------------------------------------------
 -- Build
 -- ---------------------------------------------------------------------------
 
@@ -446,7 +562,7 @@ function InventoryLayout.build(playerGui: Instance)
 	gui.Name = "InventoryUI"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 5
+	gui.DisplayOrder = CLOSED_DISPLAY_ORDER
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = playerGui
 
@@ -499,8 +615,14 @@ function InventoryLayout.build(playerGui: Instance)
 
 	newTitle(gear, "ARMOR", 0)
 	local armorColumn = newColumn(gear, "Row6", TITLE_HEIGHT, armorCount)
+	for _, tile in ipairs(armorColumn:GetChildren()) do
+		drawGearHint(tile, ARMOR_HINT)
+	end
 	newTitle(gear, "ACCESSORIES", accessoryTitleTop)
 	local accessoryColumn = newColumn(gear, "Row5", accessoryTitleTop + TITLE_HEIGHT, accessoryCount)
+	for _, tile in ipairs(accessoryColumn:GetChildren()) do
+		drawGearHint(tile, RING_HINT)
+	end
 
 	-- Slot indices, in the order the server numbers them.
 	local slots = {}
@@ -540,34 +662,19 @@ function InventoryLayout.build(playerGui: Instance)
 		so how far they hang out is FRAME_PAD at the group's scale.
 	]]
 	local function fit()
-		local scale = bagScale.Scale
+		local scale, bagPosition = InventoryLayout.placeBag(bagScale.Scale)
 		local gearFit = scale
 		local screenSize = Responsive.viewport()
 		local top = Responsive.topbarBottom()
 		local safe = Responsive.safe()
 		if screenSize.X > 0 and screenSize.Y > 0 then
-			-- The height the open bag and the gear column each have, as a scale.
-			local room = screenSize.Y - safe.bottom - top - TOPBAR_CLEARANCE - Theme.Spacing.Edge
-			local fitRoom = room / (BAG_HEIGHT + FRAME_PAD * 2)
-			if Responsive.isTouch() and screenSize.X >= screenSize.Y then
-				--[[
-					Sideways, TouchControls' Bag/Craft/Menu row goes beside
-					the hotbar, and the hotbar gives way to it: under it, the
-					row would sit among the buttons round the jump button.
-				]]
-				local beside = screenSize.X - safe.left - safe.right - Theme.Spacing.Edge
-					- Responsive.MenuRow.X - MENU_ROW_MARGIN * 2
-				fitRoom = math.min(fitRoom, beside / (GRID_WIDTH + FRAME_PAD))
-			end
-			scale = scaleFor(screenSize, fitRoom)
 			gearFit = math.min(scale, (screenSize.Y - safe.bottom - top - Theme.Spacing.Edge * 2) / (gearHeight + FRAME_PAD * 2))
 			bagScale.Scale = scale
 			gearScale.Scale = gearFit
 		end
 
-		local hang = FRAME_PAD * scale
 		local gearHang = FRAME_PAD * gearFit
-		bag.Position = UDim2.fromOffset(safe.left + Theme.Spacing.Edge + hang, top + TOPBAR_CLEARANCE + hang)
+		bag.Position = bagPosition
 		gear.Position = UDim2.new(
 			1, -(safe.right + Theme.Spacing.Edge + gearHang),
 			1, -(safe.bottom + Theme.Spacing.Edge + gearHang)
@@ -604,6 +711,10 @@ function InventoryLayout.build(playerGui: Instance)
 		-- item's name under the hotbar gets out of the bag's way.
 		setOpen = function(open: boolean)
 			tuckSelection(open)
+			-- Open, the bag is drawn over the HUD bars (ability, health, mana
+			-- and coins share orders 5-6), which otherwise cover its lower rows
+			-- on a short screen.
+			gui.DisplayOrder = if open then OPEN_DISPLAY_ORDER else CLOSED_DISPLAY_ORDER
 			itemLabel.Visible = not (open and Responsive.isTouch())
 		end,
 	}

@@ -14,6 +14,9 @@
 	So this walks the PlayerGui once and rewrites the FAMILY on everything it
 	finds, then keeps watching for whatever appears afterwards.
 
+	A label with the attribute KeepFont = true is left alone (InteractClient's
+	world labels, which set their own faces from InteractStyle).
+
 	IT CHANGES THE FAMILY AND NOTHING ELSE
 
 	Each label keeps its own weight and style. That matters: stamping one Font
@@ -68,6 +71,12 @@ local function apply(instance: Instance)
 		and not instance:IsA("TextButton")
 		and not instance:IsA("TextBox")
 	then
+		return
+	end
+
+	-- Text that copies a look from elsewhere chooses its own face (the world
+	-- labels over interactables, InteractClient).
+	if instance:GetAttribute("KeepFont") then
 		return
 	end
 

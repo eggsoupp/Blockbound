@@ -1,7 +1,7 @@
 --[[
 	Zombie Rat - a rotting rat of the Corruption, in packs, that does not stay
 	dead. Head, paws, hind legs and tail are jointed
-	(Shared.Enemies.CreatureRigs.ZombieRat).
+	(Shared.Enemies.VoxelRigs.ZombieRat).
 
 	ROTTING BITE (within `biteRange`). It lunges its head in for `biteDamage`
 	and leaves rot in the wound: `rotTicks` more hits of `rotDamage`, one every
@@ -79,7 +79,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		-- Down is down even in the air: no hop, no turning.
 		if now >= move.untilAt then
 			local Service = CreatureKit.service()
-			Service.heal(entry.model, entry.def.health * Tuning.riseShare)
+			Service.heal(entry.model, (entry.maxHealth or entry.def.health) * Tuning.riseShare)
 			entry.move = { kind = "rise", untilAt = now + Tuning.riseSeconds }
 			CreatureKit.pose(entry, "rise")
 			CreatureKit.fx("rise", CreatureKit.feet(entry))
@@ -138,11 +138,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.biteRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.biteRange * 0.7) then
 		return false
 	end
 	return true

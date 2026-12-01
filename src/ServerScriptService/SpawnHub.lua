@@ -15,6 +15,10 @@
 	    MerchantStall     + StarfallMerchant, the rigged merchant, whose
 	                      StarfallShop prompt opens the Aspect Shop of
 	                      permanent aspects (ShopClient)
+	    ShopkeeperStall   + Shopkeeper, by the west gate; his VillageShopkeeper
+	                      prompt buys and sells for coins (ShopkeeperClient,
+	                      ShopkeeperService)
+	  Every prompt here opens a short talk first (VillageDialogue.client).
 	    TradingStations   two trade booths in the market square east of the
 	                      shrine; PositionA/PositionB mark the two pads
 	                      (Trade/TradeStations: standing on both starts a trade)
@@ -30,14 +34,21 @@
 
 	Layout, in studs from the plateau centre. Blocks are 4 studs and the
 	origin is a block corner, so a cell (bx, bz) is centred on (4bx+2, 4bz+2).
-	Players spawn on the south road looking north (-Z): the shrine, and the
-	merchant's stall behind it; the market is to the right, the training yard
-	to the left.
+	A town about 200 studs across, with no houses: every path leads to
+	something to use. Players spawn on the wide south street looking north
+	(-Z) at the shrine in the middle of its plaza and the merchant's stall up
+	the lane behind it. The market (trade booths, fountain) is east, the
+	Shopkeeper by the west road, the training yard north-west; the well,
+	campfire and a garden stand on the grass south-west. A lane off the south
+	street leads to an empty paved plot kept for a FUTURE building. Three
+	gates lead out. Landmark rings (shrine, merchant, Shopkeeper) are
+	the prompts' range: inside one, a click anywhere uses it (InteractClient).
 ]]
 
 local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DecorModels = require(Shared:WaitForChild("Building"):WaitForChild("DecorModels"))
@@ -59,7 +70,7 @@ local DECOR_LAMPS = {
 	StoneFireplace = true, JackOLantern = true,
 }
 
-Hub.SpawnPoint = Vector3.new(0, 0, 18)
+Hub.SpawnPoint = Vector3.new(0, 0, 46)
 
 -- Sizes for the stand-in boxes, studs (x, y, z), from the asset build.
 local FALLBACK_SIZE = {
@@ -70,6 +81,8 @@ local FALLBACK_SIZE = {
 	PathEdge = Vector3.new(4, 0.25, 4),
 	PathCorner = Vector3.new(4, 0.25, 4),
 	MerchantStall = Vector3.new(13, 3, 3),
+	Shopkeeper = Vector3.new(4, 7, 3),
+	ShopkeeperStall = Vector3.new(13, 3, 3),
 	StarfallShrine = Vector3.new(11, 6, 11),
 	TradeBoothTeal = Vector3.new(4, 3, 2),
 	TradeBoothCrimson = Vector3.new(4, 3, 2),
@@ -77,6 +90,22 @@ local FALLBACK_SIZE = {
 	NoticeBoard = Vector3.new(6, 8, 1),
 	VillageGate = Vector3.new(1, 12, 1),
 }
+
+--[[
+	A landmark's prompt. InteractClient draws it (ring, floating icon and
+	title from InteractStyle's `kind`, the "Interact" label); the prompt itself
+	is never shown. ObjectText is the name under the header.
+]]
+local function interactPrompt(host, name, action, object, range, kind)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name, prompt.ActionText, prompt.ObjectText = name, action, object
+	prompt.MaxActivationDistance, prompt.RequiresLineOfSight = range, false
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt:SetAttribute("InteractKind", kind)
+	prompt.Parent = host
+	CollectionService:AddTag(prompt, "Interact")
+	return prompt
+end
 
 local function invisible(parent, name, cf, size)
 	local p = Instance.new("Part")
@@ -123,7 +152,10 @@ local function label(part, title, subtitle, height)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
 	gui.MaxDistance = 70
 	gui.LightInfluence = 0
-	gui.AlwaysOnTop = false
+	-- Drawn over the village's own roofs and canopies (the merchant's stall
+	-- and the trade booths hid theirs), instead of being raised above them.
+	-- MaxDistance keeps it to the plaza.
+	gui.AlwaysOnTop = true
 	gui.Adornee = part
 	local function line(text, y, h, color)
 		local t = Instance.new("TextLabel")
@@ -189,7 +221,10 @@ local function hash(bx, bz, salt)
 	return bit32.band(bit32.bxor(h, bit32.rshift(h, 16)), 0xffff) / 65536
 end
 
--- What the floor is, cell by cell: "plaza" | "path".
+-- What the floor is, cell by cell: "plaza" | "path". Main roads are four
+-- cells (16 studs) wide, as wide as the gates; lanes at least two. Every path
+-- leads somewhere you can use (a gate, the shrine, a stall, the market, the
+-- training yard, the notice board), but one: the lane to the FUTURE plot.
 local function planFloor()
 	local floor = {}
 	local function set(bx, bz, kind)
@@ -204,32 +239,35 @@ local function planFloor()
 			end
 		end
 	end
-	-- The plaza round the shrine.
-	for bx = -4, 3 do
-		for bz = -4, 3 do
+	-- The plaza round the shrine, the town's centre.
+	for bx = -8, 7 do
+		for bz = -8, 7 do
 			local x, z = bx * CELL + 2, bz * CELL + 2
-			if x * x + z * z <= 12.6 * 12.6 then
+			if x * x + z * z <= 26.5 * 26.5 then
 				set(bx, bz, "plaza")
 			end
 		end
 	end
-	-- The market square, east, with the road running through it.
-	rect(4, -6, 9, 5, "plaza")
-	-- Roads: south, east and west out to the gates; north to the stall.
-	rect(-1, 3, 0, 11, "path")
-	rect(3, -1, 11, 0, "path")
-	rect(-12, -1, -4, 0, "path")
-	rect(-1, -5, 0, -4, "path")
-	rect(-3, -7, 2, -6, "path")
-	-- The training yard, north-west, off the west road.
-	rect(-8, -6, -4, -3, "path")
-	rect(-6, -2, -5, -2, "path")
-	-- Round the big well (south-west) and the campfire, joined to the road.
-	rect(-8, 4, -5, 6, "path")
-	rect(-4, 5, -2, 6, "path")
-	rect(-6, 7, -3, 9, "path")
-	-- The garden, south-east.
-	rect(1, 7, 3, 8, "path")
+	-- The market square, east, with the east road running through it.
+	rect(9, -7, 18, 6, "plaza")
+	-- Main roads: south (spawn) and west out to their gates, east through
+	-- the market to its gate, and the lane north to the merchant's yard.
+	rect(-2, 6, 1, 23, "path")
+	rect(7, -2, 23, 1, "path")
+	rect(-23, -2, -7, 1, "path")
+	rect(-2, -13, 1, -7, "path")
+	rect(-4, -14, 3, -12, "path")
+	-- The Shopkeeper's forecourt, off the west road.
+	rect(-16, -4, -11, -3, "path")
+	-- The training yard, north-west, and its lane down to the west road.
+	rect(-14, -16, -7, -11, "path")
+	rect(-9, -10, -8, -3, "path")
+	-- By the notice board, beside the spawn.
+	rect(-5, 8, -3, 11, "path")
+	-- FUTURE: a lane off the south road to an empty paved plot, kept for the
+	-- next building (nothing stands on it yet).
+	rect(2, 16, 7, 17, "path")
+	rect(8, 13, 13, 20, "plaza")
 	return floor
 end
 
@@ -352,52 +390,132 @@ function Hub.build(surfaceY)
 	end
 	local N, S, E, W = Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0)
 
-	-- The shrine ---------------------------------------------------------------
-	local shrine = asset("StarfallShrine", 0, 0, S)
-	local wishSpot = shrine:GetAttribute("Anchor_WishSpot") or Vector3.new(0, 0, -4.5)
-	local wishHost = invisible(shrine, "WishPrompt", shrine:GetPivot() * CFrame.new(wishSpot + Vector3.new(0, 3, 0)), Vector3.new(2, 2, 2))
-	local wish = Instance.new("ProximityPrompt")
-	wish.Name, wish.ActionText, wish.ObjectText = "StarfallWish", "Make a Wish", "Starfall Shrine"
-	wish.MaxActivationDistance, wish.RequiresLineOfSight = 10, false
-	wish.Parent = wishHost
-	label(shrine:FindFirstChild("Star") or wishHost, "Starfall Shrine", "Wish for aspects", 4.8)
-	-- Drifting sparkles from the VFX pack: gold round the star, violet over
-	-- the dais.
-	sparkles(shrine, shrine:GetPivot() * CFrame.new(0, 9.4, 0), Vector3.new(7, 6, 7), Color3.fromRGB(255, 214, 120), 6)
-	sparkles(shrine, shrine:GetPivot() * CFrame.new(0, 2.5, 0), Vector3.new(10, 3, 10), Color3.fromRGB(170, 140, 255), 5)
-
-	-- The merchant ---------------------------------------------------------------
-	local stall = asset("MerchantStall", 0, -30, S)
-	local spot = stall:GetAttribute("Anchor_MerchantSpot") or Vector3.new(0, 0, 0.5)
-	local merchant = template("Merchant")
-	merchant.Name = "StarfallMerchant"
-	merchant:PivotTo(stall:GetPivot() * CFrame.new(spot))
-	merchant.Parent = hub
-	local root = merchant:FindFirstChild("HumanoidRootPart") or merchant.PrimaryPart
-	if not root then
-		root = invisible(merchant, "HumanoidRootPart", merchant:GetPivot() * CFrame.new(0, 3, 0))
-		merchant.PrimaryPart = root
+	-- Trees, shrubs and flowers from the world's own ground cover
+	-- (ReplicatedStorage.TerrainAssets, place assets), stood on the floor.
+	-- Nothing when the place has no such model.
+	local greenery = folder("Greenery")
+	local terrainAssets = ReplicatedStorage:FindFirstChild("TerrainAssets")
+	local function nature(kind, name, x, z, turn, scale)
+		local source = terrainAssets and terrainAssets:FindFirstChild(kind)
+		source = source and source:FindFirstChild(name)
+		if not source then
+			return nil
+		end
+		local model = source:Clone()
+		if not model:IsA("Model") then
+			local wrap = Instance.new("Model")
+			wrap.Name = name
+			model.Parent = wrap
+			model = wrap
+		end
+		if scale and scale ~= 1 then
+			model:ScaleTo(model:GetScale() * scale)
+		end
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+			elseif d:IsA("Script") or d:IsA("LocalScript") then
+				d:Destroy()
+			end
+		end
+		local cf, size = model:GetBoundingBox()
+		local foot = cf.Position.Y - size.Y / 2
+		local at = Vector3.new(x, floorTop(floor, x, z), z)
+		local pivot = model:GetPivot()
+		model:PivotTo(origin * CFrame.new(at) * CFrame.Angles(0, math.rad(turn or 0), 0)
+			* CFrame.new(pivot.Position.X - cf.Position.X, pivot.Position.Y - foot, pivot.Position.Z - cf.Position.Z)
+			* pivot.Rotation)
+		model.Parent = greenery
+		return model
 	end
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name, prompt.ActionText, prompt.ObjectText = "StarfallShop", "Browse Aspects", "Starfall Merchant"
-	prompt.MaxActivationDistance, prompt.RequiresLineOfSight = 12, false
-	prompt.Parent = root
-	-- Above the stall's canopy and sign, not inside it.
-	label(root, "Starfall Merchant", "Permanent aspects", 12.5)
-	decor("Barrel", -10, -32, S)
-	decor("SupplyCrate", -10, -28, S)
-	decor("Barrel", 10, -28, S)
-	decor("CrystalCluster", 10, -32, S)
+	local FLOWERS = {
+		"rose_flower_red", "rose_flower_pink", "yellow_tulip_flower", "pink_tulip_flower", "lavender_flower",
+		"white_daisie_flower", "purple_daisie_flower", "bluebells_flower", "orange_tulip_flower", "poppie_flower",
+	}
+	-- A bed of mixed flowers in a w x d stud box, the same every server.
+	local function flowerBed(x, z, w, d, count, salt)
+		for i = 1, count do
+			local fx = x + (hash(i, salt, 11) - 0.5) * w
+			local fz = z + (hash(i, salt, 12) - 0.5) * d
+			local pick = FLOWERS[math.floor(hash(i, salt, 13) * #FLOWERS) + 1]
+			nature("Flowers", pick, fx, fz, hash(i, salt, 14) * 360)
+		end
+	end
 
-	-- The market square: two trade booths across the road. --------------------
+	-- The prompt for a stall's keeper: shown while the player is anywhere in
+	-- a ring round the whole stall (centred on the keeper, who stands in the
+	-- middle of it), so the ring IS the range.
+	local STALL_RING = 12
+	local function stallPrompt(root, stallModel, name, action, object, kind)
+		local prompt = interactPrompt(root, name, action, object, STALL_RING + 0.5, kind)
+		-- The header clears the stall's canopy and sign rather than sitting in them.
+		prompt:SetAttribute("InteractHeaderLift", 4.5)
+		local centre = root.Position
+		prompt:SetAttribute("InteractRingAt", Vector3.new(centre.X, stallModel:GetPivot().Y, centre.Z))
+		prompt:SetAttribute("InteractRadius", STALL_RING)
+		return prompt
+	end
+	local function keeperIn(stallModel, assetName, spotName, name)
+		local spot = stallModel:GetAttribute("Anchor_" .. spotName) or Vector3.new(0, 0, 0.5)
+		local npc = template(assetName)
+		npc.Name = name
+		npc:PivotTo(stallModel:GetPivot() * CFrame.new(spot))
+		npc.Parent = hub
+		local npcRoot = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
+		if not npcRoot then
+			npcRoot = invisible(npc, "HumanoidRootPart", npc:GetPivot() * CFrame.new(0, 3, 0))
+			npc.PrimaryPart = npcRoot
+		end
+		return npcRoot
+	end
+
+	-- The shrine: the middle of the town ------------------------------------------
+	local shrine = asset("StarfallShrine", 0, 0, S)
+	-- The prompt hangs in the middle of the dais, so its range is a circle
+	-- round the shrine that matches the ring.
+	local SHRINE_RING = 14
+	local wishHost = invisible(shrine, "WishPrompt", shrine:GetPivot() * CFrame.new(0, 3, 0), Vector3.new(2, 2, 2))
+	interactPrompt(wishHost, "StarfallWish", "Make a Wish", "Starfall Shrine", SHRINE_RING + 0.5, "wish")
+		:SetAttribute("InteractRadius", SHRINE_RING)
+	-- Drifting sparkles from the VFX pack: gold round the floating star, violet
+	-- rising from the star-well toward it.
+	sparkles(shrine, shrine:GetPivot() * CFrame.new(0, 17.5, 0), Vector3.new(11, 9, 11), Color3.fromRGB(255, 214, 120), 8)
+	sparkles(shrine, shrine:GetPivot() * CFrame.new(0, 9, 0), Vector3.new(7, 8, 7), Color3.fromRGB(170, 140, 255), 6)
+	-- Benches round the plaza, outside the ring, turned to the star.
+	for _, b in { { 16, 16 }, { -16, 16 }, { 16, -16 }, { -16, -16 } } do
+		decor("WoodenBench", b[1], b[2], -Vector3.new(b[1], 0, b[2]).Unit)
+	end
+	for _, f in { { 22, 8 }, { 22, -8 }, { -22, 8 }, { -22, -8 }, { 8, -22 }, { -8, -22 } } do
+		decor("FlowerPot", f[1], f[2], S)
+	end
+
+	-- The merchant, at the head of the north lane ---------------------------------
+	local stall = asset("MerchantStall", 0, -58, S)
+	local merchantRoot = keeperIn(stall, "Merchant", "MerchantSpot", "StarfallMerchant")
+	stallPrompt(merchantRoot, stall, "StarfallShop", "Browse Aspects", "Starfall Merchant", "shop")
+	decor("Barrel", -14, -62, S)
+	decor("SupplyCrate", -14, -56, S)
+	decor("Barrel", 14, -56, S)
+	decor("CrystalCluster", 14, -62, S)
+
+	-- The Shopkeeper, by the west road, where players come home from the
+	-- wilds: he buys what they carry and sells a few essentials
+	-- (ShopkeeperService, ShopkeeperClient).
+	local shopStall = asset("ShopkeeperStall", -52, -24, S)
+	local keeperRoot = keeperIn(shopStall, "Shopkeeper", "ShopkeeperSpot", "Shopkeeper")
+	stallPrompt(keeperRoot, shopStall, "VillageShopkeeper", "Trade", "Shopkeeper", "trader")
+	decor("HayBale", -68, -20, E)
+	decor("SupplyCrate", -36, -28, W)
+
+	-- The market square, east: two trade booths across the road ----------------
 	-- No prompts on the pads: standing on one is being ready (TradeStations).
-	asset("MarketArch", 14, 0, E, market)
+	asset("MarketArch", 32, 0, E, market)
 	local stations = Instance.new("Folder")
 	stations.Name = "TradingStations"
 	stations.Parent = hub
-	for i, spec in { { "TradeBoothTeal", -11 }, { "TradeBoothCrimson", 11 } } do
+	for i, spec in { { "TradeBoothTeal", -18 }, { "TradeBoothCrimson", 18 } } do
 		-- Facing east, so the trade line (the booth's Z) runs east-west.
-		local station = asset(spec[1], 28, spec[2], E, stations)
+		local station = asset(spec[1], 56, spec[2], E, stations)
 		station.Name = "Exchange" .. i
 		-- A Seat on each cushion, facing the table (a Seat seats you looking
 		-- along its -Z, so the -Z cushion's is turned round). Walking into
@@ -418,62 +536,110 @@ function Hub.build(surfaceY)
 			label(invisible(station, "LabelHost", station:GetPivot() * CFrame.new(0, 14, 0)), "Trading Post", "Sit on a cushion with your partner", 2)
 		end
 	end
-	decor("SupplyCrate", 37, -20, W)
-	decor("Barrel", 38, -16, W)
-	decor("Barrel", 20, 20, E)
-	decor("HayBale", 37, 20, W)
-	decor("SupplyCrate", 20, -22, E)
-	for _, l in { { 18, -16 }, { 18, 16 }, { 38, -10 }, { 38, 10 } } do
-		decor("LampPost", l[1], l[2], if l[1] < 28 then W else E)
+	decor("Fountain", 56, 0, S)
+	decor("SupplyCrate", 72, -28, W)
+	decor("Barrel", 72, -24, W)
+	decor("Barrel", 40, 28, E)
+	decor("HayBale", 72, 28, W)
+	decor("SupplyCrate", 40, -28, E)
+	for _, l in { { 38, -30 }, { 74, -30 }, { 38, 30 }, { 74, 30 } } do
+		decor("LampPost", l[1], l[2], if l[1] < 56 then E else W)
 	end
 
-	-- The notice board, by the spawn point and turned to face it: the first
+	-- The notice board, beside the spawn and turned to face it: the first
 	-- thing a player sees on the left. Its prompt opens the updates window
 	-- (NoticeBoardClient, Shared.UI.Notices).
-	local board = asset("NoticeBoard", -9, 14, (Vector3.new(0, 0, 18) - Vector3.new(-9, 0, 14)).Unit, buildings)
+	local spawnAt = Vector3.new(Hub.SpawnPoint.X, 0, Hub.SpawnPoint.Z)
+	local board = asset("NoticeBoard", -14, 38, (spawnAt - Vector3.new(-14, 0, 38)).Unit, buildings)
 	local boardHost = invisible(board, "ReadPrompt", board:GetPivot() * CFrame.new(0, 4.5, -1.2), Vector3.new(4, 4, 1))
-	local read = Instance.new("ProximityPrompt")
-	read.Name, read.ActionText, read.ObjectText = "VillageNotices", "Read", "Notice Board"
-	read.MaxActivationDistance, read.RequiresLineOfSight = 10, false
-	read.Parent = boardHost
-	label(boardHost, "Notice Board", "Updates and news", 6)
+	interactPrompt(boardHost, "VillageNotices", "Read", "Notice Board", 6.5, "notice"):SetAttribute("InteractRadius", 6)
 
-	-- Buildings ---------------------------------------------------------------
-	for _, g in { { 0, 46, S }, { 46, 0, E }, { -46, 0, W } } do
+	-- Gates on the three roads out ------------------------------------------------
+	for _, g in { { 0, 92, S }, { 92, 0, E }, { -92, 0, W } } do
 		asset("VillageGate", g[1], g[2], g[3], buildings)
 	end
 
 	-- Training yard, north-west: dummies that take hits like enemies. ----------
 	local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
-	for _, d in { { -20, -14 }, { -26, -18 }, { -20, -22 } } do
+	for _, d in { { -44, -50 }, { -50, -58 }, { -38, -58 } } do
 		local dummy = decor("TrainingDummy", d[1], d[2], E)
 		if dummy then
 			EnemyService.adopt("TrainingDummy", dummy)
 		end
 	end
-	decor("WeaponRack", -30, -14, E)
-	decor("ArcheryTarget", -30, -22, E)
-	decor("HayBale", -16, -24, E)
+	decor("WeaponRack", -54, -48, E)
+	decor("ArcheryTarget", -54, -60, E)
+	decor("HayBale", -32, -62, E)
+	decor("ArmorStand", -32, -48, W)
 
-	-- The big well, south-west, and the campfire. --------------------------------
-	decor("Well", -26, 22, E)
-	decor("FlowerPot", -20, 18, E)
-	decor("FlowerPot", -20, 26, E)
-	decor("WoodenBench", -26, 15, S)
-	decor("Campfire", -18, 34, S)
-	decor("WoodenBench", -18, 28, S)
-	decor("WoodenBench", -18, 40, N)
-	decor("WoodenBench", -24, 34, E)
-	decor("FirewoodPile", -26, 40, E)
-	-- The garden, south-east.
-	decor("HayBale", 22, 38, W)
-	decor("Scarecrow", 26, 34, W)
-	decor("FlowerPot", 10, 30, W)
-	-- Lamps along the roads and round the plaza.
-	for _, l in { { 6, 26 }, { 6, 38 }, { -6, 38 }, { -26, 6 }, { -38, 6 }, { -38, -6 } } do
-		decor("LampPost", l[1], l[2], if math.abs(l[1]) < 10 then (if l[1] > 0 then W else E) else (if l[2] > 0 then N else S))
+	-- FUTURE plot, south-east: paved and empty, with a sign at its lane. -------
+	decor("Signpost", 30, 62, W)
+
+	-- Dressing on the grass (no paths: nothing here to use) -----------------------
+	-- The well and a campfire ring, south-west of the spawn.
+	decor("Well", -30, 58, E)
+	decor("WaterTrough", -38, 52, E)
+	decor("Campfire", -40, 78, S)
+	decor("WoodenBench", -40, 72, S)
+	decor("WoodenBench", -40, 84, N)
+	decor("WoodenBench", -46, 78, E)
+	decor("WoodenBench", -34, 78, W)
+	decor("FirewoodPile", -50, 84, E)
+	-- A fenced garden by the west road.
+	for x = -76, -52, 4 do
+		decor("WoodFence", x, 34, S)
+		decor("WoodFence", x, 54, S)
 	end
-	decor("Signpost", 6, 42, S)
+	for z = 38, 50, 4 do
+		decor("WoodFence", -76, z, E)
+		decor("WoodFence", -52, z, E)
+	end
+	decor("Scarecrow", -64, 44, S)
+	decor("HayBale", -58, 40, E)
+	decor("Beehive", -70, 40, E)
+	decor("FlowerPot", -70, 50, E)
+	decor("FlowerPot", -58, 50, E)
+
+	-- Lamps along the roads, both sides, alternating ------------------------------
+	for _, l in {
+		{ 12, 28 }, { -12, 52 }, { 12, 52 }, { -12, 64 }, { 12, 76 }, { -12, 88 }, { 12, 88 },
+		{ -30, 12 }, { -54, 12 }, { -78, 12 }, { -40, -12 }, { -78, -12 },
+		{ 28, 12 }, { 28, -12 }, { 84, 12 }, { 84, -12 },
+		{ 12, -30 }, { -12, -30 }, { 12, -46 }, { -12, -46 },
+	} do
+		decor("LampPost", l[1], l[2], if math.abs(l[1]) < 14 then (if l[1] > 0 then W else E) else (if l[2] > 0 then N else S))
+	end
+	decor("Signpost", 12, 40, S)
+
+	-- Greenery ---------------------------------------------------------------------
+	-- Shade trees in the gaps between the quarters, pines either side of each
+	-- gate, shrubs along the roads, flower beds round the plaza.
+	for i, t in {
+		{ -24, -38, "maple_tree_summer" }, { 22, -36, "maple_tree_spring" },
+		{ 24, 32, "OakTreeFitted1" }, { -28, 30, "maple_tree_summer" },
+		{ 86, -42, "OakTreeFitted2" }, { 86, 40, "maple_tree_spring" },
+		{ -84, -40, "OakTreeFitted1" }, { -88, 42, "maple_tree_summer" },
+		{ -62, 80, "OakTreeFitted2" }, { 78, 68, "maple_tree_summer" },
+		{ -74, -62, "maple_tree_spring" }, { 30, -70, "OakTreeFitted2" },
+		{ 52, -54, "OakTreeFitted1" }, { -22, 86, "maple_tree_spring" },
+	} do
+		nature("Trees", t[3], t[1], t[2], (i * 73) % 360)
+	end
+	for _, p in { { -18, 94 }, { 18, 94 }, { 94, -18 }, { 94, 18 }, { -94, -18 }, { -94, 18 } } do
+		nature("Trees", "PineTreeFitted1", p[1], p[2], (p[1] + p[2]) % 360)
+	end
+	for i, s in {
+		{ -16, 58 }, { 16, 46 }, { -16, 80 }, { 16, 84 }, { -52, 28 }, { -76, 28 },
+		{ 32, -58 }, { 72, -58 }, { -22, -66 }, { 22, -66 }, { 60, -40 }, { 40, -40 },
+	} do
+		nature("Shrubs", if i % 2 == 0 then "bush_medium" else "bush_medium_v2", s[1], s[2], i * 41)
+	end
+	for i, b in {
+		{ 18, 24, 6, 4 }, { -18, 24, 6, 4 }, { 28, -18, 4, 6 }, { -24, -18, 4, 6 },
+		{ -24, 44, 3, 6 }, { 28, 58, 4, 3 }, { -64, 50, 8, 3 },
+	} do
+		flowerBed(b[1], b[2], b[3], b[4], 9, i)
+	end
 
 	hub.WorldPivot = origin
 	hub.Parent = workspace

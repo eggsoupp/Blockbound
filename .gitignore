@@ -18,3 +18,6 @@ desktop.ini
 
 # Local soundtrack renderer and downloaded instrument bank
 /.music-tools/
+
+# Blender autosave backups
+*.blend1

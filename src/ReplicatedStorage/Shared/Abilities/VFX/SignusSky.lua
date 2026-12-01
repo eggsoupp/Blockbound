@@ -56,7 +56,7 @@ local weight = 0
 local base -- the atmosphere as it was, captured when the dusk begins
 local baseExposure
 local grade
--- LightingPreset owns the ambient and changes it with the clock: what it last
+-- WorldLighting owns the ambient and changes it with the clock: what it last
 -- set, and what this module last wrote over it, so a change from it is seen.
 local ambientBase, outdoorBase
 local wroteAmbient, wroteOutdoor
@@ -78,7 +78,7 @@ local function atmosphere(): Atmosphere?
 	return Lighting:FindFirstChildOfClass("Atmosphere")
 end
 
--- How much daylight there is, as LightingPreset reckons it for the ambient:
+-- How much daylight there is, as WorldLighting reckons it for the ambient:
 -- 0 at night, 1 from 08:00 to 17:00, eased through dawn and dusk.
 local function daylight(): number
 	local hour = Lighting.ClockTime

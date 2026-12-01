@@ -123,14 +123,30 @@ end
 -- the village floor. The spawn sits on its south road, looking north.
 if not IS_ISLAND then
 	local SpawnHub = require(ServerScriptService:WaitForChild("SpawnHub"))
-	SpawnHub.build(surfaceY)
-	platform:Destroy()
+	-- Moved BEFORE the village is built: building yields for seconds, and a
+	-- player who joined meanwhile used to appear at the origin, which is the
+	-- Starfall Shrine in the middle of the plaza.
 	local at = SpawnHub.SpawnPoint
 	spawn.CFrame = CFrame.new(at.X, surfaceY + 0.25 + height * 0.5, at.Z)
 	spawn.Transparency = 1
 	spawn.CanCollide, spawn.CanQuery, spawn.CanTouch = false, false, false
 	for _, child in ipairs(spawn:GetChildren()) do
 		if child:IsA("Decal") or child:IsA("Texture") then child.Transparency = 1 end
+	end
+	SpawnHub.build(surfaceY)
+	platform:Destroy()
+
+	-- Anyone whose character loaded before this script made a SpawnLocation
+	-- came in wherever Roblox put them: the origin, on top of the shrine. They
+	-- go to the street spawn, facing north like everyone else.
+	local SHRINE_CLEAR = 30
+	for _, player in ipairs(Players:GetPlayers()) do
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and Vector2.new(root.Position.X, root.Position.Z).Magnitude < SHRINE_CLEAR then
+			character:PivotTo(spawn.CFrame + Vector3.new(0, 3 + height * 0.5, 0))
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
 	end
 end
 
@@ -148,7 +164,11 @@ local function watchCharacter(character)
 	task.spawn(function()
 		while root.Parent and character.Parent do
 			if root.Position.Y < RESCUE_Y then
-				root.CFrame = spawn.CFrame + Vector3.new(0, 6, 0)
+				-- In an island server each player has their own island and
+				-- their own spawn on it (IslandLobby sets RespawnLocation).
+				local player = Players:GetPlayerFromCharacter(character)
+				local home = (player and player.RespawnLocation) or spawn
+				root.CFrame = home.CFrame + Vector3.new(0, 6, 0)
 				root.AssemblyLinearVelocity = Vector3.zero
 			end
 			task.wait(1)

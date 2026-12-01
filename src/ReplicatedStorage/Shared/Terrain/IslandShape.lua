@@ -52,6 +52,7 @@ local TerrainFolder = script.Parent
 local TerrainConfig = require(TerrainFolder:WaitForChild("TerrainConfig"))
 local IslandConfig = require(TerrainFolder:WaitForChild("IslandConfig"))
 local NoiseField = require(TerrainFolder:WaitForChild("NoiseField"))
+local IslandPlots = require(TerrainFolder:WaitForChild("IslandPlots"))
 
 local IslandShape = {}
 
@@ -62,8 +63,28 @@ local MAX_HEIGHT = TerrainConfig.MaxHeight
 local RADIUS = IslandConfig.RadiusBlocks
 local CLEARING = IslandConfig.ClearingRadius
 
--- How many blocks the place spans, for NoiseField's period guard.
-local WORLD_SPAN = TerrainConfig.GridChunksX * CHUNK_SIZE
+--[[
+	The span NoiseField's period guard is given. Not the size of the place, nor
+	of a plot: the fields' lattice offsets are drawn from this number, so it is
+	part of the template, and it has to stay the 13 chunks the place was when
+	an island had it to itself or every saved island's ground would shift
+	under it.
+]]
+local WORLD_SPAN = 13 * CHUNK_SIZE
+assert(
+	IslandPlots.SpanBlocks == IslandPlots.SpanChunks * CHUNK_SIZE and TerrainConfig.StudSize == 4,
+	"[IslandShape] IslandPlots assumes 16-block chunks and 4-stud blocks"
+)
+
+--[[
+	SIX COPIES OF ONE ISLAND
+
+	An Island server holds several islands (IslandPlots). Every question below
+	is asked in template space - the position folded into the cell round the
+	origin - so each plot is the same island, block for block, and a cell that
+	is not a plot is open sky.
+]]
+local toTemplate = IslandPlots.toTemplate
 
 -- The lowest an island block may sit. Two layers above the floor, because the
 -- floor's own bottom layers are bedrock and the island should have none.
@@ -160,14 +181,15 @@ function IslandShape.sampleColumn(bx, bz)
 
 	-- Block centres, so the island is symmetric about the spawn rather than
 	-- about a block corner.
-	local x, z = bx + 0.5, bz + 0.5
+	local lx, lz, isPlot = toTemplate(bx, bz)
+	local x, z = lx + 0.5, lz + 0.5
 	local r, inland = placeOf(x, z)
 
 	-- Water level: the floor, for every column, which means "dry" however far
 	-- down it is dug. NOT 0, BiomeMap's dry value: a sky column's ground is the
 	-- floor, which is below 0, and TerrainManager would read 0 as water standing
 	-- above it.
-	if inland <= 0 then
+	if inland <= 0 or not isPlot then
 		-- Open sky. A column whose height is the floor holds nothing at all.
 		return FLOOR_Y, IslandConfig.Biome, IslandConfig.TopBlock, IslandConfig.UnderBlock, IslandConfig.Variant, FLOOR_Y
 	end
@@ -195,10 +217,11 @@ function IslandShape.applyBlocks(cx, cz, writer)
 
 	for bx = minBlockX, minBlockX + CHUNK_SIZE - 1 do
 		for bz = minBlockZ, minBlockZ + CHUNK_SIZE - 1 do
-			local x, z = bx + 0.5, bz + 0.5
+			local lx, lz, isPlot = toTemplate(bx, bz)
+			local x, z = lx + 0.5, lz + 0.5
 			local r, inland = placeOf(x, z)
 
-			if inland > 0 then
+			if isPlot and inland > 0 then
 				local base = baseOf(x, z, inland, topHeight(x, z, r, inland))
 				for by = FLOOR_Y, base - 1 do
 					writer.carve(bx, bz, by)
@@ -217,9 +240,10 @@ end
 	solid rock.
 ]]
 function IslandShape.baseAt(bx, bz)
-	local x, z = bx + 0.5, bz + 0.5
+	local lx, lz, isPlot = toTemplate(bx, bz)
+	local x, z = lx + 0.5, lz + 0.5
 	local r, inland = placeOf(x, z)
-	if inland <= 0 then
+	if inland <= 0 or not isPlot then
 		return nil
 	end
 	return baseOf(x, z, inland, topHeight(x, z, r, inland))
@@ -231,9 +255,17 @@ end
 	StructureRegistry, whose structures all need ground above height 2.
 ]]
 function IslandShape.allowStructureAt(bx, bz)
-	local r, inland = placeOf(bx + 0.5, bz + 0.5)
-	return r >= CLEARING + STRUCTURE_MARGIN and inland >= IslandConfig.TreeEdgeMargin
+	local lx, lz, isPlot = toTemplate(bx, bz)
+	local r, inland = placeOf(lx + 0.5, lz + 0.5)
+	return isPlot and r >= CLEARING + STRUCTURE_MARGIN and inland >= IslandConfig.TreeEdgeMargin
 end
+
+--[[
+	For everything else that generates from a block position (structures, ore,
+	soil depth): the same fold, so they repeat with the island.
+]]
+IslandShape.templateBlock = toTemplate
+IslandShape.templateChunk = IslandPlots.templateChunk
 
 function IslandShape.clearCaches()
 	-- Nothing is cached here: an island is small enough that TerrainManager's

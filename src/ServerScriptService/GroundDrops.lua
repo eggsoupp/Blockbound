@@ -7,6 +7,7 @@
 
 		GroundDrops.spawn("Stone", 1, position, player)        -- public drop
 		GroundDrops.spawn("Slime", 2, position, player, true)  -- private drop
+		GroundDrops.spawn(item, n, position, player, true, launch) -- thrown out of a chest
 		GroundDrops.blockRemovedAt(cellCentre)                 -- the block under some went
 
 	A drop rests on the first solid block below where it appeared. Walk within
@@ -72,7 +73,7 @@ local InventoryService = require(ServerScriptService:WaitForChild("InventoryServ
 --[[
 	Server -> client, only ever to the players allowed to see the drop:
 
-		("add", id, itemName, amount, restPosition)
+		("add", id, itemName, amount, restPosition, flight?)   flight = { from, delay, seconds }
 		("move", id, restPosition)
 		("amount", id, amount)
 		("remove", id)
@@ -164,7 +165,7 @@ end
 ]]
 local function groundBelow(blockX, by, blockZ)
 	for y = by, by - MAX_FALL_BLOCKS, -1 do
-		if TerrainManager:IsSolidAt(blockX, y, blockZ) then
+		if TerrainManager:IsObstacleAt(blockX, y, blockZ) then
 			return y
 		end
 	end
@@ -202,7 +203,10 @@ end
 local function removeOldest()
 	local oldest = nil
 	for _, entry in pairs(drops) do
-		if not oldest or entry.spawnedAt < oldest.spawnedAt then
+		if not oldest
+			or (oldest.launched and not entry.launched)
+			or (oldest.launched == entry.launched and entry.spawnedAt < oldest.spawnedAt)
+		then
 			oldest = entry
 		end
 	end
@@ -226,8 +230,12 @@ end
 
 	A drop of the same item, owner and privacy already lying in that cell is
 	added to instead, so mining a column straight down leaves one stack.
+
+	`launch` throws it there instead: { from = where it leaves, delay and
+	seconds of its flight, reach = its pickup radius, life = its despawn
+	seconds }. It cannot be taken until it has landed, and never merges.
 ]]
-function GroundDrops.spawn(itemName: string, amount: number?, position: Vector3, owner: Player?, private: boolean?)
+function GroundDrops.spawn(itemName: string, amount: number?, position: Vector3, owner: Player?, private: boolean?, launch: any?)
 	if type(itemName) ~= "string" or not ItemDefinitions[itemName] or typeof(position) ~= "Vector3" then
 		return
 	end
@@ -253,9 +261,12 @@ function GroundDrops.spawn(itemName: string, amount: number?, position: Vector3,
 	local blockX, by, blockZ = cellOf(position)
 	local restBy = groundBelow(blockX, by, blockZ)
 
+	local launched = launch ~= nil
 	for _, entry in pairs(drops) do
 		if
-			entry.item == itemName
+			not launched
+			and not entry.launched
+			and entry.item == itemName
 			and entry.owner == owner
 			and entry.viewer == viewer
 			and entry.blockX == blockX
@@ -288,10 +299,12 @@ function GroundDrops.spawn(itemName: string, amount: number?, position: Vector3,
 		offsetZ = (random:NextNumber() - 0.5) * 2 * JITTER,
 		position = position,
 		spawnedAt = now,
-		readyAt = now + DropConfig.PickupDelay,
+		readyAt = now + DropConfig.PickupDelay + (if launch then launch.delay + launch.seconds else 0),
+		launched = launched,
+		reachSquared = if launch and launch.reach then launch.reach * launch.reach else RADIUS_SQUARED,
 		-- A private drop never becomes anyone else's.
 		publicAt = if viewer then math.huge else now + DropConfig.OwnerSeconds,
-		expiresAt = now + DropConfig.DespawnSeconds,
+		expiresAt = now + ((launch and launch.life) or DropConfig.DespawnSeconds),
 		nextCheck = 0,
 	}
 	entry.position = restPosition(entry, position.Y)
@@ -299,7 +312,8 @@ function GroundDrops.spawn(itemName: string, amount: number?, position: Vector3,
 	drops[entry.id] = entry
 	dropCount += 1
 
-	send(entry, "add", entry.id, entry.item, entry.amount, entry.position)
+	local flight = if launch then { from = launch.from, delay = launch.delay, seconds = launch.seconds } else nil
+	send(entry, "add", entry.id, entry.item, entry.amount, entry.position, flight)
 end
 
 --[[
@@ -400,6 +414,9 @@ local function step()
 
 		if root and humanoid and humanoid.Health > 0 then
 			local origin = root.Position
+			-- An Explorer's Compass reaches further (GearService: PickupScale).
+			local reach = player:GetAttribute("PickupScale") or 1
+			reach *= reach
 
 			for _, entry in pairs(drops) do
 				if
@@ -409,7 +426,7 @@ local function step()
 					and (entry.owner == nil or entry.owner == player or now >= entry.publicAt)
 				then
 					local offset = entry.position - origin
-					if offset:Dot(offset) <= RADIUS_SQUARED then
+					if offset:Dot(offset) <= entry.reachSquared * reach then
 						collect(player, entry, now)
 					end
 				end

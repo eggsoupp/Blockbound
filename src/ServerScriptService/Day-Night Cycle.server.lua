@@ -14,6 +14,9 @@ local Lighting = game:GetService("Lighting")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local WorldClock = require(ServerScriptService:WaitForChild("WorldClock"))
+-- Storms run off the same clock; requiring WeatherService starts it, in the
+-- world and on islands alike.
+require(ServerScriptService:WaitForChild("WeatherService"))
 
 local UPDATE_INTERVAL = 0.25
 

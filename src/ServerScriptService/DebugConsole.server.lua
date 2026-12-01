@@ -10,6 +10,8 @@
 	  /bbprof off         stop measuring
 	  /bbprof             print what has been measured since it was turned on
 	  /bbprof reset       clear the accumulators, keep measuring
+	  /bbreveal all|auto  draw every cave (as before) / only caves somebody
+	                      can see (Terrain/CaveReveal)
 	  /bbregen            what world regeneration is tracking (changed chunks,
 	                      resets, depleted ores)
 	  /bbregen <seconds>  set both regeneration timers for this server, to
@@ -21,7 +23,11 @@
 	  /bbart              what each item draws in its inventory slot: its model,
 	                      a flat image, or nothing at all
 	  /give <item> [n]    put items in your own bag; /give list to see the names
-	  /spawn <enemy> [n]  drop enemies in a ring around you; /spawn list for names
+	  /spawn <enemy> [n]  drop enemies in a ring around you; /spawn list for names.
+	                      They are made as hard as the biome you stand in
+	  /weather [on|off|auto]
+	                      alone, whether a storm is on; on / off forces one in
+	                      THIS server (the others keep rolling), auto goes back
 	  /despawn            remove every spawned enemy
 	  /god                invulnerable, unlimited mana and no ability cooldowns
 	                      or leave. For testing a boss without dying to it
@@ -46,11 +52,33 @@
 	  /bbcaves here       what cave you are in, or where the nearest one is
 	  /tp <biome>         teleport to the nearest dry ground of that biome;
 	                      /tp list for the names
+	  /tp place <name>    ... of that place: /tp place ice basin, /tp place lake
+	  /tp <x> <z>         teleport to block coordinates
+	  /where              this world's seed, your block coordinates, biome and place
+	  /tp structure [small|large|<name>] [inside]
+	                      to the front of the nearest structure (farmhold,
+	                      camp, observatory...); `inside` to its middle.
+	                      Underground: cavesmall, cavemid, mine, a kind id
+	                      (prospectorcamp, shrinelush...) or a design
+	                      (mineshaft, minersoutpost, sunkenshrine,
+	                      smugglersden); onto the cave floor, or for a
+	                      mineshaft without `inside` to its headframe
+	  /bbstructures       audit the structure generator round you: how many,
+	                      how far apart, determinism, build cost. LandmarkAudit
+	  /bbstructures missing
+	                      the structure blocks that are still placeholders
 	  /tp cave [small|network|large|colossal] [inside]
 	                      teleport to the nearest cave mouth (or above the
 	                      nearest cave's origin when it has no mouth). With
 	                      `inside`, straight to the cave's hub underground
-	  /coords             your position in blocks, relative to spawn
+	  /tp cavebiome [name]
+	                      straight into the nearest cave biome (any, or one of
+	                      lush, mushroom, glacial, magma, geode, starfall);
+	                      /tp cavebiome count says how many this seed has of each
+	  /seed [number|text] alone, this world's seed; with one, swaps the whole
+	                      open world for that seed's, live, for everyone on the
+	                      server (edits and mined ore are forgotten)
+	  /coords            your position in blocks, relative to spawn
 	  /time [when]        the time of day, in EVERY server (see WorldClock): day,
 	                      night, morning, dusk, noon, midnight, dawn, evening,
 	                      an hour (8, 20.5) or a clock time (07:30). Alone, says
@@ -61,7 +89,7 @@
 	                      and saved through the same path a real receipt takes
 	  /bbstorage reset    in Studio only: take those purchases back off the save
 	  /wish stars <n>     in Studio only: set your Wish Stars (the save is live)
-	  /wish pity <n>      in Studio only: wishes since your last Legendary
+	  /coins <n>          in Studio only: add n coins (CoinService; the save is live)
 	  /givewishes <n> [player]
 	                      give Wish Stars (one per wish) to yourself, or to the
 	                      player whose name starts with that; "all" for everyone.
@@ -98,11 +126,14 @@ local TerrainManager = require(ServerScriptService:WaitForChild("TerrainManager"
 -- BenchTelemetry remote, and the client half waits for that remote as it loads.
 local TerrainBench = require(ServerScriptService:WaitForChild("TerrainBench"))
 local CaveAudit = require(ServerScriptService:WaitForChild("CaveAudit"))
+local LandmarkAudit = require(ServerScriptService:WaitForChild("LandmarkAudit"))
+local Landmarks = require(Shared:WaitForChild("Terrain"):WaitForChild("Landmarks"):WaitForChild("Landmarks"))
 local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
 local BiomeConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("BiomeConfig"))
 local BiomeMap = require(Shared:WaitForChild("Terrain"):WaitForChild("BiomeMap"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local CaveMap = require(Shared:WaitForChild("Terrain"):WaitForChild("CaveMap"))
+local CaveBiomeMap = require(Shared:WaitForChild("Terrain"):WaitForChild("CaveBiomeMap"))
 local StationService = require(ServerScriptService:WaitForChild("StationService"))
 local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
 local CombatService = require(ServerScriptService:WaitForChild("CombatService"))
@@ -112,6 +143,7 @@ local CommandFeedback = require(ServerScriptService:WaitForChild("CommandFeedbac
 local TutorialService = require(ServerScriptService:WaitForChild("TutorialService"))
 local AbilityLoadout = require(ServerScriptService:WaitForChild("AbilityLoadout"))
 local WorldClock = require(ServerScriptService:WaitForChild("WorldClock"))
+local WeatherService = require(ServerScriptService:WaitForChild("WeatherService"))
 
 --[[
 	Says the same thing twice: once to the output window and once on the
@@ -409,19 +441,88 @@ local function teleportToBlock(root, x, z)
 	root.CFrame = CFrame.new(worldX, surfaceY + 6, worldZ)
 end
 
+-- To a point underground (blocks), held still until the chunk there exists,
+-- or the character would fall through the hole it is put in. A far jump
+-- can take a while to stream; past the deadline the character stays held
+-- (safe) rather than dropped into rock that is not there yet.
+local function teleportUnderground(root, x, y, z)
+	local studs = TerrainConfig.StudSize
+	local cx, cz = math.floor(x) // TerrainConfig.ChunkSize, math.floor(z) // TerrainConfig.ChunkSize
+	root.Anchored = true
+	root.CFrame = CFrame.new(x * studs, (y + 0.5) * studs, z * studs)
+	task.spawn(function()
+		local deadline = os.clock() + 60
+		while os.clock() < deadline and not TerrainManager:GetChunk(cx, cz) do
+			task.wait(0.2)
+		end
+		if not TerrainManager:GetChunk(cx, cz) then
+			warn("[tp] the ground there has not loaded; still holding the character")
+			return
+		end
+		task.wait(1)
+		if root.Parent then
+			root.Anchored = false
+		end
+	end)
+end
+
+-- What /tp cavebiome accepts, besides the CaveBiomeConfig keys themselves.
+local CAVE_BIOME_ALIASES = {
+	lush = "LushHollow", lushhollow = "LushHollow",
+	mushroom = "MushroomGrotto", glowshroom = "MushroomGrotto", grotto = "MushroomGrotto", mushroomgrotto = "MushroomGrotto",
+	glacial = "GlacialRift", ice = "GlacialRift", glacialrift = "GlacialRift",
+	magma = "MagmaDepths", volcano = "MagmaDepths", magmadepths = "MagmaDepths",
+	geode = "PrismaticGeode", prism = "PrismaticGeode", prismaticgeode = "PrismaticGeode",
+	starfall = "StarfallHollow", star = "StarfallHollow", starfallhollow = "StarfallHollow",
+}
+
 --[[
 	Nearest column of a biome, searched in square rings outward from the
 	player. Dry land wins; a column under water is only kept as a fallback so
 	a biome that is mostly lake still has an answer. Yields every few hundred
 	samples - the far rings are tens of thousands of columns.
 ]]
-local function findNearestBiome(biomeName, fromX, fromZ)
+-- "Ice Basin" and "icebasin" are the same place to /tp.
+local function placeKey(name)
+	return (string.gsub(string.lower(name), "[^%a]", ""))
+end
+
+-- With `byPlace`, `biomeName` is a placeKey and the column's PLACE is matched
+-- (BiomeMap.describe) instead of its biome.
+local function findNearestBiome(biomeName, fromX, fromZ, byPlace)
 	local wet = nil
+	-- A matching column on the place's edge, kept in case no inside one turns
+	-- up within a few more rings (byPlace only).
+	local edge, edgeRing = nil, nil
 	local samples = 0
 	local step = BIOME_SEARCH_STEP
 
 	local function visit(x, z)
-		local _, name, _, _, _, waterTop = BiomeMap.sampleColumn(x, z)
+		local name, waterTop
+		if byPlace then
+			local _biome, place = BiomeMap.describe(x, z)
+			name = placeKey(place or "")
+			waterTop = 0
+			if name == biomeName then
+				waterTop = select(6, BiomeMap.sampleColumn(x, z))
+				-- The nearest column of a place is on its edge, where the
+				-- player's Place attribute (a vote over the ground around
+				-- them) may well name the neighbour. Prefer one with the same
+				-- place 12 blocks out on all four sides.
+				if waterTop == 0 then
+					for _, offset in ipairs({ { 12, 0 }, { -12, 0 }, { 0, 12 }, { 0, -12 } }) do
+						local _b, near = BiomeMap.describe(x + offset[1], z + offset[2])
+						if placeKey(near or "") ~= biomeName then
+							edge = edge or { x, z }
+							return false
+						end
+					end
+				end
+			end
+		else
+			local _
+			_, name, _, _, _, waterTop = BiomeMap.sampleColumn(x, z)
+		end
 		samples += 1
 		if samples % 400 == 0 then
 			task.wait()
@@ -462,6 +563,15 @@ local function findNearestBiome(biomeName, fromX, fromZ)
 		if wet then
 			return wet[1], wet[2], r
 		end
+		if edge then
+			edgeRing = edgeRing or ring
+			if ring - edgeRing >= 8 then
+				return edge[1], edge[2], r
+			end
+		end
+	end
+	if edge then
+		return edge[1], edge[2], BIOME_SEARCH_RADIUS
 	end
 	return nil
 end
@@ -620,6 +730,17 @@ local function onChatted(player, message)
 		reply(player, "time", string.format(
 			"Time set to %s in every server%s.", WorldClock.format(hour * 60), if note then " (" .. note .. ")" else ""
 		), "good")
+	elseif command == "/weather" then
+		local argument = words[2]
+		if argument == "on" or argument == "off" or argument == "auto" then
+			WeatherService.setOverride(if argument == "auto" then nil else argument == "on")
+		end
+		reply(player, "weather", string.format(
+			"%s here (%s). Next roll in %d s. /weather on, off or auto.",
+			if WeatherService.isStorm() then "A storm is on" else "Clear skies",
+			if argument == "on" or argument == "off" then "forced in this server only" else "rolled from the world clock",
+			math.floor(WeatherService.secondsLeft())
+		), if argument and argument ~= "" and argument ~= "on" and argument ~= "off" and argument ~= "auto" then "bad" else nil)
 	elseif command == "/god" then
 		--[[
 			Toggled rather than set, and reported either way.
@@ -683,13 +804,26 @@ local function onChatted(player, message)
 		local value = tonumber(words[3])
 		if not RunService:IsStudio() then
 			reply(player, "wish", "Only in Studio.", "bad")
-		elseif (words[2] == "stars" or words[2] == "pity") and value then
+		elseif words[2] == "stars" and value then
 			local WishService = require(ServerScriptService:WaitForChild("WishService"))
 			local done = WishService.debugSet(player, words[2], value)
 			reply(player, "wish", if done then string.format("%s set to %d.", words[2], value) else "Your save has not loaded.",
 				if done then "good" else "bad")
 		else
-			reply(player, "wish", "Usage: /wish stars <n> | pity <n>", "bad")
+			reply(player, "wish", "Usage: /wish stars <n>", "bad")
+		end
+	elseif command == "/coins" then
+		-- Studio only, like /wish: free coins on a live server would be free wares.
+		local value = math.floor(tonumber(words[2]) or 0)
+		if not RunService:IsStudio() then
+			reply(player, "coins", "Only in Studio.", "bad")
+		elseif value > 0 then
+			local CoinService = require(ServerScriptService:WaitForChild("CoinService"))
+			local done = CoinService.add(player, value)
+			reply(player, "coins", if done then string.format("+%d coins.", value) else "Your save has not loaded.",
+				if done then "good" else "bad")
+		else
+			reply(player, "coins", "Usage: /coins <n>", "bad")
 		end
 	elseif command == "/givewishes" or command == "/givewish" then
 		-- Adds rather than sets, through WishService.award, so the stars land
@@ -732,8 +866,17 @@ local function onChatted(player, message)
 			end
 		end
 	elseif command == "/tutorial" then
-		TutorialService.Reset(player)
-		reply(player, "tutorial", "Tutorial restarted from the first step.", "good")
+		if words[2] == "log" then
+			-- What TutorialTelemetry sent this server (kept in Studio only).
+			local lines = require(ServerScriptService:WaitForChild("TutorialTelemetry")).recent()
+			for _, line in ipairs(lines) do
+				print("[tutorial log]", line)
+			end
+			reply(player, "tutorial", string.format("%d telemetry line(s) printed to the output.", #lines), "good")
+		else
+			TutorialService.Reset(player)
+			reply(player, "tutorial", "Tutorial restarted from the first step. /tutorial log prints telemetry.", "good")
+		end
 	elseif command == "/despawn" then
 		local removed = EnemyService.despawnAll()
 		reply(player, "despawn", string.format(
@@ -753,6 +896,10 @@ local function onChatted(player, message)
 				applied, (2 * applied + 1) ^ 2
 			), "good")
 		end
+	elseif command == "/bbreveal" then
+		-- all: draw every cave as before; auto: only those somebody can see.
+		local mode = TerrainManager:SetCaveRevealMode(if words[2] == "all" then "all" else "auto")
+		reply(player, "bbreveal", "Caves drawn: " .. mode .. ".", "good")
 	elseif command == "/bbregen" then
 		-- /bbregen            what regeneration is tracking
 		-- /bbregen <seconds>  both timers for this server, to watch it happen
@@ -846,27 +993,13 @@ local function onChatted(player, message)
 				reply(player, "tp", "No cave plan within 1500 blocks.", "bad")
 			elseif words[3] == "inside" or words[4] == "inside" then
 				-- Straight to the cave's hub, underground: most of the deep ones
-				-- have no mouth. Held still until the ground round it exists,
-				-- or the character would fall through the hole it is put in.
-				local hubCx = math.floor(plan.hubX) // TerrainConfig.ChunkSize
-				local hubCz = math.floor(plan.hubZ) // TerrainConfig.ChunkSize
-				root.Anchored = true
-				root.CFrame = CFrame.new(plan.hubX * studs, (plan.hubY + 0.5) * studs, plan.hubZ * studs)
+				-- have no mouth.
+				teleportUnderground(root, plan.hubX, plan.hubY, plan.hubZ)
 				reply(player, "tp", string.format(
 					"Inside %s cave %s (%s), %d blocks down. %d blocks of tunnel, %d mouth(s), %d link(s), %d shaft(s).",
 					string.lower(plan.category), plan.id, plan.biome, math.floor(plan.originY - plan.hubY),
 					math.floor(plan.length), #plan.entrances, plan.links, plan.shafts
 				), "good")
-				task.spawn(function()
-					local deadline = os.clock() + 15
-					while os.clock() < deadline and not TerrainManager:GetChunk(hubCx, hubCz) do
-						task.wait(0.2)
-					end
-					task.wait(0.5)
-					if root.Parent then
-						root.Anchored = false
-					end
-				end)
 			else
 				local x, z = plan.originX, plan.originZ
 				if plan.entrance then
@@ -877,6 +1010,120 @@ local function onChatted(player, message)
 					"Teleported to %s cave %s (%s), %s.", string.lower(plan.category), plan.id, plan.biome,
 					if plan.entrance then "at its mouth" else "above its origin (no mouth; dig down)"
 				), "good")
+			end
+		elseif argument == "structure" or argument == "structures" then
+			if not Landmarks.isReady() then
+				reply(player, "tp", "There are no structures in this place.", "bad")
+				return
+			end
+			local inside = words[3] == "inside" or words[4] == "inside"
+			local wanted = if words[3] ~= "inside" then words[3] else nil
+			reply(player, "tp", "Searching for " .. (wanted or "a structure") .. "...")
+			task.spawn(function()
+				local fromX = math.floor(root.Position.X / studs)
+				local fromZ = math.floor(root.Position.Z / studs)
+				local steps = 0
+				local site = Landmarks.findNearest(fromX, fromZ, wanted, 5000, function()
+					steps += 1
+					if steps % 80 == 0 then
+						task.wait()
+					end
+				end)
+				if not site then
+					reply(player, "tp", "None found. /tp structure [small|large|farmhold|camp|observatory|caravan|frostwatch|expedition|conservatory|pearlcircle|reliquary|marrowpit|cloister|waystone|cavesmall|cavemid|mine|mineshaft|minersoutpost|sunkenshrine|smugglersden] [inside]", "bad")
+				elseif root.Parent and site.cave then
+					if site.headframe and not inside then
+						local frame = site.headframe
+						teleportToBlock(root, frame.wx + 4, frame.wz)
+						reply(player, "tp", string.format("Teleported to the headframe of %s (%s) at X %d, Z %d.", site.kind.name, site.kind.biome, frame.wx, frame.wz), "good")
+					else
+						teleportUnderground(root, site.x + 0.5, site.floor, site.z + 0.5)
+						reply(player, "tp", string.format(
+							"Teleported into %s (%s) at X %d, Z %d, %d blocks down.", site.kind.name, site.kind.biome,
+							site.x, site.z, math.floor(BiomeMap.sampleColumn(site.x, site.z) - site.floor)
+						), "good")
+					end
+				elseif root.Parent then
+					local x, z = site.x, site.z
+					if not inside then
+						-- The design's front is +Z, turned with the site.
+						local angle = site.turn * math.pi / 2
+						x += math.floor(math.sin(angle) * site.radius + 0.5)
+						z += math.floor(math.cos(angle) * site.radius + 0.5)
+					end
+					teleportToBlock(root, x, z)
+					reply(player, "tp", string.format("Teleported to %s at X %d, Z %d.", site.kind.name, site.x, site.z), "good")
+				end
+			end)
+		elseif argument == "cavebiome" or argument == "cavebiomes" then
+			local wanted = words[3] and CAVE_BIOME_ALIASES[placeKey(words[3])]
+			if not (TerrainManager:CavesEnabled() and CaveBiomeMap.isReady()) then
+				reply(player, "tp", "There are no cave biomes in this place.", "bad")
+			elseif words[3] == "count" then
+				reply(player, "tp", "Counting this seed's cave biomes...")
+				task.spawn(function()
+					local counts = CaveBiomeMap.census(function()
+						task.wait()
+					end)
+					local lines = {}
+					for name, count in pairs(counts) do
+						table.insert(lines, string.format("%s %d", name, count))
+					end
+					table.sort(lines)
+					reply(player, "tp", "Cave biomes on this seed: " .. table.concat(lines, ", ") .. ".", "good")
+				end)
+			elseif words[3] and not wanted then
+				reply(player, "tp", "Usage: /tp cavebiome [lush|mushroom|glacial|magma|geode|starfall|count]", "bad")
+			else
+				reply(player, "tp", "Searching for " .. (wanted or "a cave biome") .. "...")
+				task.spawn(function()
+					local fromX = math.floor(root.Position.X / studs)
+					local fromZ = math.floor(root.Position.Z / studs)
+					local zone = CaveBiomeMap.findNearest(wanted, fromX, fromZ, 2 * TerrainConfig.WorldRadiusBlocks, function()
+						task.wait()
+					end)
+					if not zone then
+						reply(player, "tp", "No " .. (wanted or "cave biome") .. " on this seed.", "bad")
+					elseif root.Parent then
+						teleportUnderground(root, zone.hubX, zone.hubY, zone.hubZ)
+						local hubX, hubZ = math.floor(zone.hubX), math.floor(zone.hubZ)
+						reply(player, "tp", string.format(
+							"Inside %s: a %s cave under %s at X %d, Z %d, %d blocks down.",
+							zone.biome, string.lower(zone.category), zone.surface,
+							hubX, hubZ, math.floor(BiomeMap.sampleColumn(hubX, hubZ) - zone.hubY)
+						), "good")
+					end
+				end)
+			end
+		elseif tonumber(argument) and tonumber(words[3]) then
+			-- Block coordinates, as the review notes and /where give them.
+			local x, z = math.floor(tonumber(argument)), math.floor(tonumber(words[3]))
+			teleportToBlock(root, x, z)
+			local ok, biome, place = pcall(BiomeMap.describe, x, z)
+			reply(player, "tp", string.format(
+				"Teleported to X %d, Z %d (%s).", x, z,
+				if ok then string.format("%s, %s", tostring(biome), tostring(place)) else "unknown ground"
+			), "good")
+		elseif argument == "place" then
+			local wanted = placeKey(table.concat(words, " ", 3))
+			if PlaceConfig.isIsland() or wanted == "" then
+				reply(player, "tp", "Usage: /tp place <name>, e.g. /tp place ice basin, /tp place corrupted dunes, /tp place lake.", "bad")
+			else
+				reply(player, "tp", "Searching for that place...")
+				task.spawn(function()
+					local fromX = math.floor(root.Position.X / studs)
+					local fromZ = math.floor(root.Position.Z / studs)
+					local x, z, distance = findNearestBiome(wanted, fromX, fromZ, true)
+					if not x then
+						reply(player, "tp", string.format("No such place within %d blocks.", BIOME_SEARCH_RADIUS), "bad")
+					elseif root.Parent then
+						teleportToBlock(root, x, z)
+						local _biome, place = BiomeMap.describe(x, z)
+						reply(player, "tp", string.format(
+							"Teleported to %s at X %d, Z %d (about %d blocks away).", tostring(place), x, z, distance
+						), "good")
+					end
+				end)
 			end
 		elseif biomeName then
 			if PlaceConfig.isIsland() then
@@ -902,9 +1149,90 @@ local function onChatted(player, message)
 			end)
 		else
 			reply(player, "tp", string.format(
-				"Usage: /tp <biome> or /tp cave [small|network|large|colossal] [inside]. Biomes: %s",
+				"Usage: /tp <biome>, /tp place <name>, /tp <x> <z> (blocks), /tp cave [small|network|large|colossal] [inside] or /tp cavebiome [lush|mushroom|glacial|magma|geode|starfall|count]. Biomes: %s",
 				table.concat(BiomeConfig.Order, ", ")
 			), if argument == "list" then nil else "bad")
+		end
+	elseif command == "/seed" then
+		local raw = string.match(message, "^%S+%s+(.-)%s*$")
+		if not raw or raw == "" then
+			reply(player, "seed", string.format("This world's seed is %d. /seed <number or text> loads another.", BiomeMap.getStats().seed))
+		elseif PlaceConfig.isIsland() then
+			reply(player, "seed", "Islands keep their seed.", "bad")
+		else
+			raw = string.gsub(raw, '^"(.*)"$', "%1")
+			local seed = tonumber(raw)
+			if not seed then
+				-- Text seeds: the same text always makes the same world.
+				seed = 0
+				for i = 1, #raw do
+					seed = (seed * 31 + string.byte(raw, i)) % 2147483647
+				end
+			end
+			seed = math.floor(math.abs(seed)) % 2147483647
+			reply(player, "seed", "Loading seed " .. seed .. "...")
+			task.spawn(function()
+				local oldY = TerrainManager:GetSurfaceY(0, 0) or 0
+				EnemyService.despawnAll()
+				TerrainManager:Reseed(seed)
+				-- The village and the spawn stand on the plateau at the origin:
+				-- lift (or lower) them onto the new ground.
+				local shift = Vector3.new(0, (TerrainManager:GetSurfaceY(0, 0) or oldY) - oldY, 0)
+				local hub = workspace:FindFirstChild("StarfallHub")
+				if hub then
+					hub:PivotTo(hub:GetPivot() + shift)
+				end
+				local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
+				if spawn then
+					spawn.CFrame += shift
+					local studs = TerrainConfig.StudSize
+					local at = spawn.Position + Vector3.new(0, 5, 0)
+					for _, other in ipairs(Players:GetPlayers()) do
+						local root = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+						if root then
+							teleportUnderground(root, at.X / studs, at.Y / studs - 0.5, at.Z / studs)
+						end
+					end
+				end
+				reply(player, "seed", "Now on seed " .. seed .. ".", "good")
+			end)
+		end
+	elseif command == "/where" then
+		-- Seed, block coordinates, biome and place: what a review note needs.
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root or PlaceConfig.isIsland() then
+			reply(player, "where", "No character, or not in the open world.", "bad")
+		else
+			local studs = TerrainConfig.StudSize
+			local x, z = math.floor(root.Position.X / studs), math.floor(root.Position.Z / studs)
+			local ok, biome, place = pcall(BiomeMap.describe, x, z)
+			local stats = BiomeMap.getStats()
+			local caveBiome = player:GetAttribute("CaveBiome")
+			reply(player, "where", string.format(
+				"Seed %d, X %d, Z %d (blocks), height %d. %s, %s%s.",
+				stats.seed, x, z, math.floor(root.Position.Y / studs),
+				if ok then tostring(biome) else "?", if ok then tostring(place) else "?",
+				if caveBiome then ", in the " .. caveBiome else ""
+			))
+		end
+	elseif command == "/bbstructures" then
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not Landmarks.isReady() then
+			reply(player, "bbstructures", "There are no structures in this place.", "bad")
+		elseif words[2] == "missing" then
+			reply(player, "bbstructures", string.format("%d structure blocks still to make (Output has the list).", LandmarkAudit.missing()))
+		elseif root then
+			reply(player, "bbstructures", "Auditing structures...")
+			task.spawn(function()
+				local studs = TerrainConfig.StudSize
+				local report = LandmarkAudit.run(math.floor(root.Position.X / studs), math.floor(root.Position.Z / studs))
+				reply(player, "bbstructures", string.format(
+					"%d large and %d small nearby, %d problem(s). Output has the report.",
+					report.large, report.small, report.problems
+				), if report.problems == 0 then "good" else "bad")
+			end)
 		end
 	elseif command == "/bbcaves" then
 		local argument = words[2]

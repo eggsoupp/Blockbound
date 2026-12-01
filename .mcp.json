@@ -6,6 +6,13 @@
         "/c",
         "cd /d %LOCALAPPDATA%\\Roblox && .\\mcp.bat"
       ]
+    },
+    "blender": {
+      "command": "cmd.exe",
+      "args": [
+        "/c",
+        "%LOCALAPPDATA%\\BlenderMCP\\.venv\\Scripts\\blender-mcp.exe"
+      ]
     }
   }
 }

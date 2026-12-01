@@ -89,7 +89,12 @@ local STORED = {
 	damageNumbers = "boolean",
 	hitFlash = "boolean",
 	detailLevel = "detail",
+	fovFirst = "fov",
+	fovThird = "fov",
 }
+
+-- PlayerSettings' fovFirst / fovThird range.
+local FOV_MIN, FOV_MAX = 50, 110
 
 local DETAIL_LEVELS = { Low = true, High = true }
 
@@ -145,6 +150,7 @@ local function cleanLocal(value)
 			(kind == "volume" and isVolume(item))
 			or (kind == "boolean" and type(item) == "boolean")
 			or (kind == "detail" and DETAIL_LEVELS[item])
+			or (kind == "fov" and type(item) == "number" and item >= FOV_MIN and item <= FOV_MAX)
 		then
 			clean[key] = item
 		end

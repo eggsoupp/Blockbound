@@ -1,7 +1,7 @@
 --[[
-	Handless Norg - a tusked purple blob of the Corruption with no hands and a
+	Gulpmaw (id HandlessNorg) - a tusked purple blob of the Corruption with no hands and a
 	great deal of mouth. Head (mouth and tusks), legs and tail are jointed
-	(Shared.Enemies.CreatureRigs.HandlessNorg).
+	(Shared.Enemies.VoxelRigs.HandlessNorg).
 
 	INHALE (within `inhaleRange`, in front of it). It throws its mouth open
 	and breathes in for `inhaleSeconds`: everyone in front of it is dragged
@@ -124,11 +124,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.chompRange * 0.7 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.chompRange * 0.7) then
 		return false
 	end
 	return true

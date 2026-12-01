@@ -20,6 +20,11 @@
 	                          Mirrored to CanFly and FlightTime for FlightClient
 	  bonuses.infiniteFlight  above 0: flight with no wings and no limit (Dev
 	                          Flight), mirrored to InfiniteFlight; also sets CanFly
+	  ...and the accessory stats (Shared.Accessories.AccessoryCatalog lists
+	  them), capped by GearService.Caps. `dayBuffs` / `nightBuffs` count only
+	  by day / by night. Movement, light and pickup reach are mirrored to
+	  player attributes (GearSpeed, GearJump, ExtraJumps, SlowFall, GearLight,
+	  PickupScale); the rest is read by Accessories.AccessoryService.
 
 	WHERE THE NUMBERS COME FROM
 
@@ -45,6 +50,7 @@
 ]]
 
 local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -56,7 +62,21 @@ local InventoryService = require(ServerScriptService:WaitForChild("InventoryServ
 local GearService = {}
 
 -- The buffs this module adds up, and so the fields every bonuses table has.
-local STATS = { "defense", "maxHealth", "maxMana", "abilityDamage", "weaponDamage", "dash", "flight", "infiniteFlight" }
+local STATS = {
+	"defense", "maxHealth", "maxMana", "abilityDamage", "weaponDamage", "dash", "flight", "infiniteFlight",
+	-- Accessories (Shared.Accessories.AccessoryCatalog explains each one).
+	"summonDamage", "critChance", "attackSpeed", "lifesteal", "thorns", "dodge",
+	"moveSpeed", "jumpBoost", "extraJumps", "slowFall", "healthRegen", "manaRegen",
+	"luck", "miningSpeed", "pickupRange", "light",
+}
+
+-- The most a stack of accessories may add up to. Past these a stat stops
+-- being a bonus and starts breaking something (movement, the hit roll).
+local CAPS = {
+	moveSpeed = 0.6, jumpBoost = 0.8, extraJumps = 3, dodge = 0.4, critChance = 0.6,
+	attackSpeed = 0.5, lifesteal = 0.15, luck = 1, light = 60, thorns = 1.5,
+}
+GearService.Caps = CAPS
 
 -- Read-only, for ServerScriptService.ContentAudit: which buffs gear actually does
 -- something with, so a buff nothing reads can be reported.
@@ -78,6 +98,18 @@ local function emptyBonuses()
 	return bonuses
 end
 
+local function addBuffs(bonuses, buffs)
+	if type(buffs) ~= "table" then
+		return
+	end
+	for _, stat in ipairs(STATS) do
+		local value = tonumber(buffs[stat])
+		if value then
+			bonuses[stat] += value
+		end
+	end
+end
+
 function GearService.get(player)
 	local bonuses = emptyBonuses()
 
@@ -87,23 +119,24 @@ function GearService.get(player)
 	end
 
 	local slots = inventory:GetAll()
+	-- A charm's `dayBuffs` count from 06:00 to 18:00, its `nightBuffs` the rest.
+	local clock = Lighting.ClockTime
+	local timed = if clock >= 6 and clock < 18 then "dayBuffs" else "nightBuffs"
 
 	for index = 1, #slots do
 		if InventoryConstants.getSlotRestriction(index) ~= nil then
 			local slot = slots[index]
 			local name = slot and slot.name
 			local definition = name and ItemDefinitions[name]
-			local buffs = definition and definition.buffs
-
-			if type(buffs) == "table" then
-				for _, stat in ipairs(STATS) do
-					local value = tonumber(buffs[stat])
-					if value then
-						bonuses[stat] += value
-					end
-				end
+			if definition then
+				addBuffs(bonuses, definition.buffs)
+				addBuffs(bonuses, definition[timed])
 			end
 		end
+	end
+
+	for stat, cap in pairs(CAPS) do
+		bonuses[stat] = math.min(bonuses[stat], cap)
 	end
 
 	return bonuses
@@ -156,6 +189,14 @@ local function sweep()
 			player:SetAttribute("CanFly", bonuses.flight > 0 or bonuses.infiniteFlight > 0)
 			player:SetAttribute("InfiniteFlight", bonuses.infiniteFlight > 0)
 			player:SetAttribute("FlightTime", bonuses.flight)
+			-- Movement and light are the client's to draw (spring-crouch-walk,
+			-- AccessoryMovement, AccessoryFX); pickup reach is GroundDrops'.
+			player:SetAttribute("GearSpeed", 1 + bonuses.moveSpeed)
+			player:SetAttribute("GearJump", 1 + bonuses.jumpBoost)
+			player:SetAttribute("ExtraJumps", bonuses.extraJumps)
+			player:SetAttribute("SlowFall", bonuses.slowFall > 0)
+			player:SetAttribute("GearLight", bonuses.light)
+			player:SetAttribute("PickupScale", 1 + bonuses.pickupRange)
 			for _, listener in ipairs(listeners) do
 				task.spawn(listener, player, bonuses)
 			end

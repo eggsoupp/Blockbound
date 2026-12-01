@@ -49,6 +49,10 @@ ChunkQueue.requestedAt = queuedAt
 -- player -> { x, z }: where they are heading, in chunks. See requeue.
 ChunkQueue.lead = setmetatable({}, { __mode = "k" })
 
+-- chunkKey -> { cx, cz }: chunks wanted whether or not a player is near.
+-- Filled by ChunkStreaming.keepLoaded, never emptied.
+ChunkQueue.kept = {}
+
 -- Set when players have moved since the queue was last ordered; the next
 -- Heartbeat rebuilds it (see requeue).
 ChunkQueue.stale = nil
@@ -167,6 +171,14 @@ local function requeue()
 
 				enqueueChunk(coord.cx, coord.cz, priority)
 			end
+		end
+	end
+
+	-- Chunks kept loaded with no player near them (ChunkStreaming.keepLoaded):
+	-- last, unless a player wants them sooner.
+	for key, coord in pairs(ChunkQueue.kept) do
+		if not chunks[key] and not generatingChunks[key] then
+			enqueueChunk(coord.cx, coord.cz, MAX_PRIORITY)
 		end
 	end
 end

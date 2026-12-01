@@ -48,8 +48,9 @@ Theme.SlotPitch = 68
 	ItemDefinitions. Sprites are only ever appended to the atlas, so an older
 	upload still draws every icon it had.
 ]]
--- Group-owned Image; its Decal is 137466869144991.
-Theme.ItemAtlas = "rbxassetid://81667603345097"
+-- Group-owned Image; its Decal is 102690696249394 (554 icons, 2026-11-30: + Super Mana
+-- Potion and the status-effect icons).
+Theme.ItemAtlas = "rbxassetid://100964581605468"
 
 Theme.Pixel = {
 	-- assets/pixel-ui/atlas/pixel_ui_atlas.png, group-owned Image. Replaced

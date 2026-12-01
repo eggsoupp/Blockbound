@@ -184,12 +184,11 @@ end
 
 local openedAt = nil
 
-ProximityPromptService.PromptTriggered:Connect(function(prompt, triggeringPlayer)
-	if triggeringPlayer ~= player or prompt.Name ~= "VillageNotices" then
-		return
-	end
-	openedAt = prompt.Parent
-	show(current or "Updates")
+-- Opened from the board's dialogue (StarterPlayerScripts.VillageDialogue),
+-- on the tab the player chose.
+require(UI:WaitForChild("VillageWindows")).on("Notices", function(host, tab)
+	openedAt = host
+	show(tab or current or "Updates")
 	window.Visible = true
 end)
 
@@ -203,3 +202,6 @@ RunService.Heartbeat:Connect(function()
 		openedAt = nil
 	end
 end)
+
+-- An open menu while it shows (no movement lock): see VillageWindows.track.
+require(UI:WaitForChild("VillageWindows")).track("Notices", window)

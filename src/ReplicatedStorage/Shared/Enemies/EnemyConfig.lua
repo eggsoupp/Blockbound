@@ -81,8 +81,10 @@ EnemyConfig.WorldFolder = "Enemies"
 EnemyConfig.TickInterval = 1 / 30
 
 -- A hard ceiling, so a stuck spawn loop or an enthusiastic /spawn cannot take
--- the server down. Refused spawns say so rather than failing quietly.
-EnemyConfig.MaxAlive = 60
+-- the server down. Refused spawns say so rather than failing quietly. Sized
+-- for spawn sites around several players at once (about 20 each at the
+-- default view distance; see Spawning).
+EnemyConfig.MaxAlive = 150
 
 -- Anchored enemies with collision on would shove a player through the ground
 -- when they move, since the server sets their position outright rather than
@@ -119,84 +121,136 @@ EnemyConfig.DropFlightSeconds = 0.55
 --[[
 	AMBIENT SPAWNING - what ServerScriptService.EnemySpawner does with all this.
 
-	An enemy is spawned in a biome named by its own `spawnBiomes`, so where a
-	creature lives is a line in its own entry rather than a table somewhere else
-	that has to be kept in step with this one. An enemy with no `spawnBiomes`
-	never spawns on its own and can only be placed by a command, which is the
-	right default for anything added mid-build.
+	WHERE A CREATURE LIVES is its own `spawnBiomes`, a list of any of:
 
-	  interval        seconds between attempts, per server
-	  chance          how often an eligible player gets one
-	  perPlayerCap    living enemies within `countRadius` before it stops
-	  countRadius     what counts as "near this player" for that cap
-	  minRadius       nearest it will put one, in studs
-	  maxRadius       furthest
-	  groupMin/Max    how many are in a pack
-	  packSpread      how loosely a pack is scattered, in studs
+	  a surface biome      "Plains", "Desert", "Snow", "Hallow", "Corruption"...
+	  a landform           "Lakeland": where the ground is that landform its
+	                       creatures replace the biome's (the old Swamp's live
+	                       in the Plains' lakes and nowhere else on the Plains)
+	  "Beach"              the dry sand strip along any clean sea shore, in
+	                       any biome; over the landform and biome there
+	                       (BiomeMap.describe's place). Tiered as its biome.
+	  a cave biome        "LushHollow", "MushroomGrotto", "GlacialRift",
+	                       "MagmaDepths", "PrismaticGeode" (CaveBiomeConfig)
+	  "Caves"              any cave outside a cave biome (and a cave biome that
+	                       has no creatures of its own)
 
-	IT HAS TO NOT LOOK LIKE THIS
+	Surface names are only read on the surface and cave names only
+	underground, so a creature can live in both. `spawnWeight` (1 when unset)
+	is its share of a site among the others there. An enemy with no
+	`spawnBiomes` never spawns on its own.
 
-	The honest description above - "every few seconds, near a player" - is also
-	exactly what it must never FEEL like. The first version spawned one or two
-	at a fixed distance band on a metronome, and it read as the world producing
-	monsters because you were standing there, which is the opposite of coming
-	across something.
+	WHEN. On the surface the clock and the weather choose too:
 
-	Three things hide it, and they are the three fields below the line.
+	  spawnTime        "Day" or "Night": only then, wherever it lives (unset:
+	                   any hour). Night is `nightStarts` to `dayStarts` below.
+	  stormWeight      its weight is multiplied by this while a storm is on
+	                   (ServerScriptService.WeatherService; 1 when unset)
+	  Habitat = rule   a keyed entry in `spawnBiomes` gives that one place its
+	                   own rule, over spawnTime: "Day", "Night", "Any", or
+	                   "Storm" (only while a storm is on). A table sets the
+	                   weight there too: Plains = { time = "Night", weight = 0.5 }
 
-	  cellSize / emptyCells
-	    The world is diced into cells and a fixed hash decides which of them
-	    hold life at all. Getting on for half do not, and it is always the SAME
-	    half: an empty stretch is empty when you walk back through it. This is
-	    the important one - it makes emptiness a property of the PLACE rather
-	    than of a dice roll, which is the whole difference between "nothing
-	    spawned" and "nothing lives here".
+	    spawnBiomes = { "Corruption", Snow = "Night" }
+	        Corruption at any hour, the Tundra only at night
 
-	  hiddenAngle / hiddenWithin
-	    Nothing appears in the cone your CAMERA is looking down unless it is
-	    far away AND something solid hides it from you. You find things by
-	    turning round or cresting a rise, never by watching them fade in.
+	Underground there is no hour and no sky: time rules are ignored there,
+	and nothing storm-only lives in a cave. When the hour or the weather
+	turns, a site holding a creature whose time is over (or whose roll now
+	names a creature of the new hour) is put away out of sight and filled
+	again with the new pick; anything in a fight with a player stays.
 
-	  groupMin / groupMax
-	    Packs, scattered, at one point - not a ring, and not one at a time. Four
-	    slimes together and then nothing for a minute reads as a world; a
-	    steady drip of singletons reads as a spawner.
+	HOW HARD is the place, not the creature: a site's creatures are scaled
+	by Shared.Combat.BiomeProgression.EnemyScale for where they live (a bat
+	in the Magma Depths hits far harder than one in a shallow cave). A
+	definition's numbers are what it does in the Plains.
 
-	DELIBERATELY UNAMBITIOUS OTHERWISE. No day/night cycle, no difficulty curve,
-	no pack composition, no spawn-blocking on lit areas. It exists so the world
-	is not empty, and each of those is a decision better made once there is
-	something to balance it against.
+	SITES, NOT A TIMER. The world has fixed spawn sites, laid out from the
+	world seed like the terrain is:
+
+	  surface  a chunk holds a site when its roll beats all eight of its
+	           neighbours': about one chunk in nine, and never two sites in
+	           neighbouring chunks. Evenly alive: no long empty stretches,
+	           no three packs on one hill.
+	  caves    `caveShare` of the chunks with a cave floor CaveMap planned
+	           (CaveMap.getCandidatesInChunk) hold one site on that floor.
+
+	A site's creature and pack size come from the same roll, so the same
+	hill holds the same gorillas every time you pass it. A creature too big
+	for the spot gives way to the next one that fits.
+
+	FILLED OUT OF SIGHT. A site is filled when a player comes within
+	`populateChunks` chunks of it (caves: `cavePopulateChunks`, and within
+	`caveBand` studs up or down), either:
+
+	  - while its chunk is new: within `freshSeconds` of the chunk being
+	    drawn, so the creatures arrive with the ground they stand on
+	    (measured: on the client, within 0.3s of their chunk). At the default
+	    view distance this is how nearly every surface site fills. Not within
+	    `freshNear` of a player, though: a teleport or a join builds the
+	    chunk you land in too.
+	  - or later, only when no player can see the spot: outside the camera's
+	    cone (`hiddenAngle`), or past `hiddenWithin` with ground in the way.
+	    Nearer than `nearAlways` counts as seen whichever way the camera
+	    points. Underground, a spot must be out of everyone's line of sight
+	    (up to `caveSightRange`) wherever they look.
+
+	PUT AWAY OUT OF SIGHT. Once every player is beyond `releaseChunks` (caves:
+	`caveReleaseChunks`), each creature goes when nobody can see it, or with
+	its chunk. The site remembers how many went, for `rememberSeconds`, so a
+	pack you thinned is still thinned when you come back. A site whose
+	creatures were all killed stays empty for `respawnSeconds`, then fills out
+	of sight again.
+
+	  groupMin/Max     pack size for a definition without `packSize`
+	  packSpread       how loosely a pack is scattered, in studs
+	  spotTries        points tried inside a chunk for its site
+	  edgeMargin       studs a site keeps from its chunk's edge
+	  surfaceBand      studs up or down from a player that surface sites fill
+	  perPlayerCap     enemies within `countRadius` of a player before sites
+	                   near them wait
+	  perPass          most site searches per pass, to spread the cost
+	  flyerLift        studs above its hover height a waiting flyer floats
 ]]
 EnemyConfig.Spawning = {
-	interval = 6,
-	chance = 0.65,
-	perPlayerCap = 8,
-	countRadius = 150,
-	minRadius = 70,
-	maxRadius = 150,
+	populateChunks = 4,
+	releaseChunks = 5,
+	freshSeconds = 1,
+	freshNear = 40,
+
+	hiddenAngle = 65,
+	hiddenWithin = 70,
+	nearAlways = 28,
+
+	respawnSeconds = 240,
+	rememberSeconds = 600,
+
 	groupMin = 2,
 	groupMax = 4,
 	packSpread = 9,
+	spotTries = 8,
+	edgeMargin = 8,
+	surfaceBand = 100,
+	perPlayerCap = 14,
+	countRadius = 150,
+	perPass = 3,
+	flyerLift = 4,
 
-	-- How many placements it will try before giving up for this interval. More
-	-- than one because the checks below reject rather than nudge, and exactly
-	-- one try would make looking around a way to turn spawning off. Six since
-	-- a spot also has to be good to stand on (EnemyService.findStandingSpot),
-	-- which forests, cliffs and lakes refuse often.
-	tries = 6,
+	--[[
+		STRUCTURE GUARDS (LandmarkGarrison). A site filled by a structure
+		rather than by the land. Filled further out than the land's, with
+		their chunk, so a mini boss is standing in its yard when the yard
+		comes into sight instead of waiting for you to look away from it.
+	]]
+	guardChunks = 8,
+	guardReleaseChunks = 9,
+	guardPerPass = 4,
+	guardBand = 150,
 
-	-- How far above or below the player, in blocks, a pack may stand. Further
-	-- than this is up a mountain or down a ravine from them.
-	heightBand = 12,
-
-	-- The masking. See above. hiddenAngle is the half-width of the camera's
-	-- view cone; 65 covers a wide phone screen with some margin. Past
-	-- hiddenWithin, a spot in that cone is allowed only if something solid
-	-- hides it from the player's eyes (EnemySpawner.inPlainSight).
-	cellSize = 110,
-	emptyCells = 0.45,
-	hiddenAngle = 65,
-	hiddenWithin = 120,
+	-- Game hours (WorldClock). Night creatures come out as the light goes
+	-- (WorldLighting's dusk runs 17:00-20:00) and are gone by dawn.
+	nightStarts = 18.5,
+	dayStarts = 5.5,
 
 	--[[
 		Blocks around the world spawn (the origin) that stay free of wild
@@ -207,6 +261,20 @@ EnemyConfig.Spawning = {
 		and ignore it.
 	]]
 	safeBlocks = 50,
+
+	--[[
+		UNDERGROUND. A spot (or a player) is underground when at least
+		`caveDepth` blocks of generated ground lie above it. Wild flyers leave
+		underground players alone (EnemyService), and cave sites sit deeper
+		than this by `caveSiteDepth`, so a site is never in an entrance.
+	]]
+	caveDepth = 3,
+	caveSiteDepth = 4,
+	caveShare = 0.5,
+	cavePopulateChunks = 2,
+	caveReleaseChunks = 3,
+	caveBand = 64,
+	caveSightRange = 140,
 }
 
 --[[
@@ -225,10 +293,12 @@ EnemyConfig.Definitions = {
 		displayName = "Ghost",
 		health = 40,
 		movement = "Fly",
+		-- Hunts through rock. Other wild flyers leave players in caves alone.
+		seesThroughWalls = true,
 
-		-- Corruption's own, and only Corruption's. A biome that reaches for a
-		-- thing that passes through walls is a biome you leave.
-		spawnBiomes = { "Corruption" },
+		-- Corruption's own at any hour, and the Tundra's at night. A biome that
+		-- reaches for a thing that passes through walls is a biome you leave.
+		spawnBiomes = { "Corruption", Snow = "Night" },
 
 		-- Slower than a running player: it is a threat you can walk away from,
 		-- but not one you can ignore while standing still and mining.
@@ -259,7 +329,7 @@ EnemyConfig.Definitions = {
 		health = 30,
 		movement = "Fly",
 
-		spawnBiomes = { "Crimson" },
+		spawnBiomes = { "Crimson", Corruption = "Night", Plains = { time = "Night", weight = 0.8 } },
 
 		speed = 13,
 		aggroRange = 100,
@@ -286,7 +356,8 @@ EnemyConfig.Definitions = {
 		health = 25,
 		movement = "Hop",
 
-		spawnBiomes = { "Plains" },
+		spawnBiomes = { "Plains", "Caves", "MushroomGrotto" },
+		stormWeight = 3,
 
 		speed = 9,
 		aggroRange = 70,
@@ -590,9 +661,12 @@ EnemyConfig.Definitions = {
 		health = 25,
 		movement = "Hop",
 
-		-- Plains has both slimes, so the open country has a little variety in
-		-- it without either of them being the rare one you go looking for.
-		spawnBiomes = { "Plains" },
+		-- Plains has both slimes by day, so the open country has a little
+		-- variety without either being the rare one you go looking for. The
+		-- green ones keep to daylight; the blue ones stay out at night.
+		spawnBiomes = { "Plains", "LushHollow", "Lakeland" },
+		spawnTime = "Day",
+		stormWeight = 2,
 
 		speed = 9,
 		aggroRange = 70,
@@ -669,8 +743,10 @@ EnemyConfig.Definitions = {
 		in ServerScriptService.Creatures that adds its one signature move on
 		top - see EnemyService.traitFor. The move's own numbers are in that
 		module's Tuning table; the numbers here are the plain creature.
-		Between them they give Swamp, Desert, Snow and Hallow their first
-		creatures.
+		Between them they give the Lakeland, Desert, Snow and Hallow their first
+		creatures. (`spawnBiomes = { "Lakeland" }` names a landform of the
+		Plains rather than a biome; see EnemySpawner. Those creatures lived in
+		the Swamp until it was folded into the Plains.)
 	]]
 
 	--[[
@@ -688,7 +764,8 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Lasereye",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
+		spawnTime = "Night",
 
 		speed = 6,
 		aggroRange = 55,
@@ -738,6 +815,7 @@ EnemyConfig.Definitions = {
 		trait = "Snowman",
 
 		spawnBiomes = { "Snow" },
+		stormWeight = 3,
 
 		speed = 7,
 		aggroRange = 60,
@@ -781,7 +859,9 @@ EnemyConfig.Definitions = {
 		movement = "Fly",
 		trait = "Wasp",
 
-		spawnBiomes = { "Desert", "Plains" },
+		spawnBiomes = { "Desert", Plains = { weight = 0.3 } },
+		spawnWeight = 0.6,
+		spawnTime = "Day",
 
 		speed = 14,
 		aggroRange = 80,
@@ -809,6 +889,7 @@ EnemyConfig.Definitions = {
 		trait = "Shrike",
 
 		spawnBiomes = { "Hallow", "Snow" },
+		stormWeight = 1.5,
 
 		speed = 16,
 		aggroRange = 85,
@@ -838,6 +919,7 @@ EnemyConfig.Definitions = {
 		trait = "Cobra",
 
 		spawnBiomes = { "Desert" },
+		spawnTime = "Day",
 
 		speed = 6.5,
 		aggroRange = 50,
@@ -877,7 +959,7 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		A swamp hunter on eight jointed legs: scuttles in bursts, spits a
+		A cave hunter on eight jointed legs: scuttles in bursts, spits a
 		slowing web, rears and pounces. See its trait. The Hop numbers are for
 		the pounce (the lunge, which the trait winds up itself - lungeRange 0
 		keeps the plain hop from ever choosing one) and for climbing a step.
@@ -889,7 +971,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "GreenSpider",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Caves", "LushHollow", Plains = { time = "Night", weight = 0.5 } },
 
 		speed = 11,
 		aggroRange = 60,
@@ -989,7 +1071,8 @@ EnemyConfig.Definitions = {
 		trait = "Gorilla",
 
 		spawnBiomes = { "Plains" },
-		spawnWeight = 0.25,
+		spawnWeight = 0.5,
+		spawnTime = "Night",
 		packSize = NumberRange.new(1, 1),
 
 		speed = 8,
@@ -1090,6 +1173,7 @@ EnemyConfig.Definitions = {
 
 		spawnBiomes = { "Corruption" },
 		spawnWeight = 0.7,
+		stormWeight = 2,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 6.5,
@@ -1127,56 +1211,6 @@ EnemyConfig.Definitions = {
 		burstColor = Color3.fromRGB(32, 40, 56),
 	},
 
-	--[[
-		A robed rabbit priest of the Hallow and a SUPPORT enemy: it bounds
-		about at a distance, looses homing holy orbs and heals every hurt
-		creature near it (see its trait). Frail - kill it first. The Hop
-		numbers are only the fallback when every way it could bound is blocked.
-	]]
-	RabbicCleric = {
-		asset = "RabbicCleric",
-		displayName = "Rabbic Cleric",
-		health = 45,
-		movement = "Hop",
-		trait = "RabbicCleric",
-
-		spawnBiomes = { "Hallow" },
-		spawnWeight = 0.8,
-		packSize = NumberRange.new(1, 2),
-
-		speed = 9,
-		aggroRange = 60,
-		giveUpRange = 100,
-		despawnSeconds = 35,
-
-		contactRange = 3.5,
-		contactDamage = 4,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 34,
-		maxHopDistance = 6,
-		maxHopSpeed = 10,
-		groundedSeconds = 0.3,
-		windupSeconds = 0.15,
-
-		sizeVariance = 0.08,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 34,
-		lungeMaxDistance = 6,
-		lungeMaxSpeed = 10,
-		lungeWindup = 0.5,
-		lungeDamage = 4,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(240, 176, 96),
-	},
 
 	--[[
 		A small swamp fish on eight legs, in little schools: scurries in,
@@ -1191,7 +1225,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "FootedPiranha",
 
-		spawnBiomes = { "Swamp" },
+		-- The shore's own: most beach sites are a school of these.
+		spawnBiomes = { "Lakeland", Plains = "Storm", Beach = { weight = 4 } },
+		stormWeight = 3,
 		packSize = NumberRange.new(2, 4),
 
 		speed = 13,
@@ -1228,62 +1264,12 @@ EnemyConfig.Definitions = {
 		burstColor = Color3.fromRGB(40, 104, 208),
 	},
 
-	--[[
-		A robed bear mage of the snow: holds the middle distance, raises its
-		staff and erupts frost spikes under and beside you, and bonks you with
-		the staff up close (see its trait). Tough and slow. The Hop numbers
-		are only for climbing a step.
-	]]
-	BearidWizard = {
-		asset = "BearidWizard",
-		displayName = "Bearid Wizard",
-		health = 100,
-		movement = "Hop",
-		trait = "BearidWizard",
-
-		spawnBiomes = { "Snow" },
-		spawnWeight = 0.7,
-		packSize = NumberRange.new(1, 1),
-
-		speed = 5.5,
-		aggroRange = 60,
-		giveUpRange = 100,
-		despawnSeconds = 40,
-
-		contactRange = 4,
-		contactDamage = 6,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 36,
-		maxHopDistance = 6,
-		maxHopSpeed = 9,
-		groundedSeconds = 0.2,
-		windupSeconds = 0.15,
-
-		sizeVariance = 0.06,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 36,
-		lungeMaxDistance = 6,
-		lungeMaxSpeed = 9,
-		lungeWindup = 0.5,
-		lungeDamage = 6,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(120, 80, 44),
-	},
 
 	--[[
-		PIT DEVIL - the Crimson's duelist: blinks to your side in a burst of
+		PIT DEVIL - the Magma Depths' duelist: blinks to your side in a burst of
 		fire and cleaves with its halberd, hurls spears of fire from range
 		(ServerScriptService.Creatures.PitDevil; its rig is
-		Shared.Enemies.CreatureRigs.PitDevil). Hop movement is only for steps
+		Shared.Enemies.VoxelRigs.PitDevil). Hop movement is only for steps
 		its walk cannot take.
 	]]
 	PitDevil = {
@@ -1293,7 +1279,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "PitDevil",
 
-		spawnBiomes = { "Crimson" },
+		spawnBiomes = { "MagmaDepths", Crimson = { weight = 0.1 } },
 		spawnWeight = 0.6,
 		packSize = NumberRange.new(1, 1),
 
@@ -1332,10 +1318,10 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		CRAB MONSTER - the Swamp's wall: claws up in a guard that takes most of
+		CRAB MONSTER - the Lakeland's wall: claws up in a guard that takes most of
 		a blow from in front, scuttling sideways as it closes, and a pinch that
 		holds you (ServerScriptService.Creatures.CrabMonster; its rig is
-		Shared.Enemies.CreatureRigs.CrabMonster). Tough, slow, few: hit it from
+		Shared.Enemies.VoxelRigs.CrabMonster). Tough, slow, few: hit it from
 		the side, or when it opens its claws.
 	]]
 	CrabMonster = {
@@ -1345,8 +1331,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "CrabMonster",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland", "Beach" },
 		spawnWeight = 0.5,
+		stormWeight = 2,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 5,
@@ -1389,7 +1376,7 @@ EnemyConfig.Definitions = {
 		seconds of being stared at - it shrieks and dashes in. Its long-necked
 		strike reaches well past arm's length
 		(ServerScriptService.Creatures.Longleg; its rig is
-		Shared.Enemies.CreatureRigs.Longleg).
+		Shared.Enemies.VoxelRigs.Longleg).
 	]]
 	Longleg = {
 		asset = "Longleg",
@@ -1400,6 +1387,7 @@ EnemyConfig.Definitions = {
 
 		spawnBiomes = { "Corruption" },
 		spawnWeight = 0.5,
+		spawnTime = "Day",
 		packSize = NumberRange.new(1, 1),
 
 		speed = 10,
@@ -1436,218 +1424,16 @@ EnemyConfig.Definitions = {
 		burstColor = Color3.fromRGB(70, 90, 130),
 	},
 
-	--[[
-		OGRE BRUTE - the Desert's heavy: a two-axe overhead chop, a whirlwind
-		that leaves it dizzy, and its own axe thrown out and caught again
-		(ServerScriptService.Creatures.OgreBrute; its rig is
-		Shared.Enemies.CreatureRigs.OgreBrute). Slow and very tough.
-	]]
-	OgreBrute = {
-		asset = "OgreBrute",
-		displayName = "Ogre Brute",
-		health = 160,
-		movement = "Hop",
-		trait = "OgreBrute",
 
-		spawnBiomes = { "Desert" },
-		spawnWeight = 0.5,
-		packSize = NumberRange.new(1, 1),
 
-		speed = 5,
-		aggroRange = 55,
-		giveUpRange = 95,
-		despawnSeconds = 40,
 
-		contactRange = 3.8,
-		contactDamage = 6,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 34,
-		maxHopDistance = 5,
-		maxHopSpeed = 8,
-		groundedSeconds = 0.25,
-		windupSeconds = 0.15,
-
-		sizeVariance = 0.05,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 34,
-		lungeMaxDistance = 5,
-		lungeMaxSpeed = 8,
-		lungeWindup = 0.5,
-		lungeDamage = 6,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(90, 100, 50),
-	},
-
-	--[[
-		BLACK CAT MAGICIAN - the Hallow's trickster: keeps its distance and
-		fires wand bolts, vanishes in smoke when you close in, and splits into
-		three round you with smoke and mirrors - two of them decoys
-		(ServerScriptService.Creatures.CatMagician; its rig is
-		Shared.Enemies.CreatureRigs.CatMagician).
-	]]
-	CatMagician = {
-		asset = "CatMagician",
-		displayName = "Black Cat Magician",
-		health = 60,
-		movement = "Hop",
-		trait = "CatMagician",
-
-		spawnBiomes = { "Hallow" },
-		spawnWeight = 0.5,
-		packSize = NumberRange.new(1, 1),
-
-		speed = 7,
-		aggroRange = 50,
-		giveUpRange = 90,
-		despawnSeconds = 40,
-
-		contactRange = 3,
-		contactDamage = 4,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 36,
-		maxHopDistance = 6,
-		maxHopSpeed = 10,
-		groundedSeconds = 0.15,
-		windupSeconds = 0.1,
-
-		sizeVariance = 0,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 36,
-		lungeMaxDistance = 6,
-		lungeMaxSpeed = 10,
-		lungeWindup = 0.5,
-		lungeDamage = 4,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(60, 70, 120),
-	},
-
-	--[[
-		GOAT SHAMAN - the Snow's weather-worker: lobs fire orbs from range and
-		calls a blizzard down where you stand, chanting while it lasts; hit it
-		hard enough and the chant breaks (ServerScriptService.Creatures.
-		GoatShaman; its rig is Shared.Enemies.CreatureRigs.GoatShaman).
-	]]
-	GoatShaman = {
-		asset = "GoatShaman",
-		displayName = "Goat Shaman",
-		health = 75,
-		movement = "Hop",
-		trait = "GoatShaman",
-
-		spawnBiomes = { "Snow" },
-		spawnWeight = 0.6,
-		packSize = NumberRange.new(1, 1),
-
-		speed = 6,
-		aggroRange = 50,
-		giveUpRange = 90,
-		despawnSeconds = 40,
-
-		contactRange = 3.2,
-		contactDamage = 4,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 36,
-		maxHopDistance = 6,
-		maxHopSpeed = 9,
-		groundedSeconds = 0.15,
-		windupSeconds = 0.1,
-
-		sizeVariance = 0.06,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 36,
-		lungeMaxDistance = 6,
-		lungeMaxSpeed = 9,
-		lungeWindup = 0.5,
-		lungeDamage = 4,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(150, 70, 50),
-	},
-
-	--[[
-		TIGER BLADEMASTER - the Plains' swordsman: a counter stance that
-		parries any blow and answers with a dash through you, a dash slash
-		from range, and a double cut up close
-		(ServerScriptService.Creatures.TigerBlademaster; its rig is
-		Shared.Enemies.CreatureRigs.TigerBlademaster).
-	]]
-	TigerBlademaster = {
-		asset = "TigerBlademaster",
-		displayName = "Tiger Blademaster",
-		health = 95,
-		movement = "Hop",
-		trait = "TigerBlademaster",
-
-		spawnBiomes = { "Plains" },
-		spawnWeight = 0.4,
-		packSize = NumberRange.new(1, 1),
-
-		speed = 8,
-		aggroRange = 55,
-		giveUpRange = 95,
-		despawnSeconds = 40,
-
-		contactRange = 3.2,
-		contactDamage = 5,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 38,
-		maxHopDistance = 6,
-		maxHopSpeed = 11,
-		groundedSeconds = 0.1,
-		windupSeconds = 0.1,
-
-		sizeVariance = 0.05,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 38,
-		lungeMaxDistance = 6,
-		lungeMaxSpeed = 11,
-		lungeWindup = 0.5,
-		lungeDamage = 11,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(220, 124, 12),
-	},
 
 	--[[
 		ZOMBIE RAT - the Corruption's pack vermin that will not stay dead: a
 		rotting bite that keeps hurting, and a first death that does not take
 		- it collapses, then gets back up unless finished while it is down
 		(ServerScriptService.Creatures.ZombieRat; its rig is
-		Shared.Enemies.CreatureRigs.ZombieRat).
+		Shared.Enemies.VoxelRigs.ZombieRat).
 	]]
 	ZombieRat = {
 		asset = "ZombieRat",
@@ -1656,8 +1442,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "ZombieRat",
 
-		spawnBiomes = { "Corruption" },
+		spawnBiomes = { "Corruption", Plains = { time = "Night", weight = 0.6 } },
 		spawnWeight = 0.8,
+		stormWeight = 2,
 		packSize = NumberRange.new(2, 4),
 
 		speed = 6.5,
@@ -1695,11 +1482,11 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		LAVA GOLEM - the Crimson's walking hazard: slow and enormously tough,
+		LAVA GOLEM - the Magma Depths' walking hazard: slow and enormously tough,
 		it leaves burning magma pools in its tracks and sends a line of
 		eruptions across the ground at you
 		(ServerScriptService.Creatures.LavaGolem; its rig is
-		Shared.Enemies.CreatureRigs.LavaGolem).
+		Shared.Enemies.VoxelRigs.LavaGolem).
 	]]
 	LavaGolem = {
 		asset = "LavaGolem",
@@ -1708,8 +1495,8 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "LavaGolem",
 
-		spawnBiomes = { "Crimson" },
-		spawnWeight = 0.35,
+		spawnBiomes = { "MagmaDepths" },
+		spawnWeight = 1,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 4.5,
@@ -1747,10 +1534,10 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		BAT MUTANT - the Desert's skirmisher: erratic bounds off to one side or
+		BAT MUTANT - the caves' skirmisher: erratic bounds off to one side or
 		the other, a screech in a cone that hurts and slows, and a bite
 		(ServerScriptService.Creatures.BatMutant; its rig is
-		Shared.Enemies.CreatureRigs.BatMutant).
+		Shared.Enemies.VoxelRigs.BatMutant).
 	]]
 	BatMutant = {
 		asset = "BatMutant",
@@ -1759,7 +1546,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "BatMutant",
 
-		spawnBiomes = { "Desert" },
+		spawnBiomes = { "Caves", "MushroomGrotto", "GlacialRift", "MagmaDepths", Desert = "Night", Crimson = "Night" },
 		spawnWeight = 0.7,
 		packSize = NumberRange.new(1, 2),
 
@@ -1802,7 +1589,7 @@ EnemyConfig.Definitions = {
 		nearby hit half again as hard for a while; on its own it pecks and
 		flutters at you - once you have hit it: it is an animal, and
 		passive until provoked (ServerScriptService.Creatures.Rooster; its rig is
-		Shared.Enemies.CreatureRigs.Rooster). Fragile - kill it first.
+		Shared.Enemies.VoxelRigs.Rooster). Fragile - kill it first.
 	]]
 	Rooster = {
 		asset = "Rooster",
@@ -1815,6 +1602,7 @@ EnemyConfig.Definitions = {
 
 		spawnBiomes = { "Plains" },
 		spawnWeight = 0.6,
+		spawnTime = "Day",
 		packSize = NumberRange.new(1, 1),
 
 		speed = 9,
@@ -1866,7 +1654,7 @@ EnemyConfig.Definitions = {
 		-- An animal: it leaves you alone until you hit it.
 		passive = true,
 
-		spawnBiomes = { "Plains" },
+		spawnBiomes = { "Plains", "Snow" },
 		spawnWeight = 0.7,
 		packSize = NumberRange.new(2, 4),
 
@@ -1905,10 +1693,10 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		LIZARD WARRIOR - the Swamp's duellist: a two-blade combo in front, a
+		LIZARD WARRIOR - the Lakeland's duellist: a two-blade combo in front, a
 		tail lash for anyone at its back or flank, and a leaping strike
 		(ServerScriptService.Creatures.LizardWarrior; its rig is
-		Shared.Enemies.CreatureRigs.LizardWarrior).
+		Shared.Enemies.VoxelRigs.LizardWarrior).
 	]]
 	LizardWarrior = {
 		asset = "LizardWarrior",
@@ -1917,7 +1705,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "LizardWarrior",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.5,
 		packSize = NumberRange.new(1, 2),
 
@@ -1960,7 +1748,7 @@ EnemyConfig.Definitions = {
 		drinks, healing itself and dragging at you, until a blow knocks it
 		off; then it scuttles away and comes back
 		(ServerScriptService.Creatures.VampireDuck; its rig is
-		Shared.Enemies.CreatureRigs.VampireDuck). Not an animal you can leave
+		Shared.Enemies.VoxelRigs.VampireDuck). Not an animal you can leave
 		alone: it hunts.
 	]]
 	VampireDuck = {
@@ -1970,8 +1758,10 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "VampireDuck",
 
-		spawnBiomes = { "Crimson" },
+		spawnBiomes = { "Crimson", "Lakeland" },
 		spawnWeight = 0.6,
+		spawnTime = "Night",
+		stormWeight = 3,
 		packSize = NumberRange.new(1, 3),
 
 		speed = 6.5,
@@ -2012,7 +1802,7 @@ EnemyConfig.Definitions = {
 		SPOTTED DEMON - the Corruption's ambusher: all but invisible while it
 		stalks, it shows itself to pounce from range in a high leap that lands
 		on you, and rakes up close (ServerScriptService.Creatures.SpottedDemon;
-		its rig is Shared.Enemies.CreatureRigs.SpottedDemon).
+		its rig is Shared.Enemies.VoxelRigs.SpottedDemon).
 	]]
 	SpottedDemon = {
 		asset = "SpottedDemon",
@@ -2021,8 +1811,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "SpottedDemon",
 
-		spawnBiomes = { "Corruption" },
+		spawnBiomes = { "Corruption", Crimson = "Day" },
 		spawnWeight = 0.45,
+		spawnTime = "Night",
 		packSize = NumberRange.new(1, 1),
 
 		speed = 7,
@@ -2059,61 +1850,11 @@ EnemyConfig.Definitions = {
 		burstColor = Color3.fromRGB(110, 60, 70),
 	},
 
-	--[[
-		WEREWOLF LORD - the Snow's swordsman: a flat sweep that leaves you
-		bleeding, a long thrust, a leap, and below half health a howl after
-		which it fights enraged (ServerScriptService.Creatures.WerewolfLord;
-		its rig is Shared.Enemies.CreatureRigs.WerewolfLord).
-	]]
-	WerewolfLord = {
-		asset = "WerewolfLord",
-		displayName = "Werewolf Lord",
-		health = 130,
-		movement = "Hop",
-		trait = "WerewolfLord",
-
-		spawnBiomes = { "Snow" },
-		spawnWeight = 0.4,
-		packSize = NumberRange.new(1, 1),
-
-		speed = 7.5,
-		aggroRange = 55,
-		giveUpRange = 95,
-		despawnSeconds = 40,
-
-		contactRange = 3.2,
-		contactDamage = 5,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 40,
-		maxHopDistance = 7,
-		maxHopSpeed = 12,
-		groundedSeconds = 0.12,
-		windupSeconds = 0.1,
-
-		sizeVariance = 0.05,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 40,
-		lungeMaxDistance = 12,
-		lungeMaxSpeed = 17,
-		lungeWindup = 0.35,
-		lungeDamage = 10,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(90, 90, 100),
-	},
 
 	--[[
 		BEAGLE - a hound of the Plains, in packs, and an animal: passive until hurt,
 		then it barks the whole pack onto you and they bite (ServerScriptService.
-		Creatures.Beagle, on Creatures.Beast; rig Shared.Enemies.CreatureRigs.Beagle).
+		Creatures.Beagle, on Creatures.Beast; rig Shared.Enemies.VoxelRigs.Beagle).
 	]]
 	Beagle = {
 		asset = "Beagle",
@@ -2166,7 +1907,7 @@ EnemyConfig.Definitions = {
 		BEISA ORYX - a long-horned antelope of the Desert, and an animal: passive
 		until hurt, then the little herd gores from in front and kicks anyone who
 		gets behind (ServerScriptService.Creatures.BeisaOryx, on Creatures.Beast;
-		rig Shared.Enemies.CreatureRigs.BeisaOryx).
+		rig Shared.Enemies.VoxelRigs.BeisaOryx).
 	]]
 	BeisaOryx = {
 		asset = "BeisaOryx",
@@ -2216,21 +1957,21 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		BRONTO - the Swamp's long-necked giant, and an animal: passive until hurt,
+		BRONTO - the Lakeland's long-necked giant, and an animal: passive until hurt,
 		then a stomping quake around it, a tail sweep behind it and a bite from
 		the end of its neck (ServerScriptService.Creatures.Bronto, on
-		Creatures.Beast; rig Shared.Enemies.CreatureRigs.Bronto). Very tough.
+		Creatures.Beast; rig Shared.Enemies.VoxelRigs.Bronto). Very tough.
 	]]
 	Bronto = {
 		asset = "Bronto",
 		displayName = "Bronto",
-		health = 240,
+		health = 340,
 		movement = "Hop",
 		trait = "Bronto",
 		-- An animal: it leaves you alone until you hit it.
 		passive = true,
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.3,
 		packSize = NumberRange.new(1, 1),
 
@@ -2239,7 +1980,7 @@ EnemyConfig.Definitions = {
 		giveUpRange = 90,
 		despawnSeconds = 40,
 
-		contactRange = 3,
+		contactRange = 5,
 		contactDamage = 4,
 		contactInterval = 1.0,
 
@@ -2272,7 +2013,7 @@ EnemyConfig.Definitions = {
 		GREEN RAPTOR - the Desert's pack hunter: the pack circles you, hissing,
 		and darts in to bite one at a time, each running back out before the next
 		goes (ServerScriptService.Creatures.GreenRaptor; its rig is
-		Shared.Enemies.CreatureRigs.GreenRaptor).
+		Shared.Enemies.VoxelRigs.GreenRaptor).
 	]]
 	GreenRaptor = {
 		asset = "GreenRaptor",
@@ -2283,6 +2024,7 @@ EnemyConfig.Definitions = {
 
 		spawnBiomes = { "Desert" },
 		spawnWeight = 0.6,
+		stormWeight = 2,
 		packSize = NumberRange.new(2, 4),
 
 		speed = 9,
@@ -2319,59 +2061,9 @@ EnemyConfig.Definitions = {
 		burstColor = Color3.fromRGB(90,140,60),
 	},
 
-	--[[
-		CAT MONK - the Hallow's staff fighter: dodges a good share of the blows
-		struck at it while it is not attacking, jabs in flurries of three, and
-		trips you with a low spinning sweep (ServerScriptService.Creatures.CatMonk;
-		its rig is Shared.Enemies.CreatureRigs.CatMonk).
-	]]
-	CatMonk = {
-		asset = "CatMonk",
-		displayName = "Cat Monk",
-		health = 70,
-		movement = "Hop",
-		trait = "CatMonk",
-
-		spawnBiomes = { "Hallow" },
-		spawnWeight = 0.5,
-		packSize = NumberRange.new(1, 1),
-
-		speed = 8,
-		aggroRange = 50,
-		giveUpRange = 90,
-		despawnSeconds = 40,
-
-		contactRange = 3,
-		contactDamage = 4,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 36,
-		maxHopDistance = 6,
-		maxHopSpeed = 10,
-		groundedSeconds = 0.15,
-		windupSeconds = 0.1,
-
-		sizeVariance = 0.06,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 38,
-		lungeMaxDistance = 10,
-		lungeMaxSpeed = 15,
-		lungeWindup = 0.35,
-		lungeDamage = 5,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(120,80,44),
-	},
 
 	--[[
-		CANNON - an abandoned cannon on the Plains that still fires: it never
+		POSSESSED CANNON - an abandoned, possessed cannon on the Plains that still fires: it never
 		moves, turns on its carriage to bear on you and lobs exploding balls on a
 		high arc; inside its minimum range it cannot touch you
 		(ServerScriptService.Creatures.Cannon; its rig is
@@ -2379,13 +2071,13 @@ EnemyConfig.Definitions = {
 	]]
 	Cannon = {
 		asset = "Cannon",
-		displayName = "Cannon",
+		displayName = "Possessed Cannon",
 		health = 120,
 		movement = "Hop",
 		trait = "Cannon",
 
 		spawnBiomes = { "Plains" },
-		spawnWeight = 0.2,
+		spawnWeight = 0.15,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 1,
@@ -2426,7 +2118,7 @@ EnemyConfig.Definitions = {
 		PINKY DEMON - the Crimson's brute: a ground pound that sends shockwaves
 		rolling out across the ground - jump them - and a heavy punch up close
 		(ServerScriptService.Creatures.PinkyDemon; its rig is
-		Shared.Enemies.CreatureRigs.PinkyDemon). Very tough.
+		Shared.Enemies.VoxelRigs.PinkyDemon). Very tough.
 	]]
 	PinkyDemon = {
 		asset = "PinkyDemon",
@@ -2436,7 +2128,7 @@ EnemyConfig.Definitions = {
 		trait = "PinkyDemon",
 
 		spawnBiomes = { "Crimson" },
-		spawnWeight = 0.25,
+		spawnWeight = 0.35,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 5,
@@ -2474,20 +2166,21 @@ EnemyConfig.Definitions = {
 	},
 
 	--[[
-		HANDLESS NORG - the Corruption's maw: it breathes in and drags everyone
+		GULPMAW (id HandlessNorg) - the Corruption's maw: it breathes in and drags everyone
 		in front of it toward its mouth - walk away to break free - then chomps
 		(ServerScriptService.Creatures.HandlessNorg; its rig is
-		Shared.Enemies.CreatureRigs.HandlessNorg).
+		Shared.Enemies.VoxelRigs.HandlessNorg).
 	]]
 	HandlessNorg = {
 		asset = "HandlessNorg",
-		displayName = "Handless Norg",
+		displayName = "Gulpmaw",
 		health = 90,
 		movement = "Hop",
 		trait = "HandlessNorg",
 
 		spawnBiomes = { "Corruption" },
 		spawnWeight = 0.45,
+		spawnTime = "Day",
 		packSize = NumberRange.new(1, 1),
 
 		speed = 5.5,
@@ -2524,63 +2217,13 @@ EnemyConfig.Definitions = {
 		burstColor = Color3.fromRGB(130,60,110),
 	},
 
-	--[[
-		LEMURIAN WARRIOR - the Hallow's acrobat: it vaults clean over your head
-		and lands behind you slashing, and sweeps its blade flat across in front
-		(ServerScriptService.Creatures.LemurianWarrior; its rig is
-		Shared.Enemies.CreatureRigs.LemurianWarrior).
-	]]
-	LemurianWarrior = {
-		asset = "LemurianWarrior",
-		displayName = "Lemurian Warrior",
-		health = 70,
-		movement = "Hop",
-		trait = "LemurianWarrior",
-
-		spawnBiomes = { "Hallow" },
-		spawnWeight = 0.5,
-		packSize = NumberRange.new(1, 1),
-
-		speed = 8.5,
-		aggroRange = 50,
-		giveUpRange = 90,
-		despawnSeconds = 40,
-
-		contactRange = 3,
-		contactDamage = 4,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 36,
-		maxHopDistance = 6,
-		maxHopSpeed = 10,
-		groundedSeconds = 0.15,
-		windupSeconds = 0.1,
-
-		sizeVariance = 0.06,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 38,
-		lungeMaxDistance = 10,
-		lungeMaxSpeed = 15,
-		lungeWindup = 0.35,
-		lungeDamage = 6,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(200,200,200),
-	},
 
 	--[[
 		AXE GOLEM - the Desert's wooden whirlwind: it spins with both pole-axes
 		laid out, whirling toward you, then stops dizzy - the opening - and up close
 		brings both poles over and down in a double chop
 		(ServerScriptService.Creatures.AxeGolem; its rig is
-		Shared.Enemies.CreatureRigs.AxeGolem).
+		Shared.Enemies.VoxelRigs.AxeGolem).
 	]]
 	AxeGolem = {
 		asset = "AxeGolem",
@@ -2591,6 +2234,7 @@ EnemyConfig.Definitions = {
 
 		spawnBiomes = { "Desert" },
 		spawnWeight = 0.4,
+		spawnTime = "Night",
 		packSize = NumberRange.new(1, 1),
 
 		speed = 5.5,
@@ -2627,53 +2271,6 @@ EnemyConfig.Definitions = {
 		burstColor = Color3.fromRGB(128,104,88),
 	},
 
-	--[[
-		The magician's smoke-and-mirrors copy. Conjured by the real one only
-		(no spawnBiomes, not in Order), the same model, name and size so it
-		cannot be told apart, but harmless: no contact damage, its bolts do
-		nothing, and any blow pops it (the trait's `guard`). No drops.
-	]]
-	CatMagicianDecoy = {
-		asset = "CatMagician",
-		displayName = "Black Cat Magician",
-		health = 60,
-		movement = "Hop",
-		trait = "CatMagician",
-		decoy = true,
-
-		speed = 7,
-		aggroRange = 50,
-		giveUpRange = 90,
-		despawnSeconds = 40,
-
-		contactRange = 3,
-		contactDamage = 0,
-		contactInterval = 1.0,
-
-		gravity = 120,
-		jumpPower = 36,
-		maxHopDistance = 6,
-		maxHopSpeed = 10,
-		groundedSeconds = 0.15,
-		windupSeconds = 0.1,
-
-		sizeVariance = 0,
-
-		stepUpBlocks = 1,
-		scanUpBlocks = 2,
-		scanDownBlocks = 8,
-
-		lungeRange = 0,
-		lungeJumpPower = 36,
-		lungeMaxDistance = 6,
-		lungeMaxSpeed = 10,
-		lungeWindup = 0.5,
-		lungeDamage = 0,
-		lungeCooldown = 99,
-
-		hitFlash = "Highlight",
-		burstColor = Color3.fromRGB(60, 70, 120),
-	},
 
 	--[[
 		THE RAINBOW SLIME - the Hallow's rare giant. A slime in every way that
@@ -2696,8 +2293,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "RainbowSlime",
 
-		spawnBiomes = { "Hallow" },
+		spawnBiomes = { "Hallow", "PrismaticGeode" },
 		spawnWeight = 0.025,
+		stormWeight = 8,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 10,
@@ -2750,6 +2348,7 @@ EnemyConfig.Definitions = {
 
 		spawnBiomes = { "Corruption" },
 		spawnWeight = 0.12,
+		stormWeight = 3,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 6,
@@ -2899,7 +2498,8 @@ EnemyConfig.Definitions = {
 		trait = "MoonmothMatriarch",
 
 		spawnBiomes = { "Hallow" },
-		spawnWeight = 0.12,
+		spawnWeight = 0.2,
+		spawnTime = "Night",
 		packSize = NumberRange.new(1, 1),
 
 		speed = 7,
@@ -2948,7 +2548,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Sporeking",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "MushroomGrotto" },
 		spawnWeight = 0.12,
 		packSize = NumberRange.new(1, 1),
 
@@ -2998,8 +2598,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "RimewyrmDrake",
 
-		spawnBiomes = { "Snow" },
+		spawnBiomes = { "GlacialRift", Snow = "Storm" },
 		spawnWeight = 0.12,
+		stormWeight = 5,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 7,
@@ -3048,8 +2649,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "AbyssalKraken",
 
-		spawnBiomes = { "Swamp" },
+		spawnBiomes = { "Lakeland" },
 		spawnWeight = 0.12,
+		stormWeight = 4,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 5.5,
@@ -3098,7 +2700,7 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Shardstinger",
 
-		spawnBiomes = { "Hallow" },
+		spawnBiomes = { "PrismaticGeode", "Snow" },
 		spawnWeight = 0.12,
 		packSize = NumberRange.new(1, 1),
 
@@ -3148,8 +2750,9 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "Gloomrider",
 
-		spawnBiomes = { "Crimson" },
+		spawnBiomes = { "Crimson", "Corruption" },
 		spawnWeight = 0.12,
+		stormWeight = 3,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 9,
@@ -3198,8 +2801,8 @@ EnemyConfig.Definitions = {
 		movement = "Hop",
 		trait = "TempestDjinn",
 
-		spawnBiomes = { "Desert" },
-		spawnWeight = 0.12,
+		spawnBiomes = { Desert = "Storm" },
+		spawnWeight = 0.6,
 		packSize = NumberRange.new(1, 1),
 
 		speed = 7,
@@ -3235,6 +2838,3102 @@ EnemyConfig.Definitions = {
 		hitFlash = "Highlight",
 		burstColor = Color3.fromRGB(110, 170, 240),
 	},
+	--[[
+		GOREHOUND - a skinless pack hound of the Crimson: a bleeding bite, a leaping pounce and a howl that makes the pack hit harder.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.Gorehound, fighting through
+		ServerScriptService.Creatures.Gorehound (on Creatures.VoxelMoves).
+	]]
+	Gorehound = {
+		asset = "Gorehound",
+		displayName = "Gorehound",
+		health = 60,
+		movement = "Hop",
+		trait = "Gorehound",
+
+		spawnBiomes = { "Crimson" },
+		spawnWeight = 0.8,
+		stormWeight = 1.5,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 13,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 48,
+		lungeMaxDistance = 16,
+		lungeMaxSpeed = 28,
+		lungeWindup = 0.35,
+		lungeDamage = 10,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 70, 70),
+	},
+
+	--[[
+		CRIMSON THRALL - a hooded husk with whip tendrils for arms: a cracking lash, a hook that reels you in to be bitten, and a frenzy of cracks.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.CrimsonThrall, fighting through
+		ServerScriptService.Creatures.CrimsonThrall (on Creatures.VoxelMoves).
+	]]
+	CrimsonThrall = {
+		asset = "CrimsonThrall",
+		displayName = "Crimson Thrall",
+		health = 80,
+		movement = "Hop",
+		trait = "CrimsonThrall",
+
+		spawnBiomes = { "Crimson" },
+		spawnWeight = 0.6,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 8,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 80, 90),
+	},
+
+	--[[
+		HEARTBEAST - a rare flesh golem with a burning heart in its open chest: an overhead fist slam, a backhand, and a heart pulse that heals the Crimson round it. Comes out more in blood rain.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.Heartbeast, fighting through
+		ServerScriptService.Creatures.Heartbeast (on Creatures.VoxelMoves).
+	]]
+	Heartbeast = {
+		asset = "Heartbeast",
+		displayName = "Heartbeast",
+		health = 300,
+		movement = "Hop",
+		trait = "Heartbeast",
+
+		spawnBiomes = { "Crimson" },
+		spawnWeight = 0.15,
+		stormWeight = 3,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 9,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 9,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 60, 80),
+	},
+
+	--[[
+		RIMEBACK YETI - a shaggy Tundra ape: it lobs snow boulders, pounds its chest and slams up a ring of ice spikes, and rakes up close.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.RimebackYeti, fighting through
+		ServerScriptService.Creatures.RimebackYeti (on Creatures.VoxelMoves).
+	]]
+	RimebackYeti = {
+		asset = "RimebackYeti",
+		displayName = "Rimeback Yeti",
+		health = 150,
+		movement = "Hop",
+		trait = "RimebackYeti",
+
+		spawnBiomes = { "Snow", GlacialRift = { weight = 0.3 } },
+		spawnWeight = 0.5,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 8,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 240, 255),
+	},
+
+	--[[
+		BLIZZARD WRAITH - a hovering snow spirit that only walks in a Tundra blizzard: ice spears, a freezing gust, and a blink to your back.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.BlizzardWraith, fighting through
+		ServerScriptService.Creatures.BlizzardWraith (on Creatures.VoxelMoves).
+	]]
+	BlizzardWraith = {
+		asset = "BlizzardWraith",
+		displayName = "Blizzard Wraith",
+		health = 85,
+		movement = "Hop",
+		trait = "BlizzardWraith",
+
+		spawnBiomes = { Snow = "Storm" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(170, 230, 255),
+	},
+
+	--[[
+		BILE TOAD - a bloated Corruption toad: spit that leaves a burning pool, a tongue that reels you in, and a belly-flop. More of them in blight rain.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.BileToad, fighting through
+		ServerScriptService.Creatures.BileToad (on Creatures.VoxelMoves).
+	]]
+	BileToad = {
+		asset = "BileToad",
+		displayName = "Bile Toad",
+		health = 55,
+		movement = "Hop",
+		trait = "BileToad",
+
+		spawnBiomes = { "Corruption" },
+		spawnWeight = 0.7,
+		stormWeight = 2,
+		packSize = NumberRange.new(1, 3),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 6,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(170, 255, 70),
+	},
+
+	--[[
+		BLIGHT CULTIST - a masked Corruption caster that keeps its distance: curse bolts, a marked eruption under your feet, and zombie rats raised at its side.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.BlightCultist, fighting through
+		ServerScriptService.Creatures.BlightCultist (on Creatures.VoxelMoves).
+	]]
+	BlightCultist = {
+		asset = "BlightCultist",
+		displayName = "Blight Cultist",
+		health = 70,
+		movement = "Hop",
+		trait = "BlightCultist",
+
+		spawnBiomes = { "Corruption" },
+		spawnWeight = 0.5,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 8,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 5,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 5,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 100, 255),
+	},
+
+	--[[
+		STARHORN UNICORN - the Hallow's horse, out by day: a horn charge trailing rainbow, a rearing prism stomp, and stars thrown from the horn.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.StarhornUnicorn, fighting through
+		ServerScriptService.Creatures.StarhornUnicorn (on Creatures.VoxelMoves).
+	]]
+	StarhornUnicorn = {
+		asset = "StarhornUnicorn",
+		displayName = "Starhorn Unicorn",
+		health = 140,
+		movement = "Hop",
+		trait = "StarhornUnicorn",
+
+		spawnBiomes = { "Hallow" },
+		spawnWeight = 0.45,
+		spawnTime = "Day",
+		packSize = NumberRange.new(1, 2),
+
+		speed = 11,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 8,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 200, 245),
+	},
+
+	--[[
+		VOLTAIL EEL - a storm eel that only crawls out of the lakes when it rains: a shocking bite, a ring of lightning, and the storm called down onto you.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.VoltailEel, fighting through
+		ServerScriptService.Creatures.VoltailEel (on Creatures.VoxelMoves).
+	]]
+	VoltailEel = {
+		asset = "VoltailEel",
+		displayName = "Voltail Eel",
+		health = 110,
+		movement = "Hop",
+		trait = "VoltailEel",
+
+		spawnBiomes = { Lakeland = "Storm" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 10,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 8,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 240, 90),
+	},
+
+	--[[
+		ROCKJAW MOLE - a giant cave mole: it tunnels under you and erupts, rakes with its shovel claws, and flings rocks.
+		A voxel creature (assets/voxel-enemies): rigged and animated by
+		Shared.Enemies.VoxelRigs.RockjawMole, fighting through
+		ServerScriptService.Creatures.RockjawMole (on Creatures.VoxelMoves).
+	]]
+	RockjawMole = {
+		asset = "RockjawMole",
+		displayName = "Rockjaw Mole",
+		health = 130,
+		movement = "Hop",
+		trait = "RockjawMole",
+
+		spawnBiomes = { "Caves", LushHollow = { weight = 0.4 } },
+		spawnWeight = 0.5,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 170, 120),
+	},
+
+	--[[
+		SHROOMLING - a walking glowcap of the Glowshroom Grotto: a cap headbutt and a puff of poison spores.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Shroomling, fighting through
+		ServerScriptService.Creatures.Shroomling (on Creatures.VoxelMoves builders).
+	]]
+	Shroomling = {
+		asset = "Shroomling",
+		displayName = "Shroomling",
+		health = 45,
+		movement = "Hop",
+		trait = "Shroomling",
+
+		spawnBiomes = { "MushroomGrotto" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 5,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 5,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(120, 210, 255),
+	},
+
+	--[[
+		MAGMA SALAMANDER - a lava lizard: fire breath, a tail whip, and spat magma that leaves a burning pool.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.MagmaSalamander, fighting through
+		ServerScriptService.Creatures.MagmaSalamander (on Creatures.VoxelMoves builders).
+	]]
+	MagmaSalamander = {
+		asset = "MagmaSalamander",
+		displayName = "Magma Salamander",
+		health = 120,
+		movement = "Hop",
+		trait = "MagmaSalamander",
+
+		spawnBiomes = { "MagmaDepths" },
+		spawnWeight = 0.7,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 8,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 8,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 140, 40),
+	},
+
+	--[[
+		EMBER IMP - a small winged imp that hangs back throwing fireballs and hops in to claw.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.EmberImp, fighting through
+		ServerScriptService.Creatures.EmberImp (on Creatures.VoxelMoves builders).
+	]]
+	EmberImp = {
+		asset = "EmberImp",
+		displayName = "Ember Imp",
+		health = 45,
+		movement = "Hop",
+		trait = "EmberImp",
+
+		spawnBiomes = { "MagmaDepths" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 10,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 5,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 5,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 120, 50),
+	},
+
+	--[[
+		GEODE GOLEM - a crystal-cored stone golem: a slam that erupts crystals, a thrown crystal shard, a punch.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.GeodeGolem, fighting through
+		ServerScriptService.Creatures.GeodeGolem (on Creatures.VoxelMoves builders).
+	]]
+	GeodeGolem = {
+		asset = "GeodeGolem",
+		displayName = "Geode Golem",
+		health = 220,
+		movement = "Hop",
+		trait = "GeodeGolem",
+
+		spawnBiomes = { "PrismaticGeode" },
+		spawnWeight = 0.7,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 9,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 9,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 140, 255),
+	},
+
+	--[[
+		PRISM BEETLE - a crystal-shelled beetle: a rolling charge, a horn toss and a shell flash.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.PrismBeetle, fighting through
+		ServerScriptService.Creatures.PrismBeetle (on Creatures.VoxelMoves builders).
+	]]
+	PrismBeetle = {
+		asset = "PrismBeetle",
+		displayName = "Prism Beetle",
+		health = 70,
+		movement = "Hop",
+		trait = "PrismBeetle",
+
+		spawnBiomes = { "PrismaticGeode" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 6,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(220, 180, 255),
+	},
+
+	--[[
+		ASTRAL STALKER - a starry panther of Starfall Hollow: it blinks behind you, pounces, and bursts stars.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.AstralStalker, fighting through
+		ServerScriptService.Creatures.AstralStalker (on Creatures.VoxelMoves builders).
+	]]
+	AstralStalker = {
+		asset = "AstralStalker",
+		displayName = "Astral Stalker",
+		health = 120,
+		movement = "Hop",
+		trait = "AstralStalker",
+
+		spawnBiomes = { "StarfallHollow" },
+		spawnWeight = 1,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 12,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 48,
+		lungeMaxDistance = 16,
+		lungeMaxSpeed = 28,
+		lungeWindup = 0.35,
+		lungeDamage = 10,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(150, 160, 255),
+	},
+
+	--[[
+		STARSEER - the rare one-eyed watcher of Starfall Hollow: called meteors, an eye beam, and a gravity well.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Starseer, fighting through
+		ServerScriptService.Creatures.Starseer (on Creatures.VoxelMoves builders).
+	]]
+	Starseer = {
+		asset = "Starseer",
+		displayName = "Starseer",
+		health = 280,
+		movement = "Hop",
+		trait = "Starseer",
+
+		spawnBiomes = { "StarfallHollow" },
+		spawnWeight = 0.15,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 6,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 240, 180),
+	},
+
+	--[[
+		VINE LURKER - a carnivorous flytrap on roots: a snapping trap, a thorned vine that reels you in, spat thorns.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.VineLurker, fighting through
+		ServerScriptService.Creatures.VineLurker (on Creatures.VoxelMoves builders).
+	]]
+	VineLurker = {
+		asset = "VineLurker",
+		displayName = "Vine Lurker",
+		health = 90,
+		movement = "Hop",
+		trait = "VineLurker",
+
+		spawnBiomes = { "LushHollow" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 3,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 6,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(120, 220, 100),
+	},
+
+	--[[
+		MOSS TORTOISE - a huge slow tortoise: a shell spin (hard to hurt while spinning), a stomp, a bite.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.MossTortoise, fighting through
+		ServerScriptService.Creatures.MossTortoise (on Creatures.VoxelMoves builders).
+	]]
+	MossTortoise = {
+		asset = "MossTortoise",
+		displayName = "Moss Tortoise",
+		health = 200,
+		movement = "Hop",
+		trait = "MossTortoise",
+
+		spawnBiomes = { "LushHollow" },
+		spawnWeight = 0.4,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 4,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 8,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(140, 210, 110),
+	},
+
+	--[[
+		GLACIER CRAB - an ice-shelled crab: a claw pinch, a freezing spray and an ice-spike slam.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.GlacierCrab, fighting through
+		ServerScriptService.Creatures.GlacierCrab (on Creatures.VoxelMoves builders).
+	]]
+	GlacierCrab = {
+		asset = "GlacierCrab",
+		displayName = "Glacier Crab",
+		health = 100,
+		movement = "Hop",
+		trait = "GlacierCrab",
+
+		spawnBiomes = { "GlacialRift" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(180, 230, 255),
+	},
+
+	--[[
+		LANTERN ANGLER - a cave angler on stubby legs: a dazzling lure flash, a huge bite and a leaping lunge.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.LanternAngler, fighting through
+		ServerScriptService.Creatures.LanternAngler (on Creatures.VoxelMoves builders).
+	]]
+	LanternAngler = {
+		asset = "LanternAngler",
+		displayName = "Lantern Angler",
+		health = 80,
+		movement = "Hop",
+		trait = "LanternAngler",
+
+		spawnBiomes = { "Caves", MushroomGrotto = { weight = 0.3 } },
+		spawnWeight = 0.6,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 48,
+		lungeMaxDistance = 16,
+		lungeMaxSpeed = 28,
+		lungeWindup = 0.35,
+		lungeDamage = 9,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 240, 160),
+	},
+
+	--[[
+		SCARECROW - walks the Plains at night: a reaping sickle, a flock of crows, a burning straw flare.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Scarecrow, fighting through
+		ServerScriptService.Creatures.Scarecrow (on Creatures.VoxelMoves builders).
+	]]
+	Scarecrow = {
+		asset = "Scarecrow",
+		displayName = "Scarecrow",
+		health = 90,
+		movement = "Hop",
+		trait = "Scarecrow",
+
+		spawnBiomes = { Plains = "Night" },
+		spawnWeight = 0.5,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 170, 60),
+	},
+
+	--[[
+		GOBLIN - wiry Plains goblins that roam in packs by day, a Goblin Bomber and sometimes a Goblin Ogre with them, and guard goblin camps.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.Goblin.
+	]]
+	Goblin = {
+		asset = "Goblin",
+		displayName = "Goblin",
+		health = 40,
+		movement = "Hop",
+		trait = "Goblin",
+
+		spawnBiomes = { Plains = "Day" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(3, 5),
+		escort = { { name = "GoblinBomber", chance = 0.6 }, { name = "GoblinOgre", chance = 0.3 } },
+
+		speed = 10,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3.5,
+		contactDamage = 4,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.08,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 5,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 120, 60),
+	},
+
+	--[[
+		GOBLIN BOMBER - the goblin pack's thrower, lobbing lit bombs from a distance. Comes with goblin packs and camps only.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.GoblinBomber.
+	]]
+	GoblinBomber = {
+		asset = "GoblinBomber",
+		displayName = "Goblin Bomber",
+		health = 32,
+		movement = "Hop",
+		trait = "GoblinBomber",
+
+		-- Never alone: it comes with a pack (EnemyConfig `escort`) or guards a camp.
+		packSize = NumberRange.new(1, 1),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3.5,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.08,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 4,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 150, 60),
+	},
+
+	--[[
+		GOBLIN OGRE - the brute that lumbers along with a goblin pack, and the boss of a goblin camp: club smash, sweep and a slowing stomp.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.GoblinOgre.
+	]]
+	GoblinOgre = {
+		asset = "GoblinOgre",
+		displayName = "Goblin Ogre",
+		health = 320,
+		movement = "Hop",
+		trait = "GoblinOgre",
+
+		-- Never alone: it comes with a pack (EnemyConfig `escort`) or guards a camp.
+		packSize = NumberRange.new(1, 1),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.05,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 12,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(170, 160, 120),
+	},
+
+	--[[
+		MUDMASK - stocky masked tribesmen of the Lakeland and Plains in bands, sometimes with a Mudmask Brute, guarding their villages: spear thrust and a leaping stab.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.Mudmask.
+	]]
+	Mudmask = {
+		asset = "Mudmask",
+		displayName = "Mudmask",
+		health = 45,
+		movement = "Hop",
+		trait = "Mudmask",
+
+		spawnBiomes = { "Lakeland", Plains = { time = "Day", weight = 0.5 } },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(3, 4),
+		escort = { { name = "MudmaskBrute", chance = 0.3 } },
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4.5,
+		contactDamage = 4,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.08,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 5,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(226, 120, 46),
+	},
+
+	--[[
+		MUDMASK BRUTE - the big one that leads a Mudmask band and guards their villages: maul slam, swing and a shoulder charge.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.MudmaskBrute.
+	]]
+	MudmaskBrute = {
+		asset = "MudmaskBrute",
+		displayName = "Mudmask Brute",
+		health = 300,
+		movement = "Hop",
+		trait = "MudmaskBrute",
+
+		-- Never alone: it comes with a pack (EnemyConfig `escort`) or guards a camp.
+		packSize = NumberRange.new(1, 1),
+
+		speed = 6.5,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.05,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 12,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(176, 120, 70),
+	},
+
+	--[[
+		ZOMBIE - the restless dead of the Plains at night, shambling in twos and threes: a raking claw and a bite that bleeds.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.Zombie.
+	]]
+	Zombie = {
+		asset = "Zombie",
+		displayName = "Zombie",
+		health = 70,
+		movement = "Hop",
+		trait = "Zombie",
+
+		spawnBiomes = { Plains = "Night", Lakeland = { time = "Night", weight = 0.5 } },
+		spawnWeight = 1,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 5.5,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3.5,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.08,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(120, 150, 100),
+	},
+
+	--[[
+		FROZEN ZOMBIE - the dead of the Snow at night: claws and a bite that chill and slow you.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.FrozenZombie.
+	]]
+	FrozenZombie = {
+		asset = "FrozenZombie",
+		displayName = "Frozen Zombie",
+		health = 80,
+		movement = "Hop",
+		trait = "FrozenZombie",
+
+		spawnBiomes = { Snow = "Night" },
+		spawnWeight = 1,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 5.5,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3.5,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.08,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(160, 200, 230),
+	},
+
+	--[[
+		HUSK - the dead of the Desert at night, dried in the sun: claws and a festering bite.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.Husk.
+	]]
+	Husk = {
+		asset = "Husk",
+		displayName = "Husk",
+		health = 75,
+		movement = "Hop",
+		trait = "Husk",
+
+		spawnBiomes = { Desert = "Night" },
+		spawnWeight = 1,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3.5,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.08,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 170, 120),
+	},
+
+	--[[
+		SKELETON ARCHER - walks the Plains (and the Snow and Desert) at night, keeping its distance and loosing arrows.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.SkeletonArcher.
+	]]
+	SkeletonArcher = {
+		asset = "SkeletonArcher",
+		displayName = "Skeleton Archer",
+		health = 55,
+		movement = "Hop",
+		trait = "SkeletonArcher",
+
+		spawnBiomes = { Plains = "Night", Snow = { time = "Night", weight = 0.4 }, Desert = { time = "Night", weight = 0.4 } },
+		spawnWeight = 0.7,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 7.5,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3.5,
+		contactDamage = 5,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 6,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(230, 222, 198),
+	},
+
+	--[[
+		SKELETON WARRIOR - a sword and a round shield on the Plains at night (blows from in front glance off the shield), often with an archer behind it.
+		A voxel creature (assets/voxel-enemies, overworld set 2026-11-24): a
+		solid-mesh rig animated by Shared.Enemies.VoxelRigs (see its trait for
+		which), fighting through ServerScriptService.Creatures.SkeletonWarrior.
+	]]
+	SkeletonWarrior = {
+		asset = "SkeletonWarrior",
+		displayName = "Skeleton Warrior",
+		health = 80,
+		movement = "Hop",
+		trait = "SkeletonWarrior",
+
+		spawnBiomes = { Plains = "Night" },
+		spawnWeight = 0.6,
+		packSize = NumberRange.new(1, 2),
+		escort = { { name = "SkeletonArcher", chance = 0.5 } },
+
+		speed = 7.5,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3.5,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 40,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 40,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(230, 222, 198),
+	},
+
+	--[[
+		THORNBACK BOAR - a bristly Plains boar, harmless until hit: then a tusk charge and a toss.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.ThornbackBoar, fighting through
+		ServerScriptService.Creatures.ThornbackBoar (on Creatures.VoxelMoves builders).
+	]]
+	ThornbackBoar = {
+		asset = "ThornbackBoar",
+		displayName = "Thornback Boar",
+		health = 90,
+		movement = "Hop",
+		trait = "ThornbackBoar",
+		-- An animal: it leaves you alone until you hit it.
+		passive = true,
+
+		spawnBiomes = { "Plains" },
+		spawnWeight = 0.5,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 10,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 6,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 150, 110),
+	},
+
+	--[[
+		DUNE MUMMY - walks the Desert at night: a bandage that wraps and drags you, a cursed breath, a two-fist slam.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.DuneMummy, fighting through
+		ServerScriptService.Creatures.DuneMummy (on Creatures.VoxelMoves builders).
+	]]
+	DuneMummy = {
+		asset = "DuneMummy",
+		displayName = "Dune Mummy",
+		health = 100,
+		movement = "Hop",
+		trait = "DuneMummy",
+
+		spawnBiomes = { Desert = "Night" },
+		spawnWeight = 0.7,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(140, 255, 150),
+	},
+
+	--[[
+		SCARAB BEETLE - golden desert scarabs in small swarms by day: a rolling charge and a pinch.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.ScarabBeetle, fighting through
+		ServerScriptService.Creatures.ScarabBeetle (on Creatures.VoxelMoves builders).
+	]]
+	ScarabBeetle = {
+		asset = "ScarabBeetle",
+		displayName = "Scarab Beetle",
+		health = 40,
+		movement = "Hop",
+		trait = "ScarabBeetle",
+
+		spawnBiomes = { Desert = "Day" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 5,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 5,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 210, 90),
+	},
+
+	--[[
+		SAND WYRM - a giant worm that only surfaces in a sandstorm: it burrows and erupts beneath you, strikes, and sprays sand.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.SandWyrm, fighting through
+		ServerScriptService.Creatures.SandWyrm (on Creatures.VoxelMoves builders).
+	]]
+	SandWyrm = {
+		asset = "SandWyrm",
+		displayName = "Sand Wyrm",
+		health = 160,
+		movement = "Hop",
+		trait = "SandWyrm",
+
+		spawnBiomes = { Desert = "Storm" },
+		spawnWeight = 0.7,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 7,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 9,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 9,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(230, 190, 120),
+	},
+
+	--[[
+		FROSTFANG WOLF - pale Tundra wolves that hunt in packs at night: a chilling bite, a pounce, and a howl that calls the pack.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.FrostfangWolf, fighting through
+		ServerScriptService.Creatures.FrostfangWolf (on Creatures.VoxelMoves builders).
+	]]
+	FrostfangWolf = {
+		asset = "FrostfangWolf",
+		displayName = "Frostfang Wolf",
+		health = 55,
+		movement = "Hop",
+		trait = "FrostfangWolf",
+
+		spawnBiomes = { Snow = "Night" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(2, 4),
+
+		speed = 13,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 48,
+		lungeMaxDistance = 16,
+		lungeMaxSpeed = 28,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(170, 230, 255),
+	},
+
+	--[[
+		WOOLLY TUSKER - a young mammoth that grazes in herds and only fights back: a tusk charge and a stomp.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.WoollyTusker, fighting through
+		ServerScriptService.Creatures.WoollyTusker (on Creatures.VoxelMoves builders).
+	]]
+	WoollyTusker = {
+		asset = "WoollyTusker",
+		displayName = "Woolly Tusker",
+		health = 160,
+		movement = "Hop",
+		trait = "WoollyTusker",
+		-- An animal: it leaves you alone until you hit it.
+		passive = true,
+
+		spawnBiomes = { "Snow" },
+		spawnWeight = 0.5,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 8,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 8,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(170, 130, 90),
+	},
+
+	--[[
+		LUMEN OWL - a glowing owl of the Hallow night: feather volleys, a talon dive and a dazzling flash.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.LumenOwl, fighting through
+		ServerScriptService.Creatures.LumenOwl (on Creatures.VoxelMoves builders).
+	]]
+	LumenOwl = {
+		asset = "LumenOwl",
+		displayName = "Lumen Owl",
+		health = 70,
+		movement = "Hop",
+		trait = "LumenOwl",
+
+		spawnBiomes = { Hallow = "Night" },
+		spawnWeight = 0.6,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 10,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 6,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 6,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 230, 150),
+	},
+
+	--[[
+		ROT CENTIPEDE - a long plated centipede of the Corruption: a poisoning bite, a body whip and spat bile.
+		A voxel creature (assets/voxel-enemies, second batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.RotCentipede, fighting through
+		ServerScriptService.Creatures.RotCentipede (on Creatures.VoxelMoves builders).
+	]]
+	RotCentipede = {
+		asset = "RotCentipede",
+		displayName = "Rot Centipede",
+		health = 90,
+		movement = "Hop",
+		trait = "RotCentipede",
+
+		spawnBiomes = { "Corruption" },
+		spawnWeight = 0.6,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 10,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 4,
+		contactDamage = 7,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 7,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(180, 255, 90),
+	},
+
+	--[[
+		ANCIENT TREANT - a rare walking oak of the Plains (now and then the Lush Hollow): roots that burst up along the ground, a branch sweep, lobbed acorns and a stomp.
+		A big, rare voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.AncientTreant, fighting through
+		ServerScriptService.Creatures.AncientTreant (on Creatures.VoxelMoves builders).
+	]]
+	AncientTreant = {
+		asset = "AncientTreant",
+		displayName = "Ancient Treant",
+		health = 500,
+		movement = "Hop",
+		trait = "AncientTreant",
+
+		spawnBiomes = { "Plains", LushHollow = { weight = 0.1 } },
+		spawnWeight = 0.08,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 10,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 10,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(120, 220, 100),
+	},
+
+
+	--[[
+		SAND SPHINX - a rare sandstone sphinx of the Desert: a paw rake, an eye beam that slows, a pounce and a roar that raises a sand vortex.
+		A big, rare voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.SandSphinx, fighting through
+		ServerScriptService.Creatures.SandSphinx (on Creatures.VoxelMoves builders).
+	]]
+	SandSphinx = {
+		asset = "SandSphinx",
+		displayName = "Sand Sphinx",
+		health = 420,
+		movement = "Hop",
+		trait = "SandSphinx",
+
+		spawnBiomes = { "Desert" },
+		spawnWeight = 0.08,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 9,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 9,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(240, 210, 140),
+	},
+
+
+	--[[
+		FROST TITAN - a rare giant of the Tundra, out more in a blizzard: a club smash that sends an ice wave, called icicle hail, a freezing breath and a stomp.
+		A big, rare voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.FrostTitan, fighting through
+		ServerScriptService.Creatures.FrostTitan (on Creatures.VoxelMoves builders).
+	]]
+	FrostTitan = {
+		asset = "FrostTitan",
+		displayName = "Frost Titan",
+		health = 450,
+		movement = "Hop",
+		trait = "FrostTitan",
+
+		spawnBiomes = { "Snow" },
+		spawnWeight = 0.07,
+		stormWeight = 3,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 10,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 10,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(170, 230, 255),
+	},
+
+
+	--[[
+		SERAPH - a rare winged knight of the Hallow: a spear thrust, a thrown javelin of light, judgement pillars on everyone near and a wing gust.
+		A big, rare voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Seraph, fighting through
+		ServerScriptService.Creatures.Seraph (on Creatures.VoxelMoves builders).
+	]]
+	Seraph = {
+		asset = "Seraph",
+		displayName = "Seraph",
+		health = 380,
+		movement = "Hop",
+		trait = "Seraph",
+
+		spawnBiomes = { "Hallow" },
+		spawnWeight = 0.08,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 8,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 8,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 8,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 240, 180),
+	},
+
+
+	--[[
+		MIRE HYDRA - a rare three-headed hydra of the lakes, out more in the rain: three bites, venom spat and rained down in pools, a spinning tail sweep.
+		A big, rare voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.MireHydra, fighting through
+		ServerScriptService.Creatures.MireHydra (on Creatures.VoxelMoves builders).
+	]]
+	MireHydra = {
+		asset = "MireHydra",
+		displayName = "Mire Hydra",
+		health = 480,
+		movement = "Hop",
+		trait = "MireHydra",
+
+		spawnBiomes = { "Lakeland" },
+		spawnWeight = 0.08,
+		stormWeight = 2,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 9,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 9,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(120, 220, 140),
+	},
+
+
+	--[[
+		CAVE TROLL - a rare hulking troll of the caves: a club smash, a thrown boulder, a ground pound that brings rubble down, a backhand.
+		A big, rare voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.CaveTroll, fighting through
+		ServerScriptService.Creatures.CaveTroll (on Creatures.VoxelMoves builders).
+	]]
+	CaveTroll = {
+		asset = "CaveTroll",
+		displayName = "Cave Troll",
+		health = 550,
+		movement = "Hop",
+		trait = "CaveTroll",
+
+		spawnBiomes = { "Caves", MushroomGrotto = { weight = 0.08 } },
+		spawnWeight = 0.09,
+		packSize = NumberRange.new(1, 1),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 6,
+		contactDamage = 11,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 11,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(170, 180, 140),
+	},
+
+
+	--[[
+		MEADOW HARE - a shy Plains hare that bolts from you; hit it and it boxes back.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.MeadowHare, fighting through
+		ServerScriptService.Creatures.MeadowHare (on Creatures.VoxelMoves builders).
+	]]
+	MeadowHare = {
+		asset = "MeadowHare",
+		displayName = "Meadow Hare",
+		health = 18,
+		movement = "Hop",
+		trait = "MeadowHare",
+		-- An animal: it leaves you alone until you hit it.
+		passive = true,
+
+		spawnBiomes = { "Plains" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(1, 3),
+
+		speed = 12,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 2,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 2,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 160, 120),
+	},
+
+
+	--[[
+		BUMBLEBEE - fat bumblebees drifting over the Plains by day; leave them be, or they sting.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Bumblebee, fighting through
+		ServerScriptService.Creatures.Bumblebee (on Creatures.VoxelMoves builders).
+	]]
+	Bumblebee = {
+		asset = "Bumblebee",
+		displayName = "Bumblebee",
+		health = 22,
+		movement = "Hop",
+		trait = "Bumblebee",
+		-- An animal: it leaves you alone until you hit it.
+		passive = true,
+
+		spawnBiomes = { Plains = "Day" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 3,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 210, 80),
+	},
+
+
+	--[[
+		BOG FROG - squat lake frogs, out more in the rain: a tongue that reels you in and a leaping lunge.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.BogFrog, fighting through
+		ServerScriptService.Creatures.BogFrog (on Creatures.VoxelMoves builders).
+	]]
+	BogFrog = {
+		asset = "BogFrog",
+		displayName = "Bog Frog",
+		health = 28,
+		movement = "Hop",
+		trait = "BogFrog",
+
+		spawnBiomes = { "Lakeland" },
+		spawnWeight = 0.9,
+		stormWeight = 2,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 8,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 46,
+		lungeMaxDistance = 12,
+		lungeMaxSpeed = 24,
+		lungeWindup = 0.3,
+		lungeDamage = 4,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(130, 190, 90),
+	},
+
+
+	--[[
+		BLOOD MOSQUITO - crow-sized lake mosquitoes at night: they drink your blood and heal on it.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Mosquito, fighting through
+		ServerScriptService.Creatures.Mosquito (on Creatures.VoxelMoves builders).
+	]]
+	Mosquito = {
+		asset = "Mosquito",
+		displayName = "Blood Mosquito",
+		health = 18,
+		movement = "Hop",
+		trait = "Mosquito",
+
+		spawnBiomes = { Lakeland = "Night" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 11,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 2,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 2,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(220, 70, 70),
+	},
+
+
+	--[[
+		SAND SCORPION - a desert scorpion: two pincer snaps and a poisoning sting.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.SandScorpion, fighting through
+		ServerScriptService.Creatures.SandScorpion (on Creatures.VoxelMoves builders).
+	]]
+	SandScorpion = {
+		asset = "SandScorpion",
+		displayName = "Sand Scorpion",
+		health = 35,
+		movement = "Hop",
+		trait = "SandScorpion",
+
+		spawnBiomes = { "Desert" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(1, 2),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 4,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 4,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(230, 190, 110),
+	},
+
+
+	--[[
+		PENGUIN - waddling Tundra penguins in groups; hit one and it toboggans into you.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Penguin, fighting through
+		ServerScriptService.Creatures.Penguin (on Creatures.VoxelMoves builders).
+	]]
+	Penguin = {
+		asset = "Penguin",
+		displayName = "Penguin",
+		health = 30,
+		movement = "Hop",
+		trait = "Penguin",
+		-- An animal: it leaves you alone until you hit it.
+		passive = true,
+
+		spawnBiomes = { "Snow" },
+		spawnWeight = 0.8,
+		packSize = NumberRange.new(2, 4),
+
+		speed = 6,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 3,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(240, 240, 250),
+	},
+
+
+	--[[
+		PIXIE - tiny Hallow fairies by day: wand sparks and a twirl of dazzling dust.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.Pixie, fighting through
+		ServerScriptService.Creatures.Pixie (on Creatures.VoxelMoves builders).
+	]]
+	Pixie = {
+		asset = "Pixie",
+		displayName = "Pixie",
+		health = 25,
+		movement = "Hop",
+		trait = "Pixie",
+
+		spawnBiomes = { Hallow = "Day" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 11,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 3,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 170, 230),
+	},
+
+
+	--[[
+		ROT GRUB - fat corruption maggots in clutches: a festering bite and a retch of bile.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.RotGrub, fighting through
+		ServerScriptService.Creatures.RotGrub (on Creatures.VoxelMoves builders).
+	]]
+	RotGrub = {
+		asset = "RotGrub",
+		displayName = "Rot Grub",
+		health = 30,
+		movement = "Hop",
+		trait = "RotGrub",
+
+		spawnBiomes = { "Corruption" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(3, 4),
+
+		speed = 5,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 3,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(200, 140, 255),
+	},
+
+
+	--[[
+		BLOOD TICK - Crimson ticks at night: they leap on you and drink, healing as you bleed.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.BloodTick, fighting through
+		ServerScriptService.Creatures.BloodTick (on Creatures.VoxelMoves builders).
+	]]
+	BloodTick = {
+		asset = "BloodTick",
+		displayName = "Blood Tick",
+		health = 30,
+		movement = "Hop",
+		trait = "BloodTick",
+
+		spawnBiomes = { Crimson = "Night" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 10,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 46,
+		lungeMaxDistance = 12,
+		lungeMaxSpeed = 24,
+		lungeWindup = 0.3,
+		lungeDamage = 4,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 60, 70),
+	},
+
+
+	--[[
+		PILL BUG - cave woodlice: they curl into a ball and roll into you, or nip.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.PillBug, fighting through
+		ServerScriptService.Creatures.PillBug (on Creatures.VoxelMoves builders).
+	]]
+	PillBug = {
+		asset = "PillBug",
+		displayName = "Pill Bug",
+		health = 35,
+		movement = "Hop",
+		trait = "PillBug",
+
+		spawnBiomes = { "Caves", LushHollow = { weight = 0.5 } },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 8,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 3,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(150, 160, 175),
+	},
+
+
+	--[[
+		GLOW MOTH - grotto moths that shed glowing dust that slows and stings, and dart at you.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.GlowMoth, fighting through
+		ServerScriptService.Creatures.GlowMoth (on Creatures.VoxelMoves builders).
+	]]
+	GlowMoth = {
+		asset = "GlowMoth",
+		displayName = "Glow Moth",
+		health = 25,
+		movement = "Hop",
+		trait = "GlowMoth",
+
+		spawnBiomes = { "MushroomGrotto", LushHollow = { weight = 0.4 } },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 2,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 2,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(110, 240, 255),
+	},
+
+
+	--[[
+		EMBER BEETLE - basalt bombardier beetles: they turn and spray burning spray, or butt.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.EmberBeetle, fighting through
+		ServerScriptService.Creatures.EmberBeetle (on Creatures.VoxelMoves builders).
+	]]
+	EmberBeetle = {
+		asset = "EmberBeetle",
+		displayName = "Ember Beetle",
+		health = 35,
+		movement = "Hop",
+		trait = "EmberBeetle",
+
+		spawnBiomes = { "MagmaDepths" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 4,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 4,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 140, 50),
+	},
+
+
+	--[[
+		CRYSTAL MITE - swarming geode mites: a quick bite and a flare of crystal shards.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.CrystalMite, fighting through
+		ServerScriptService.Creatures.CrystalMite (on Creatures.VoxelMoves builders).
+	]]
+	CrystalMite = {
+		asset = "CrystalMite",
+		displayName = "Crystal Mite",
+		health = 20,
+		movement = "Hop",
+		trait = "CrystalMite",
+
+		spawnBiomes = { "PrismaticGeode" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(3, 4),
+
+		speed = 11,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 3,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(210, 140, 255),
+	},
+
+
+	--[[
+		STAR SPRITE - little living stars of Starfall Hollow: motes of starlight and a spinning nova.
+		A small voxel creature (assets/voxel-enemies, third batch 2026-11-20):
+		rigged and animated by Shared.Enemies.VoxelRigs.StarSprite, fighting through
+		ServerScriptService.Creatures.StarSprite (on Creatures.VoxelMoves builders).
+	]]
+	StarSprite = {
+		asset = "StarSprite",
+		displayName = "Star Sprite",
+		health = 25,
+		movement = "Hop",
+		trait = "StarSprite",
+
+		spawnBiomes = { "StarfallHollow" },
+		spawnWeight = 0.9,
+		packSize = NumberRange.new(2, 3),
+
+		speed = 9,
+		aggroRange = 60,
+		giveUpRange = 100,
+		despawnSeconds = 45,
+
+		contactRange = 3,
+		contactDamage = 3,
+		contactInterval = 1.2,
+
+		gravity = 120,
+		jumpPower = 42,
+		maxHopDistance = 7,
+		maxHopSpeed = 12,
+		groundedSeconds = 0.12,
+		windupSeconds = 0.1,
+
+		sizeVariance = 0.06,
+
+		stepUpBlocks = 1,
+		scanUpBlocks = 3,
+		scanDownBlocks = 8,
+
+		lungeRange = 0,
+		lungeJumpPower = 42,
+		lungeMaxDistance = 8,
+		lungeMaxSpeed = 12,
+		lungeWindup = 0.35,
+		lungeDamage = 3,
+		lungeCooldown = 99,
+
+		hitFlash = "Highlight",
+		burstColor = Color3.fromRGB(255, 230, 140),
+	},
+
 }
 
 --[[
@@ -3292,8 +5991,12 @@ EnemyConfig.Order = {
 	"Ghost", "DemonEye", "BlueSlime", "GreenSlime",
 	"SlimeEmperor", "AllSeeingEye", "Signus", "Blightborer",
 	"ServantEye", "Blightling",
-	"Lasereye", "Snowman", "GreenWasp", "Shrike", "Cobra", "RainbowSlime", "GreenSpider", "EvilRat", "Gorilla", "Pentasaurus", "WormyHorror", "RabbicCleric", "FootedPiranha", "BearidWizard", "PitDevil", "CrabMonster", "Longleg", "OgreBrute", "CatMagician", "GoatShaman", "TigerBlademaster", "ZombieRat", "LavaGolem", "BatMutant", "Rooster", "Auroch", "LizardWarrior", "VampireDuck", "SpottedDemon", "WerewolfLord", "Beagle", "BeisaOryx", "Bronto", "GreenRaptor", "CatMonk", "Cannon", "PinkyDemon", "HandlessNorg", "LemurianWarrior", "AxeGolem",
+	"Lasereye", "Snowman", "GreenWasp", "Shrike", "Cobra", "RainbowSlime", "GreenSpider", "EvilRat", "Gorilla", "Pentasaurus", "WormyHorror", "FootedPiranha", "PitDevil", "CrabMonster", "Longleg", "ZombieRat", "LavaGolem", "BatMutant", "Rooster", "Auroch", "LizardWarrior", "VampireDuck", "SpottedDemon", "Beagle", "BeisaOryx", "Bronto", "GreenRaptor", "Cannon", "PinkyDemon", "HandlessNorg", "AxeGolem",
 	"AshenLich", "BrassSentinel", "MantisReaver", "MoonmothMatriarch", "Sporeking", "RimewyrmDrake", "AbyssalKraken", "Shardstinger", "Gloomrider", "TempestDjinn",
+	"Gorehound", "CrimsonThrall", "Heartbeast", "RimebackYeti", "BlizzardWraith", "BileToad", "BlightCultist", "StarhornUnicorn", "VoltailEel", "RockjawMole",
+	"Shroomling", "MagmaSalamander", "EmberImp", "GeodeGolem", "PrismBeetle", "AstralStalker", "Starseer", "VineLurker", "MossTortoise", "GlacierCrab", "LanternAngler", "Scarecrow", "ThornbackBoar", "DuneMummy", "ScarabBeetle", "SandWyrm", "FrostfangWolf", "WoollyTusker", "LumenOwl", "RotCentipede",
+	"AncientTreant", "SandSphinx", "FrostTitan", "Seraph", "MireHydra", "CaveTroll", "MeadowHare", "Bumblebee", "BogFrog", "Mosquito", "SandScorpion", "Penguin", "Pixie", "RotGrub", "BloodTick", "PillBug", "GlowMoth", "EmberBeetle", "CrystalMite", "StarSprite",
+	"Goblin", "GoblinBomber", "GoblinOgre", "Mudmask", "MudmaskBrute", "Zombie", "FrozenZombie", "Husk", "SkeletonArcher", "SkeletonWarrior",
 }
 
 --[[

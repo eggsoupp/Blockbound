@@ -15,7 +15,8 @@
       "$className": "Workspace",
       "$ignoreUnknownInstances": true,
       "$properties": {
-        "StreamingTargetRadius": 896
+        "StreamingTargetRadius": 896,
+        "StreamingMinRadius": 192
       },
       "ToDo": {
         "$path": "src/Workspace/ToDo.server.lua",
@@ -37,11 +38,32 @@
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$ignoreUnknownInstances": true,
+        "AccessoryFX": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/AccessoryFX.client.lua"
+        },
+        "AccessoryMovement": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/AccessoryMovement.client.lua"
+        },
         "WorldBorderClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/WorldBorderClient.client.lua"
         },
+        "FirstPerson": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/FirstPerson.client.lua"
+        },
+        "AimFacing": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/AimFacing.client.lua"
+        },
         "BiomeSky": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/BiomeSky.client.lua"
+        },
+        "WorldLighting": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WorldLighting.client.lua"
+        },
+        "WeatherClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WeatherClient.client.lua"
+        },
+        "BiomeScroll": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/BiomeScroll.client.lua"
         },
         "TouchControls": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/TouchControls.client.lua"
@@ -49,8 +71,11 @@
         "IslandRecallClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/IslandRecallClient.client.lua"
         },
-        "IslandPickerClient": {
-          "$path": "src/StarterPlayer/StarterPlayerScripts/IslandPickerClient.client.lua"
+        "IslandBackdrop": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/IslandBackdrop.client.lua"
+        },
+        "IslandSettingsClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/IslandSettingsClient.client.lua"
         },
         "PauseMenu": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/PauseMenu.client.lua",
@@ -127,6 +152,15 @@
         "ShopClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/ShopClient.client.lua"
         },
+        "CoinCounter": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/CoinCounter.client.lua"
+        },
+        "ShopkeeperClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/ShopkeeperClient.client.lua"
+        },
+        "VillageDialogue": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/VillageDialogue.client.lua"
+        },
         "TradeClient": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/TradeClient.client.lua"
         },
@@ -184,6 +218,18 @@
             "Disabled": false
           }
         },
+        "CreatureAwareness": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/CreatureAwareness.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "EyeTendrils": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/EyeTendrils.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
         "VoxelRigFX": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/VoxelRigFX.client.lua",
           "$properties": {
@@ -210,6 +256,24 @@
         },
         "GroundCoverLOD": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/GroundCoverLOD.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "TreeLOD": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/TreeLOD.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "StatusBar": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/StatusBar.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "PotionClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/PotionClient.client.lua",
           "$properties": {
             "Disabled": false
           }
@@ -246,6 +310,18 @@
         },
         "TargetFeedback": {
           "$path": "src/StarterPlayer/StarterPlayerScripts/TargetFeedback.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "InteractClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/InteractClient.client.lua",
+          "$properties": {
+            "Disabled": false
+          }
+        },
+        "WorldChestClient": {
+          "$path": "src/StarterPlayer/StarterPlayerScripts/WorldChestClient.client.lua",
           "$properties": {
             "Disabled": false
           }
@@ -304,6 +380,9 @@
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$ignoreUnknownInstances": true,
+      "WingAssets": {
+        "$path": "assets/wing-accessories/roblox/WingAssets.rbxm"
+      },
       "SignusLibrary": {
         "$path": "assets/signus-hallow/roblox/SignusLibrary.rbxm"
       },
@@ -318,6 +397,9 @@
       },
       "WishVFXLibrary": {
         "$path": "assets/vfx-library/WishVFXLibrary.rbxm"
+      },
+      "AccessoryVFXLibrary": {
+        "$path": "assets/vfx-library/AccessoryVFXLibrary.rbxm"
       },
       "WorldBorderForceField": {
         "$path": "assets/vfx-library/WorldBorderForceField.rbxm"
@@ -376,6 +458,46 @@
       "Shared": {
         "$className": "Folder",
         "$ignoreUnknownInstances": true,
+        "Status": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "StatusEffects": {
+            "$path": "src/ReplicatedStorage/Shared/Status/StatusEffects.lua"
+          }
+        },
+        "Potions": {
+          "$path": "src/ReplicatedStorage/Shared/Potions"
+        },
+        "Armor": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "ArmorLooks": {
+            "$path": "src/ReplicatedStorage/Shared/Armor/ArmorLooks.lua"
+          },
+          "ArmorMeshes": {
+            "$path": "src/ReplicatedStorage/Shared/Armor/ArmorMeshes.lua"
+          }
+        },
+        "Accessories": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "AccessoryCatalog": {
+            "$path": "src/ReplicatedStorage/Shared/Accessories/AccessoryCatalog.lua"
+          },
+          "AccessoryOrbit": {
+            "$path": "src/ReplicatedStorage/Shared/Accessories/AccessoryOrbit.lua"
+          },
+          "AccessoryText": {
+            "$path": "src/ReplicatedStorage/Shared/Accessories/AccessoryText.lua"
+          }
+        },
+        "Economy": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "ItemPrices": {
+            "$path": "src/ReplicatedStorage/Shared/Economy/ItemPrices.lua"
+          }
+        },
         "Terrain": {
           "$className": "Folder",
           "$ignoreUnknownInstances": true,
@@ -391,8 +513,67 @@
           "BiomeConfig": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeConfig.lua"
           },
+          "BiomeLayout": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeLayout.lua"
+          },
+          "Landmarks": {
+            "$className": "Folder",
+            "$ignoreUnknownInstances": true,
+            "LandmarkConfig": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/LandmarkConfig.lua"
+            },
+            "LandmarkBlocks": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/LandmarkBlocks.lua"
+            },
+            "LandmarkKit": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/LandmarkKit.lua"
+            },
+            "Landmarks": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Landmarks.lua"
+            },
+            "CaveSites": {
+              "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/CaveSites.lua"
+            },
+            "Designs": {
+              "$className": "Folder",
+              "$ignoreUnknownInstances": true,
+              "Plains": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Plains.lua"
+              },
+              "Desert": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Desert.lua"
+              },
+              "Snow": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Snow.lua"
+              },
+              "Hallow": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Hallow.lua"
+              },
+              "Crimson": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Crimson.lua"
+              },
+              "Corruption": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Corruption.lua"
+              },
+              "CaveCamps": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/CaveCamps.lua"
+              },
+              "CaveHalls": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/CaveHalls.lua"
+              },
+              "Mineshaft": {
+                "$path": "src/ReplicatedStorage/Shared/Terrain/Landmarks/Designs/Mineshaft.lua"
+              }
+            }
+          },
+          "SurfaceBlockConfig": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/SurfaceBlockConfig.lua"
+          },
           "BiomeSkies": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeSkies.lua"
+          },
+          "BiomeLighting": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/BiomeLighting.lua"
           },
           "NoiseField": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/NoiseField.lua"
@@ -433,6 +614,9 @@
           "IslandShape": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/IslandShape.lua"
           },
+          "IslandPlots": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/IslandPlots.lua"
+          },
           "CaveConfig": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/CaveConfig.lua"
           },
@@ -444,6 +628,12 @@
           },
           "CaveDecor": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/CaveDecor.lua"
+          },
+          "CaveBiomeConfig": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/CaveBiomeConfig.lua"
+          },
+          "CaveBiomeMap": {
+            "$path": "src/ReplicatedStorage/Shared/Terrain/CaveBiomeMap.lua"
           },
           "TerrainDebris": {
             "$path": "src/ReplicatedStorage/Shared/Terrain/TerrainDebris.lua"
@@ -477,6 +667,9 @@
           },
           "RecipeBook": {
             "$path": "src/ReplicatedStorage/Shared/Crafting/RecipeBook.lua"
+          },
+          "RecipeCategories": {
+            "$path": "src/ReplicatedStorage/Shared/Crafting/RecipeCategories.lua"
           }
         },
         "Building": {
@@ -549,6 +742,12 @@
           "Notices": {
             "$path": "src/ReplicatedStorage/Shared/UI/Notices.lua"
           },
+          "VillageDialogue": {
+            "$path": "src/ReplicatedStorage/Shared/UI/VillageDialogue.lua"
+          },
+          "VillageWindows": {
+            "$path": "src/ReplicatedStorage/Shared/UI/VillageWindows.lua"
+          },
           "Motion": {
             "$path": "src/ReplicatedStorage/Shared/UI/Motion.lua"
           },
@@ -576,11 +775,20 @@
           "PlayerSettings": {
             "$path": "src/ReplicatedStorage/Shared/UI/PlayerSettings.lua"
           },
+          "CameraFov": {
+            "$path": "src/ReplicatedStorage/Shared/UI/CameraFov.lua"
+          },
           "InventoryLayout": {
             "$path": "src/ReplicatedStorage/Shared/UI/InventoryLayout.lua"
           },
           "WorldFeedback": {
             "$path": "src/ReplicatedStorage/Shared/UI/WorldFeedback.lua"
+          },
+          "InteractStyle": {
+            "$path": "src/ReplicatedStorage/Shared/UI/InteractStyle.lua"
+          },
+          "InteractAura": {
+            "$path": "src/ReplicatedStorage/Shared/UI/InteractAura.lua"
           },
           "MenuState": {
             "$path": "src/ReplicatedStorage/Shared/UI/MenuState.lua"
@@ -593,6 +801,9 @@
           },
           "ItemSprites": {
             "$path": "src/ReplicatedStorage/Shared/UI/ItemSprites.lua"
+          },
+          "ItemRenders": {
+            "$path": "src/ReplicatedStorage/Shared/UI/ItemRenders.lua"
           },
           "ItemPreview": {
             "$path": "src/ReplicatedStorage/Shared/UI/ItemPreview.lua"
@@ -633,14 +844,20 @@
           "TutorialSteps": {
             "$path": "src/ReplicatedStorage/Shared/UI/TutorialSteps.lua"
           },
-          "TutorialPanel": {
-            "$path": "src/ReplicatedStorage/Shared/UI/TutorialPanel.lua"
+          "TutorialBar": {
+            "$path": "src/ReplicatedStorage/Shared/UI/TutorialBar.lua"
           },
           "TutorialChoice": {
             "$path": "src/ReplicatedStorage/Shared/UI/TutorialChoice.lua"
           },
           "TutorialMarker": {
             "$path": "src/ReplicatedStorage/Shared/UI/TutorialMarker.lua"
+          },
+          "TutorialCoach": {
+            "$path": "src/ReplicatedStorage/Shared/UI/TutorialCoach.lua"
+          },
+          "TutorialTrail": {
+            "$path": "src/ReplicatedStorage/Shared/UI/TutorialTrail.lua"
           }
         },
         "Tools": {
@@ -665,6 +882,9 @@
         "Inventory": {
           "$className": "Folder",
           "$ignoreUnknownInstances": true,
+          "HotbarRequest": {
+            "$path": "src/ReplicatedStorage/Shared/Inventory/HotbarRequest.lua"
+          },
           "InventoryMirror": {
             "$path": "src/ReplicatedStorage/Shared/Inventory/InventoryMirror.lua"
           },
@@ -721,11 +941,21 @@
             "$path": "src/ReplicatedStorage/Shared/Enemies/VoxelRigs"
           }
         },
+        "Weather": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true,
+          "WeatherConfig": {
+            "$path": "src/ReplicatedStorage/Shared/Weather/WeatherConfig.lua"
+          }
+        },
         "Combat": {
           "$className": "Folder",
           "$ignoreUnknownInstances": true,
           "CombatConfig": {
             "$path": "src/ReplicatedStorage/Shared/Combat/CombatConfig.lua"
+          },
+          "BiomeProgression": {
+            "$path": "src/ReplicatedStorage/Shared/Combat/BiomeProgression.lua"
           },
           "WeaponConfig": {
             "$path": "src/ReplicatedStorage/Shared/Combat/WeaponConfig.lua"
@@ -872,6 +1102,30 @@
             "CastPose": {
               "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/CastPose.lua"
             },
+            "WorldrendVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/WorldrendVFX.lua"
+            },
+            "CrimsonParticles": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/CrimsonParticles.lua"
+            },
+            "VfxMeshes": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/VfxMeshes.lua"
+            },
+            "CrimsonRendVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/CrimsonRendVFX.lua"
+            },
+            "WaterBladeVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/WaterBladeVFX.lua"
+            },
+            "TideFlipbooks": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/TideFlipbooks.lua"
+            },
+            "TideWater": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/TideWater.lua"
+            },
+            "DominionVFX": {
+              "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/DominionVFX.lua"
+            },
             "ThunderVFX": {
               "$path": "src/ReplicatedStorage/Shared/Abilities/VFX/ThunderVFX.lua"
             },
@@ -945,6 +1199,18 @@
           "PenumbraMotion": {
             "$path": "src/ReplicatedStorage/Shared/Abilities/PenumbraMotion.lua"
           },
+          "WorldrendPlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/WorldrendPlan.lua"
+          },
+          "CrimsonRendPlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/CrimsonRendPlan.lua"
+          },
+          "WaterBladePlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/WaterBladePlan.lua"
+          },
+          "DominionPlan": {
+            "$path": "src/ReplicatedStorage/Shared/Abilities/DominionPlan.lua"
+          },
           "ThunderPlan": {
             "$path": "src/ReplicatedStorage/Shared/Abilities/ThunderPlan.lua"
           },
@@ -1003,6 +1269,12 @@
       "WorldClock": {
         "$path": "src/ServerScriptService/WorldClock.lua"
       },
+      "WeatherService": {
+        "$path": "src/ServerScriptService/WeatherService.lua"
+      },
+      "DebugShowcase": {
+        "$path": "src/ServerScriptService/DebugShowcase.server.lua"
+      },
       "Day/Night Cycle": {
         "$path": "src/ServerScriptService/Day-Night Cycle.server.lua",
         "$properties": {
@@ -1036,6 +1308,9 @@
         "ChunkData": {
           "$path": "src/ServerScriptService/Terrain/ChunkData.lua"
         },
+        "PlaceholderArt": {
+          "$path": "src/ServerScriptService/Terrain/PlaceholderArt.lua"
+        },
         "BlockParts": {
           "$path": "src/ServerScriptService/Terrain/BlockParts.lua"
         },
@@ -1059,6 +1334,9 @@
         },
         "GenerationBudget": {
           "$path": "src/ServerScriptService/Terrain/GenerationBudget.lua"
+        },
+        "CaveReveal": {
+          "$path": "src/ServerScriptService/Terrain/CaveReveal.lua"
         },
         "ChunkBuilder": {
           "$path": "src/ServerScriptService/Terrain/ChunkBuilder.lua"
@@ -1157,6 +1435,9 @@
       "TutorialService": {
         "$path": "src/ServerScriptService/TutorialService.lua"
       },
+      "TutorialTelemetry": {
+        "$path": "src/ServerScriptService/TutorialTelemetry.lua"
+      },
       "Bestiary": {
         "$path": "src/ServerScriptService/Bestiary.lua"
       },
@@ -1177,6 +1458,16 @@
       },
       "EnemyFeedback": {
         "$path": "src/ServerScriptService/EnemyFeedback.lua"
+      },
+      "Accessories": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "AccessoryService": {
+          "$path": "src/ServerScriptService/Accessories/AccessoryService.lua"
+        }
+      },
+      "InitAccessories": {
+        "$path": "src/ServerScriptService/InitAccessories.server.lua"
       },
       "InitCombat": {
         "$path": "src/ServerScriptService/InitCombat.server.lua",
@@ -1223,6 +1514,18 @@
         "Penumbra": {
           "$path": "src/ServerScriptService/Abilities/Penumbra.lua"
         },
+        "Worldrend": {
+          "$path": "src/ServerScriptService/Abilities/Worldrend.lua"
+        },
+        "CrimsonRend": {
+          "$path": "src/ServerScriptService/Abilities/CrimsonRend.lua"
+        },
+        "WaterBlade": {
+          "$path": "src/ServerScriptService/Abilities/WaterBlade.lua"
+        },
+        "DreadDominion": {
+          "$path": "src/ServerScriptService/Abilities/DreadDominion.lua"
+        },
         "Thunderhead": {
           "$path": "src/ServerScriptService/Abilities/Thunderhead.lua"
         },
@@ -1251,6 +1554,12 @@
       "AbilityService": {
         "$path": "src/ServerScriptService/AbilityService.lua"
       },
+      "ArmorWear": {
+        "$path": "src/ServerScriptService/ArmorWear.server.lua"
+      },
+      "AvatarStyle": {
+        "$path": "src/ServerScriptService/AvatarStyle.server.lua"
+      },
       "WingService": {
         "$path": "src/ServerScriptService/WingService.server.lua",
         "$properties": {
@@ -1268,6 +1577,12 @@
       },
       "AspectShop": {
         "$path": "src/ServerScriptService/AspectShop.server.lua"
+      },
+      "CoinService": {
+        "$path": "src/ServerScriptService/CoinService.lua"
+      },
+      "ShopkeeperService": {
+        "$path": "src/ServerScriptService/ShopkeeperService.server.lua"
       },
       "Purchases": {
         "$path": "src/ServerScriptService/Purchases.lua"
@@ -1311,6 +1626,31 @@
       "ManaService": {
         "$path": "src/ServerScriptService/ManaService.lua"
       },
+      "StatusService": {
+        "$path": "src/ServerScriptService/StatusService.lua"
+      },
+      "Landmarks": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "ChestLoot": {
+          "$path": "src/ServerScriptService/Landmarks/ChestLoot.lua"
+        },
+        "ChestModels": {
+          "$path": "src/ServerScriptService/Landmarks/ChestModels.lua"
+        },
+        "LandmarkGarrison": {
+          "$path": "src/ServerScriptService/Landmarks/LandmarkGarrison.lua"
+        }
+      },
+      "WorldChests": {
+        "$path": "src/ServerScriptService/WorldChests.server.lua",
+        "$properties": {
+          "Disabled": false
+        }
+      },
+      "LandmarkAudit": {
+        "$path": "src/ServerScriptService/LandmarkAudit.lua"
+      },
       "EnemySpawner": {
         "$path": "src/ServerScriptService/EnemySpawner.server.lua",
         "$properties": {
@@ -1345,6 +1685,15 @@
         "CreatureKit": {
           "$path": "src/ServerScriptService/Creatures/CreatureKit.lua"
         },
+        "GroundNav": {
+          "$path": "src/ServerScriptService/Creatures/GroundNav.lua"
+        },
+        "CreatureBrain": {
+          "$path": "src/ServerScriptService/Creatures/CreatureBrain.lua"
+        },
+        "Temperaments": {
+          "$path": "src/ServerScriptService/Creatures/Temperaments.lua"
+        },
         "Lasereye": {
           "$path": "src/ServerScriptService/Creatures/Lasereye.lua"
         },
@@ -1378,14 +1727,8 @@
         "WormyHorror": {
           "$path": "src/ServerScriptService/Creatures/WormyHorror.lua"
         },
-        "RabbicCleric": {
-          "$path": "src/ServerScriptService/Creatures/RabbicCleric.lua"
-        },
         "FootedPiranha": {
           "$path": "src/ServerScriptService/Creatures/FootedPiranha.lua"
-        },
-        "BearidWizard": {
-          "$path": "src/ServerScriptService/Creatures/BearidWizard.lua"
         },
         "PitDevil": {
           "$path": "src/ServerScriptService/Creatures/PitDevil.lua"
@@ -1395,18 +1738,6 @@
         },
         "Longleg": {
           "$path": "src/ServerScriptService/Creatures/Longleg.lua"
-        },
-        "OgreBrute": {
-          "$path": "src/ServerScriptService/Creatures/OgreBrute.lua"
-        },
-        "CatMagician": {
-          "$path": "src/ServerScriptService/Creatures/CatMagician.lua"
-        },
-        "GoatShaman": {
-          "$path": "src/ServerScriptService/Creatures/GoatShaman.lua"
-        },
-        "TigerBlademaster": {
-          "$path": "src/ServerScriptService/Creatures/TigerBlademaster.lua"
         },
         "ZombieRat": {
           "$path": "src/ServerScriptService/Creatures/ZombieRat.lua"
@@ -1431,9 +1762,6 @@
         },
         "SpottedDemon": {
           "$path": "src/ServerScriptService/Creatures/SpottedDemon.lua"
-        },
-        "WerewolfLord": {
-          "$path": "src/ServerScriptService/Creatures/WerewolfLord.lua"
         },
         "VoxelMoves": {
           "$path": "src/ServerScriptService/Creatures/VoxelMoves.lua"
@@ -1465,6 +1793,186 @@
         "Gloomrider": {
           "$path": "src/ServerScriptService/Creatures/Gloomrider.lua"
         },
+        "Gorehound": {
+          "$path": "src/ServerScriptService/Creatures/Gorehound.lua"
+        },
+        "CrimsonThrall": {
+          "$path": "src/ServerScriptService/Creatures/CrimsonThrall.lua"
+        },
+        "Heartbeast": {
+          "$path": "src/ServerScriptService/Creatures/Heartbeast.lua"
+        },
+        "RimebackYeti": {
+          "$path": "src/ServerScriptService/Creatures/RimebackYeti.lua"
+        },
+        "BlizzardWraith": {
+          "$path": "src/ServerScriptService/Creatures/BlizzardWraith.lua"
+        },
+        "BileToad": {
+          "$path": "src/ServerScriptService/Creatures/BileToad.lua"
+        },
+        "BlightCultist": {
+          "$path": "src/ServerScriptService/Creatures/BlightCultist.lua"
+        },
+        "StarhornUnicorn": {
+          "$path": "src/ServerScriptService/Creatures/StarhornUnicorn.lua"
+        },
+        "VoltailEel": {
+          "$path": "src/ServerScriptService/Creatures/VoltailEel.lua"
+        },
+        "RockjawMole": {
+          "$path": "src/ServerScriptService/Creatures/RockjawMole.lua"
+        },
+        "Shroomling": {
+          "$path": "src/ServerScriptService/Creatures/Shroomling.lua"
+        },
+        "MagmaSalamander": {
+          "$path": "src/ServerScriptService/Creatures/MagmaSalamander.lua"
+        },
+        "EmberImp": {
+          "$path": "src/ServerScriptService/Creatures/EmberImp.lua"
+        },
+        "GeodeGolem": {
+          "$path": "src/ServerScriptService/Creatures/GeodeGolem.lua"
+        },
+        "PrismBeetle": {
+          "$path": "src/ServerScriptService/Creatures/PrismBeetle.lua"
+        },
+        "AstralStalker": {
+          "$path": "src/ServerScriptService/Creatures/AstralStalker.lua"
+        },
+        "Starseer": {
+          "$path": "src/ServerScriptService/Creatures/Starseer.lua"
+        },
+        "VineLurker": {
+          "$path": "src/ServerScriptService/Creatures/VineLurker.lua"
+        },
+        "MossTortoise": {
+          "$path": "src/ServerScriptService/Creatures/MossTortoise.lua"
+        },
+        "GlacierCrab": {
+          "$path": "src/ServerScriptService/Creatures/GlacierCrab.lua"
+        },
+        "LanternAngler": {
+          "$path": "src/ServerScriptService/Creatures/LanternAngler.lua"
+        },
+        "Scarecrow": {
+          "$path": "src/ServerScriptService/Creatures/Scarecrow.lua"
+        },
+        "Goblin": {
+          "$path": "src/ServerScriptService/Creatures/Goblin.lua"
+        },
+        "GoblinBomber": {
+          "$path": "src/ServerScriptService/Creatures/GoblinBomber.lua"
+        },
+        "GoblinOgre": {
+          "$path": "src/ServerScriptService/Creatures/GoblinOgre.lua"
+        },
+        "Mudmask": {
+          "$path": "src/ServerScriptService/Creatures/Mudmask.lua"
+        },
+        "MudmaskBrute": {
+          "$path": "src/ServerScriptService/Creatures/MudmaskBrute.lua"
+        },
+        "Zombie": {
+          "$path": "src/ServerScriptService/Creatures/Zombie.lua"
+        },
+        "FrozenZombie": {
+          "$path": "src/ServerScriptService/Creatures/FrozenZombie.lua"
+        },
+        "Husk": {
+          "$path": "src/ServerScriptService/Creatures/Husk.lua"
+        },
+        "SkeletonArcher": {
+          "$path": "src/ServerScriptService/Creatures/SkeletonArcher.lua"
+        },
+        "SkeletonWarrior": {
+          "$path": "src/ServerScriptService/Creatures/SkeletonWarrior.lua"
+        },
+        "ThornbackBoar": {
+          "$path": "src/ServerScriptService/Creatures/ThornbackBoar.lua"
+        },
+        "DuneMummy": {
+          "$path": "src/ServerScriptService/Creatures/DuneMummy.lua"
+        },
+        "ScarabBeetle": {
+          "$path": "src/ServerScriptService/Creatures/ScarabBeetle.lua"
+        },
+        "SandWyrm": {
+          "$path": "src/ServerScriptService/Creatures/SandWyrm.lua"
+        },
+        "FrostfangWolf": {
+          "$path": "src/ServerScriptService/Creatures/FrostfangWolf.lua"
+        },
+        "WoollyTusker": {
+          "$path": "src/ServerScriptService/Creatures/WoollyTusker.lua"
+        },
+        "LumenOwl": {
+          "$path": "src/ServerScriptService/Creatures/LumenOwl.lua"
+        },
+        "RotCentipede": {
+          "$path": "src/ServerScriptService/Creatures/RotCentipede.lua"
+        },
+          "AncientTreant": {
+            "$path": "src/ServerScriptService/Creatures/AncientTreant.lua"
+          },
+          "SandSphinx": {
+            "$path": "src/ServerScriptService/Creatures/SandSphinx.lua"
+          },
+          "FrostTitan": {
+            "$path": "src/ServerScriptService/Creatures/FrostTitan.lua"
+          },
+          "Seraph": {
+            "$path": "src/ServerScriptService/Creatures/Seraph.lua"
+          },
+          "MireHydra": {
+            "$path": "src/ServerScriptService/Creatures/MireHydra.lua"
+          },
+          "CaveTroll": {
+            "$path": "src/ServerScriptService/Creatures/CaveTroll.lua"
+          },
+          "MeadowHare": {
+            "$path": "src/ServerScriptService/Creatures/MeadowHare.lua"
+          },
+          "Bumblebee": {
+            "$path": "src/ServerScriptService/Creatures/Bumblebee.lua"
+          },
+          "BogFrog": {
+            "$path": "src/ServerScriptService/Creatures/BogFrog.lua"
+          },
+          "Mosquito": {
+            "$path": "src/ServerScriptService/Creatures/Mosquito.lua"
+          },
+          "SandScorpion": {
+            "$path": "src/ServerScriptService/Creatures/SandScorpion.lua"
+          },
+          "Penguin": {
+            "$path": "src/ServerScriptService/Creatures/Penguin.lua"
+          },
+          "Pixie": {
+            "$path": "src/ServerScriptService/Creatures/Pixie.lua"
+          },
+          "RotGrub": {
+            "$path": "src/ServerScriptService/Creatures/RotGrub.lua"
+          },
+          "BloodTick": {
+            "$path": "src/ServerScriptService/Creatures/BloodTick.lua"
+          },
+          "PillBug": {
+            "$path": "src/ServerScriptService/Creatures/PillBug.lua"
+          },
+          "GlowMoth": {
+            "$path": "src/ServerScriptService/Creatures/GlowMoth.lua"
+          },
+          "EmberBeetle": {
+            "$path": "src/ServerScriptService/Creatures/EmberBeetle.lua"
+          },
+          "CrystalMite": {
+            "$path": "src/ServerScriptService/Creatures/CrystalMite.lua"
+          },
+          "StarSprite": {
+            "$path": "src/ServerScriptService/Creatures/StarSprite.lua"
+          },
         "TempestDjinn": {
           "$path": "src/ServerScriptService/Creatures/TempestDjinn.lua"
         },
@@ -1474,9 +1982,6 @@
         "AxeGolem": {
           "$path": "src/ServerScriptService/Creatures/AxeGolem.lua"
         },
-        "LemurianWarrior": {
-          "$path": "src/ServerScriptService/Creatures/LemurianWarrior.lua"
-        },
         "HandlessNorg": {
           "$path": "src/ServerScriptService/Creatures/HandlessNorg.lua"
         },
@@ -1485,9 +1990,6 @@
         },
         "Cannon": {
           "$path": "src/ServerScriptService/Creatures/Cannon.lua"
-        },
-        "CatMonk": {
-          "$path": "src/ServerScriptService/Creatures/CatMonk.lua"
         },
         "GreenRaptor": {
           "$path": "src/ServerScriptService/Creatures/GreenRaptor.lua"
@@ -1510,6 +2012,12 @@
       },
       "ScrollService": {
         "$path": "src/ServerScriptService/ScrollService.lua"
+      },
+      "PotionService": {
+        "$path": "src/ServerScriptService/PotionService.server.lua",
+        "$properties": {
+          "Disabled": false
+        }
       },
       "ScrollChest": {
         "$path": "src/ServerScriptService/ScrollChest.server.lua",
@@ -1535,8 +2043,8 @@
       "IslandService": {
         "$path": "src/ServerScriptService/IslandService.server.lua"
       },
-      "IslandDirectory": {
-        "$path": "src/ServerScriptService/IslandDirectory.lua"
+      "IslandLobby": {
+        "$path": "src/ServerScriptService/IslandLobby.lua"
       },
       "TravelCommands": {
         "$path": "src/ServerScriptService/TravelCommands.server.lua"

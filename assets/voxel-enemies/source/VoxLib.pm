@@ -6,6 +6,11 @@ package VoxLib;
 # Every voxel belongs to the current rig part; parts are declared with their
 # parent and pivot (the joint position, also in voxel units).
 #
+# `unit => k` in model() rasterises at k voxels per design unit: coordinates
+# and radii are written in design units and multiplied by k (voxel is the
+# FINE size, so voxel 0.1 with unit 2 keeps 0.2-unit coordinates at twice
+# the detail). Noise and outline work in fine voxels.
+#
 # Outputs (see write_all): a MagicaVoxel scene (.vox, one named object per
 # part), box data for the Studio builder (.lua), a preview sheet (.png) and
 # the joint table.
@@ -18,7 +23,7 @@ use Exporter 'import';
 
 our @EXPORT = qw(
 	model color part use_part mirror both side
-	box ell cap chain prism cyl
+	box rbox ell cap chain prism cyl
 	painting cutting masked
 	noise cellnoise tone
 	outline translate_all finish
@@ -37,6 +42,7 @@ sub model {
 	my ($name, %o) = @_;
 	%M = (
 		name => $name, voxel => $o{voxel} // 0.2, desc => $o{desc} // '',
+		unit => $o{unit} // 1,
 		grid => {}, colors => [], cidx => {}, glow => {},
 		parts => [], joints => {}, part => undef,
 	);
@@ -51,6 +57,7 @@ sub color {
 
 sub part {
 	my ($n, $parent, $pivot, $role) = @_;
+	$pivot = [ map { $_ * $M{unit} } @$pivot ];
 	unless ($M{joints}{$n}) {
 		die "parent $parent of $n not declared\n" if defined $parent && !$M{joints}{$parent};
 		push @{ $M{parts} }, $n;
@@ -105,6 +112,7 @@ sub setv {
 
 sub box {
 	my ($x0, $y0, $z0, $x1, $y1, $z1, $c) = @_;
+	($x0, $y0, $z0, $x1, $y1, $z1) = map { $_ * $M{unit} } ($x0, $y0, $z0, $x1, $y1, $z1);
 	($x0, $x1) = ($x1, $x0) if $x0 > $x1;
 	($y0, $y1) = ($y1, $y0) if $y0 > $y1;
 	($z0, $z1) = ($z1, $z0) if $z0 > $z1;
@@ -115,8 +123,18 @@ sub box {
 	}
 }
 
+# box with its corners rounded to whole voxels (a one-voxel box at a
+# fractional spot would otherwise be empty).
+sub rbox {
+	my (@v) = @_;
+	my $u = $M{unit};
+	$v[$_] = floor($v[$_] * $u + 0.5) / $u for 0 .. 5;
+	box(@v);
+}
+
 sub ell {
 	my ($cx, $cy, $cz, $rx, $ry, $rz, $c) = @_;
+	($cx, $cy, $cz, $rx, $ry, $rz) = map { $_ * $M{unit} } ($cx, $cy, $cz, $rx, $ry, $rz);
 	for my $x (floor($cx - $rx) .. ceil($cx + $rx)) {
 		my $dx = ($x - $cx) / $rx;
 		for my $y (floor($cy - $ry) .. ceil($cy + $ry)) {
@@ -133,6 +151,10 @@ sub ell {
 # round ends off.
 sub cap {
 	my ($a, $b, $ra, $rb, $c, %o) = @_;
+	my $u = $M{unit};
+	$a = [ map { $_ * $u } @$a ];
+	$b = [ map { $_ * $u } @$b ];
+	($ra, $rb) = ($ra * $u, $rb * $u);
 	my @ab = map { $b->[$_] - $a->[$_] } 0 .. 2;
 	my $len2 = $ab[0]**2 + $ab[1]**2 + $ab[2]**2 || 1e-9;
 	my $rm = ($ra > $rb ? $ra : $rb) + 1;
@@ -166,6 +188,9 @@ sub chain {
 # axis y and (z,y) for axis x.
 sub prism {
 	my ($axis, $pts, $lo, $hi, $c) = @_;
+	my $u = $M{unit};
+	$pts = [ map { [ $_->[0] * $u, $_->[1] * $u ] } @$pts ];
+	($lo, $hi) = ($lo * $u, $hi * $u);
 	my ($umin, $umax, $vmin, $vmax) = (1e9, -1e9, 1e9, -1e9);
 	for (@$pts) {
 		$umin = $_->[0] if $_->[0] < $umin; $umax = $_->[0] if $_->[0] > $umax;
@@ -197,7 +222,9 @@ sub inside {
 # Cylinder (or tube with inner => r) along an axis; (cu, cv) as in prism.
 sub cyl {
 	my ($axis, $cu, $cv, $r, $lo, $hi, $c, %o) = @_;
-	my $in = $o{inner} // -1;
+	my $u = $M{unit};
+	($cu, $cv, $r, $lo, $hi) = map { $_ * $u } ($cu, $cv, $r, $lo, $hi);
+	my $in = defined $o{inner} ? $o{inner} * $u : -1;
 	($lo, $hi) = ($hi, $lo) if $lo > $hi;
 	for my $u (floor($cu - $r) .. ceil($cu + $r)) {
 		for my $v (floor($cv - $r) .. ceil($cv + $r)) {

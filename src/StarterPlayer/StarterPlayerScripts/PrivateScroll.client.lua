@@ -32,7 +32,10 @@ Changed.OnClientEvent:Connect(function(packet)
   part('Band',Vector3.new(.16,.8,.8),Theme.rarityColor(definition.rarity),y).Material=Enum.Material.Neon
  end
  local prompt=Instance.new('ProximityPrompt');prompt.ActionText='Learn';prompt.ObjectText=(definition.displayName or packet.ability)..' Aspect Scroll'
- prompt.HoldDuration=.6;prompt.MaxActivationDistance=10;prompt.RequiresLineOfSight=false;prompt.Parent=paper
+ prompt.HoldDuration=.6;prompt.MaxActivationDistance=10;prompt.RequiresLineOfSight=false
+ -- drawn by InteractClient (ground ring + label), never Roblox's own
+ prompt.Style=Enum.ProximityPromptStyle.Custom;prompt:SetAttribute('InteractKind','scroll');prompt.Parent=paper
+ game:GetService('CollectionService'):AddTag(prompt,'Interact')
  prompt.Triggered:Connect(function() Request:FireServer('claim',packet.token) end)
  local start=os.clock()
  local function update()

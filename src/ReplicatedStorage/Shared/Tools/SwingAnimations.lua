@@ -212,38 +212,59 @@ SwingAnimations.Swings = {
 		},
 	},
 
-	-- The pickaxe: up over the shoulder and down into the block, made to
-	-- LOOP (MiningClient plays it for as long as the button is held), so the
-	-- last key is the first.
+	--[[
+		The pickaxe: a plain chop, straight up and straight down at the block
+		in front, LOOPED for as long as the button is held (MiningClient), so
+		the last key is the first. Played at ToolConfig.miningAnimationRate of
+		the pickaxe's miningSpeed: a faster pickaxe chops faster.
+
+		Only the right arm and a lean of the chest are keyed (`weighted`), so it
+		plays over walking and the left arm keeps its swing. The head meets the
+		block at the "Strike" marker, which is when MiningClient chips it.
+	]]
 	PickaxeSwing = {
-		length = 0.7,
+		length = 0.6,
 		loop = true,
+		weighted = { "UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand" },
+		-- Where the haft and the pick's point really lie in the fist: the
+		-- pickaxes' Grip (GripRight/GripUp on ReplicatedStorage.Tools, all of
+		-- them the WoodPickaxe's) turns the haft out along the hand's -X. So
+		-- `blade` below is the haft and `edge` the point, as written.
+		hold = { shaft = Vector3.new(-0.940, -0.104, -0.325), edge = Vector3.new(-0.114, 0.993, 0.011) },
+		-- No two keys turn the pickaxe more than about a right angle apart, so
+		-- the blend between them cannot twist the head out of the swing.
 		keys = {
+			-- Up: the haft over the shoulder, the pick pointing at the sky.
 			{
-				t = 0, ease = "InOut",
-				waist = { turn = -12, lean = -4 },
-				right = { aim = v(0.45, 0.8, 0.35), bend = 85, pole = v(-0.3, 0.6, -0.6), blade = v(0.2, 0.5, 0.85), edge = v(0, 0.85, -0.5) },
-				left = { aim = v(-0.25, -0.8, -0.5), bend = 45 },
+				t = 0, ease = "In",
+				waist = { lean = -6 },
+				right = { aim = v(0.3, 0.65, -0.35), bend = 85, pole = v(0, 0.3, 1), blade = v(0.05, 0.55, 0.85), edge = v(0, 0.85, -0.55) },
 			},
+			-- Coming over: the arm out front, the haft upright, the point leading.
 			{
-				t = 0.22, ease = "In",
-				waist = { turn = -15, lean = -8 },
-				right = { aim = v(0.45, 0.85, 0.3), bend = 100, pole = v(-0.3, 0.6, -0.6), blade = v(0.15, 0.25, 0.95), edge = v(0, 1, -0.25) },
-				left = { aim = v(-0.25, -0.8, -0.5), bend = 50 },
+				t = 0.1, ease = "Linear",
+				waist = { lean = 3 },
+				right = { aim = v(0.25, 0.35, -0.9), bend = 45, pole = v(0, 1, 0.3), blade = v(0, 0.75, -0.66), edge = v(0, -0.66, -0.75) },
 			},
+			-- Down: the arm out in front, the pick buried point first.
 			{
-				t = 0.38, ease = "Out",
-				waist = { turn = 5, lean = 18 },
-				right = { aim = v(0.2, -0.35, -0.9), bend = 15, pole = v(0, 1, 0), blade = v(-0.1, -0.35, -0.95), edge = v(0, -0.95, 0.35) },
-				left = { aim = v(-0.3, -0.85, 0.3), bend = 30 },
+				t = 0.2, ease = "Out", marker = "Strike",
+				waist = { lean = 12 },
+				right = { aim = v(0.2, -0.3, -0.93), bend = 10, pole = v(0, 1, 0), blade = v(-0.05, -0.45, -0.9), edge = v(0, -0.9, 0.45) },
 			},
+			-- The bite: it stops dead and gives a little.
 			{
-				t = 0.48, ease = "InOut",
-				waist = { turn = 4, lean = 16 },
-				right = { aim = v(0.2, -0.4, -0.88), bend = 20, pole = v(0, 1, 0), blade = v(-0.1, -0.2, -0.97), edge = v(0, -0.97, 0.2) },
-				left = { aim = v(-0.3, -0.85, 0.3), bend = 30 },
+				t = 0.28, ease = "InOut",
+				waist = { lean = 10 },
+				right = { aim = v(0.2, -0.22, -0.95), bend = 14, pole = v(0, 1, 0), blade = v(-0.05, -0.35, -0.94), edge = v(0, -0.94, 0.35) },
 			},
-			{ t = 0.7, same = 1 },
+			-- Pulled free and lifted, haft upright again, on its way back up.
+			{
+				t = 0.44, ease = "Out",
+				waist = { lean = 2 },
+				right = { aim = v(0.25, 0.4, -0.88), bend = 60, pole = v(0, 0.6, 1), blade = v(0, 0.97, 0.25), edge = v(0, 0.25, -0.97) },
+			},
+			{ t = 0.6, same = 1 },
 		},
 	},
 
@@ -315,7 +336,7 @@ end
 	the shoulder and elbow have had their say. Every R15 rig attachment is
 	axis-aligned, which is what lets the chain be multiplied straight through.
 ]]
-local function arm(spec, headSide)
+local function arm(spec, headSide, hold)
 	local aim = spec.aim
 	local toward = across(spec.pole or FORWARD, aim) or across(FORWARD, aim) or across(UP, aim)
 	local shoulder = CFrame.fromMatrix(Vector3.zero, (-aim):Cross(-toward), -aim, -toward)
@@ -326,16 +347,36 @@ local function arm(spec, headSide)
 		local blade = spec.blade
 		local edge = across((spec.edge or UP) * (headSide or 1), blade) or across(UP, blade) or across(FORWARD, blade)
 		local hand = CFrame.fromMatrix(Vector3.zero, edge:Cross(-blade), edge, -blade)
+		if hold then
+			hand *= hold:Inverse()
+		end
 		wrist = (shoulder * elbow):Inverse() * hand
 	end
 
 	return shoulder, elbow, wrist
 end
 
+-- A swing's `hold` ({ shaft, edge } in the hand's own space) as the frame the
+-- hand has to be turned out of, or nil for the R15 grip itself.
+local holds = {}
+local function holdOf(spec)
+	if not spec then
+		return nil
+	end
+	local frame = holds[spec]
+	if not frame then
+		local shaft = spec.shaft.Unit
+		local edge = across(spec.edge, shaft) or UP
+		frame = CFrame.fromMatrix(Vector3.zero, edge:Cross(-shaft), edge, -shaft)
+		holds[spec] = frame
+	end
+	return frame
+end
+
 -- Every animated joint's transform for one key, by the name of the part it
 -- moves. The head turns back against the chest so the eyes stay on the target.
--- `headSide` is the swing's own (see AxeChop).
-function SwingAnimations.posed(key, headSide)
+-- `headSide` and `hold` are the swing's own (see AxeChop, PickaxeSwing).
+function SwingAnimations.posed(key, headSide, hold)
 	local pose = key.pose or key
 	local root = key.root or pose.root
 	local waist = pose.waist or {}
@@ -346,8 +387,14 @@ function SwingAnimations.posed(key, headSide)
 	end
 	joints.UpperTorso = angles(-(waist.lean or 0), waist.turn or 0, waist.tilt or 0)
 	joints.Head = angles((waist.lean or 0) * 0.6, -(waist.turn or 0) * 0.7, -(waist.tilt or 0) * 0.5)
-	joints.RightUpperArm, joints.RightLowerArm, joints.RightHand = arm(pose.right, headSide)
-	joints.LeftUpperArm, joints.LeftLowerArm, joints.LeftHand = arm(pose.left)
+	-- An arm a swing leaves out stays at rest (and, under `weighted`, is not
+	-- keyed at all).
+	if pose.right then
+		joints.RightUpperArm, joints.RightLowerArm, joints.RightHand = arm(pose.right, headSide, holdOf(hold))
+	end
+	if pose.left then
+		joints.LeftUpperArm, joints.LeftLowerArm, joints.LeftHand = arm(pose.left)
+	end
 	return joints
 end
 
@@ -380,6 +427,23 @@ function SwingAnimations.build(name)
 		end
 	end
 
+	-- `weighted` names the only joints a swing keys; every other pose is
+	-- weight 0 and leaves that joint to whatever plays underneath.
+	local only = nil
+	if swing.weighted then
+		only = {}
+		for _, name in ipairs(swing.weighted) do
+			only[name] = true
+		end
+	end
+
+	local function weightOf(name)
+		if only then
+			return if only[name] then 1 else 0
+		end
+		return if name == "LowerTorso" and not movesRoot then 0 else 1
+	end
+
 	local sequence = Instance.new("KeyframeSequence")
 	sequence.Name = name
 	sequence.Loop = swing.loop == true
@@ -387,7 +451,7 @@ function SwingAnimations.build(name)
 
 	for _, key in ipairs(swing.keys) do
 		local source = if key.same then swing.keys[key.same] else key
-		local joints = SwingAnimations.posed(source, swing.headSide)
+		local joints = SwingAnimations.posed(source, swing.headSide, swing.hold)
 		local easing = EASING[source.ease or "InOut"] or EASING.InOut
 
 		local keyframe = Instance.new("Keyframe")
@@ -406,9 +470,16 @@ function SwingAnimations.build(name)
 			pose.CFrame = joints[link[1]] or CFrame.identity
 			pose.EasingStyle = easing[1]
 			pose.EasingDirection = easing[2]
-			pose.Weight = if link[1] == "LowerTorso" and not movesRoot then 0 else 1
+			pose.Weight = weightOf(link[1])
 			pose.Parent = poses[link[2]]
 			poses[link[1]] = pose
+		end
+
+		-- A named moment, heard through AnimationTrack:GetMarkerReachedSignal.
+		if key.marker then
+			local marker = Instance.new("KeyframeMarker")
+			marker.Name = key.marker
+			marker.Parent = keyframe
 		end
 
 		keyframe.Parent = sequence

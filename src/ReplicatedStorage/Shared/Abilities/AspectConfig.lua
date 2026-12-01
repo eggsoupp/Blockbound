@@ -32,56 +32,91 @@ local AspectConfig = {}
 
 AspectConfig.Definitions = {
 	Ember = {
-		displayName = "Ember", rarity = "Common", order = 1, icon = "tome_fire",
+		displayName = "Ember", rarity = "Uncommon", order = 1, icon = "aspect_ember",
 		blurb = "Fire thrown, coiled, focused.",
 		abilities = { "Fireball", "SerpentFlare", "HeliosLance" },
 	},
 	Tide = {
-		displayName = "Tide", rarity = "Common", order = 2, icon = "tome_water",
+		displayName = "Tide", rarity = "Uncommon", order = 2, icon = "aspect_tide",
 		blurb = "Water that cuts and floods.",
 		abilities = { "WaterBlade", "Deluge", "Tidecaller" },
 	},
 	Gale = {
-		displayName = "Gale", rarity = "Uncommon", order = 3, icon = "feather",
+		displayName = "Gale", rarity = "Uncommon", order = 3, icon = "aspect_gale",
 		blurb = "Wind, and arrows riding it.",
 		abilities = { "WindBurst", "SkyfallVolley" },
 	},
 	Stone = {
-		displayName = "Stone", rarity = "Uncommon", order = 4, icon = "shield_iron",
+		displayName = "Stone", rarity = "Uncommon", order = 4, icon = "aspect_stone",
 		blurb = "The ground, raised as a wall.",
 		abilities = { "BlockWall" },
 	},
-	Storm = {
-		displayName = "Storm", rarity = "Rare", order = 5, icon = "tome_lightning",
-		blurb = "Thunder and a lightning step.",
-		abilities = { "Thunderhead", "EchoStep" },
+	Smoke = {
+		displayName = "Smoke", rarity = "Rare", order = 5, icon = "aspect_smoke",
+		blurb = "Haze, cinders, a veil of smoke.",
+		abilities = {},
 	},
-	Ink = {
-		displayName = "Ink", rarity = "Rare", order = 6, icon = "orb_shadow",
-		blurb = "Ink strokes, painted petals.",
-		abilities = { "SumiWhirl", "BlossomRoad" },
+	Ice = {
+		displayName = "Ice", rarity = "Rare", order = 6, icon = "aspect_ice",
+		blurb = "Frost that binds and shatters.",
+		abilities = {},
+	},
+	Storm = {
+		displayName = "Storm", rarity = "Rare", order = 7, icon = "aspect_storm",
+		blurb = "Thunder, comets, lightning step",
+		abilities = { "Thunderhead", "EchoStep", "AzureComet" },
+	},
+	-- Was "Ink" until 2026-12-01 (see Renamed).
+	Dark = {
+		displayName = "Dark", rarity = "Rare", order = 8, icon = "aspect_dark",
+		blurb = "Ink-black strokes from shadow.",
+		abilities = { "SumiWhirl" },
+	},
+	Bloom = {
+		displayName = "Bloom", rarity = "Epic", order = 9, icon = "aspect_bloom",
+		blurb = "Petals and the road they pave.",
+		abilities = { "BlossomRoad" },
 	},
 	Abyss = {
-		displayName = "Abyss", rarity = "Epic", order = 7, icon = "tome_void",
+		displayName = "Abyss", rarity = "Epic", order = 10, icon = "aspect_abyss",
 		blurb = "The dark below and its blight.",
 		abilities = { "AbyssGate", "WraithfireOrb" },
 	},
+	Gravity = {
+		displayName = "Gravity", rarity = "Epic", order = 11, icon = "aspect_gravity",
+		blurb = "Pull, weight, a crushing fall.",
+		abilities = {},
+	},
 	Chaos = {
-		displayName = "Chaos", rarity = "Legendary", order = 8, icon = "tome_blood",
-		blurb = "Rifts, tempests, world's end.",
+		displayName = "Chaos", rarity = "Legendary", order = 12, icon = "aspect_chaos",
+		blurb = "Rends, dread, the world's end.",
 		abilities = { "Cataclysm", "RiftMaelstrom", "VioletTempest" },
 	},
-	Celestial = {
-		displayName = "Celestial", rarity = "Legendary", order = 9, icon = "moon_charm_gold",
-		blurb = "Starlight and falling comets.",
-		abilities = { "CelestialLance", "AzureComet", "EclipsePrison", "Penumbra" },
-	},
 	Divinity = {
-		displayName = "Divinity", rarity = "Legendary", order = 10, icon = "sun_charm",
+		displayName = "Divinity", rarity = "Legendary", order = 13, icon = "aspect_divinity",
 		blurb = "Dawn light and holy judgement.",
 		abilities = { "Dawnbreaker", "AstralVerdict" },
 	},
+	Celestial = {
+		displayName = "Celestial", rarity = "Legendary", order = 14, icon = "aspect_celestial",
+		blurb = "Starlight, eclipse, a rift beam",
+		abilities = { "CelestialLance", "Worldrend", "EclipsePrison", "Penumbra" },
+	},
 }
+
+--[[
+	Old aspect name -> its name now. Saves, trades in escrow and wish history
+	still hold old names; every loader passes them through current(). Never
+	remove a row: a save can sit unloaded for a long time.
+]]
+AspectConfig.Renamed = {
+	Ink = "Dark",
+}
+
+-- The aspect a saved name means today (follows Renamed), or the name as given.
+function AspectConfig.current(name: string?): string?
+	return if type(name) == "string" then AspectConfig.Renamed[name] or name else name
+end
 
 -- ability name -> aspect name, built once.
 local aspectOfAbility: { [string]: string } = {}
@@ -115,6 +150,13 @@ function AspectConfig.names(): { string }
 		return (AspectConfig.Definitions[a].order or 0) < (AspectConfig.Definitions[b].order or 0)
 	end)
 	return names
+end
+
+-- Aspects a wish or a scroll chest can give: those with at least one
+-- ability. One with none yet is only given by hand (/aspect).
+function AspectConfig.rollable(aspectName: string?): boolean
+	local definition = AspectConfig.get(aspectName)
+	return definition ~= nil and #definition.abilities > 0
 end
 
 -- The aspect an ability belongs to, or nil.
@@ -166,6 +208,11 @@ function AspectConfig.resolve(text: string?): string?
 			return name
 		end
 	end
+	for old, name in pairs(AspectConfig.Renamed) do
+		if string.lower(old) == wanted then
+			return name
+		end
+	end
 	return nil
 end
 
@@ -200,8 +247,10 @@ function AspectConfig.validate()
 	local owner = {}
 	for aspectName, definition in pairs(AspectConfig.Definitions) do
 		assert(RARITIES[definition.rarity], string.format("[AspectConfig] '%s' has no valid rarity", aspectName))
-		assert(type(definition.abilities) == "table" and #definition.abilities > 0,
-			string.format("[AspectConfig] '%s' has no abilities", aspectName))
+		-- An empty list is allowed: the aspect exists but has no abilities yet,
+		-- and wishes and scroll chests leave it out (see rollable).
+		assert(type(definition.abilities) == "table",
+			string.format("[AspectConfig] '%s' has no abilities list", aspectName))
 		for _, abilityName in ipairs(definition.abilities) do
 			assert(AbilityConfig.get(abilityName),
 				string.format("[AspectConfig] '%s' lists '%s', which is not in AbilityConfig", aspectName, abilityName))

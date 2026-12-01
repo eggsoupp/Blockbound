@@ -142,8 +142,11 @@ function Choreo.mount(part,scope)
   local stop=duration-.35
   local big=strong and 1.4 or 1
   local gates={}
+  -- A carrier may ask for fewer spell gates (Worldrend, the player's beam).
+  local maxGates=part:GetAttribute("Gates")
   for i,spec in {{d=2,size=9,kind="SigilStar",spin=90,col=C.pearl},{d=5.5,size=14,kind="SigilOrnate",spin=-60,col=C.orchid},{d=9.5,size=19,kind="SigilStar",spin=45,col=C.orchid},{d=14,size=11,kind="SigilOrnate",spin=-120,col=C.pearl}} do
    if i==4 and not strong then break end
+   if type(maxGates)=="number" and i>maxGates then break end
    local a=FX.attachment(root)
    table.insert(gates,{a=a,e=FX.circle(a,spec.kind,spec.size*big,spec.col,{RotSpeed=NumberRange.new(spec.spin),Brightness=2}),spec=spec})
   end

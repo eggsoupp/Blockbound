@@ -20,6 +20,8 @@ local TweenService = game:GetService("TweenService")
 local MenuState = require(
 	ReplicatedStorage:WaitForChild("Shared"):WaitForChild("UI"):WaitForChild("MenuState")
 )
+-- The resting FOV is the player's setting (first or third person).
+local CameraFov = require(ReplicatedStorage.Shared.UI:WaitForChild("CameraFov"))
 
 local player = Players.LocalPlayer
 local character = player.Character or player.CharacterAdded:Wait()
@@ -29,16 +31,23 @@ local camera = workspace.CurrentCamera
 -- === Editable config ===
 local NORMAL_SPEED = 16
 local RUN_SPEED = 25
-local NORMAL_FOV = 70
-local SPRINT_FOV = 80
 local SPRINT_KEY = Enum.KeyCode.LeftShift
 
 -- Below this the run animation stops; above it, and sprinting, it plays.
 local RUN_ANIMATION_SPEED = 10
 
+-- Built when played: the target follows the FOV setting.
 local tweenInfo = TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-local tweenSprint = TweenService:Create(camera, tweenInfo, { FieldOfView = SPRINT_FOV })
-local tweenNormal = TweenService:Create(camera, tweenInfo, { FieldOfView = NORMAL_FOV })
+local tweenSprint = {
+	Play = function()
+		TweenService:Create(camera, tweenInfo, { FieldOfView = CameraFov.sprint() }):Play()
+	end,
+}
+local tweenNormal = {
+	Play = function()
+		TweenService:Create(camera, tweenInfo, { FieldOfView = CameraFov.base() }):Play()
+	end,
+}
 
 local isSprinting = false
 
@@ -54,7 +63,9 @@ end
 -- changes, so being slowed mid-sprint and recovering both just work.
 local function applySpeed()
 	character:SetAttribute("Sprinting", isSprinting)
-	local multiplier = character:GetAttribute("SpeedMultiplier") or 1
+	-- GearSpeed on the player is worn accessories (GearService); it stacks
+	-- with whatever is slowing the character.
+	local multiplier = (character:GetAttribute("SpeedMultiplier") or 1) * (player:GetAttribute("GearSpeed") or 1)
 	if isSprinting then
 		humanoid.WalkSpeed = RUN_SPEED * multiplier
 	else
@@ -63,6 +74,10 @@ local function applySpeed()
 end
 
 character:GetAttributeChangedSignal("SpeedMultiplier"):Connect(applySpeed)
+local gearSpeedChanged = player:GetAttributeChangedSignal("GearSpeed"):Connect(applySpeed)
+character.Destroying:Once(function()
+	gearSpeedChanged:Disconnect()
+end)
 
 local function setSprinting(sprinting)
 	if sprinting == isSprinting then
@@ -146,4 +161,4 @@ humanoid.Jumping:Connect(function()
 end)
 
 applySpeed()
-camera.FieldOfView = NORMAL_FOV
+camera.FieldOfView = CameraFov.base()

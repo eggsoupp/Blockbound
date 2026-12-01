@@ -1,7 +1,7 @@
 --[[
 	Gorilla - a heavy brute of the plains. It knuckle-walks after you,
 	steady rather than fast, and its arms, legs and head are jointed
-	(Shared.Enemies.CreatureRigs.Gorilla).
+	(Shared.Enemies.VoxelRigs.Gorilla).
 
 	CHEST POUND, then SLAM (within `slamRange`). It stops and beats its chest
 	for `poundSeconds` - loud, unmistakable, the time to get clear - then
@@ -126,11 +126,7 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 	end
 
 	CreatureKit.pose(entry, "walk")
-	if distance <= Tuning.swipeRange * 0.8 then
-		CreatureKit.place(entry, CreatureKit.feet(entry), toward)
-		return true
-	end
-	if not CreatureKit.slide(entry, toward * Tuning.walkSpeed * dt, toward, nil, Tuning.slideStep) then
+	if not CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, Tuning.swipeRange * 0.8) then
 		return false
 	end
 	CreatureKit.service().touch(entry, CreatureKit.feet(entry) + Vector3.new(0, entry.height * 0.5, 0))

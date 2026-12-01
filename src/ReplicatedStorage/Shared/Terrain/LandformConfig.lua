@@ -458,50 +458,40 @@ LandformConfig.MaxWaterDepth = 9
 	inside a sample patch, five of them under 40 blocks of surface. That is why
 	lakes were impossible to find.
 
-	HOW THE LEVEL IS CHOSEN, AND WHY IT CANNOT FLOOD
+	A LAKE IS FITTED TO THE GROUND THAT IS ALREADY THERE
 
-	The level is the REFERENCE (top of this file) probed around the lake's own
-	RIM, taking the MINIMUM, minus LakeFreeboardBlocks.
+	The first version of this took a lake's level from the REFERENCE (top of
+	this file) and dug a bowl down to it. The reference is the ground with the
+	hills taken off, so in rolling country every lake sat at the bottom of a
+	pit: measured on three seeds, the land stood 17 blocks above the water 12
+	blocks back from the shore and 23 blocks at 30. The ground bent down to
+	make room for the water.
 
-	The rim is the only place this has to hold, and that is the whole safety
-	argument. Water appears where the bowl has dug the ground below the
-	surface; at the rim the bowl digs nothing; so a surface under the untouched
-	ground THERE is a surface the lake cannot spill over. The interior is free
-	to dip lower - that only makes the lake deeper. What comes out is a
-	shoreline that is wherever the digging stops rather than a hard edge where
-	the disc runs out, and no column with water standing above dry ground
-	beside it.
+	Now a lake cell surveys the land as it will actually stand (Landform,
+	rawLakeCell):
 
-	AND THE SIZE IS FITTED TO THE GROUND. A rim on a slope hands the lake a
-	surface far below its own middle, and that is not a lower lake - it is a
-	lake that should have been smaller. Landform tries each size in turn and
-	keeps the largest whose rim is level enough to hold water, so a lake in a
-	hollow gets its full extent and one on a slope shrinks to the basin it is
-	actually in.
+	  WHERE   LakeCandidates sites in the cell are tried and the lowest kept,
+	          so a lake sits in a hollow, a valley or a mountain basin when
+	          the cell has one.
+	  LEVEL   the lowest natural ground around its rim less
+	          LakeNaturalFreeboardBlocks: the level the hollow fills to before
+	          it would spill. A lake a river runs through (flood plain over
+	          LakeRiverMix at the rim) takes the reference level instead, so
+	          river and lake meet without a step.
+	  FIT     if LakeMinWetFraction of the inside is already under that level
+	          it is a real hollow and is kept. If not, it is kept only when
+	          the digging needed is shallow for its size (`dig` on the kind):
+	          a pond on level ground barely dents it. Otherwise the lake is
+	          tried smaller, and if the smallest does not fit there is no
+	          lake in that cell.
 
-	Three more things fade rather than gate, for the usual reason - a hard test
-	on a smooth field draws a line on the ground:
+	The bowl then only takes ground within LakeRiseToleranceBlocks of the
+	water, so a slope inside the outline is left as shore or headland instead
+	of being quarried, and the rim is kept above the water (LakeLeveeBand) so
+	a dip between two survey points cannot let the lake stand against air.
 
-	  the biome's lakeAffinity at the SITE scales the chance, so a swamp is
-	  riddled with water and a desert is not, and a lake that crosses a biome
-	  border is not carved into crescents;
-
-	  the range belt at the site refuses the heart of a mountain range, which
-	  leaves tarns on the flanks where they belong;
-
-	  the bowl itself fades out against ground that rises too far above the
-	  surface, so a lake landing on a hillside stops at the slope instead of
-	  quarrying into it.
-
-	The probes cost one biome blend each, worked out once per cell and
+	The survey costs a few dozen biome blends per cell, worked out once and
 	memoised. A session visits a few hundred cells.
-
-	MEASURED, over 605,000 columns and eight seeds: 231 lakes across the world
-	against 60 under the first version of this and none at all before it; 65
-	enclosed bodies in the sample patches, spread 21 puddles / 10 ponds / 23
-	small / 8 lakes / 3 large; 1.5% of the world in lake, 3.9% in river, 8.2%
-	in sea; and 0.01% of wet columns standing above dry ground, down from
-	0.41%.
 ]]
 
 --[[
@@ -520,12 +510,11 @@ LandformConfig.MaxWaterDepth = 9
 ]]
 LandformConfig.LakeCellBlocks = 180
 
--- Fraction of cells hosting a lake, before the biome's lakeAffinity at the
+-- Fraction of cells that TRY for a lake, before the biome's lakeAffinity at the
 -- site scales it. Above 1 after that multiply simply means "always", which is
--- what Swamp gets. Roughly a third of cells are refused anyway - by the range
--- ceiling and by the sea margin below - so this is not the share that ends up
--- with water in it.
-LandformConfig.LakeChance = 1.00
+-- what Lakeland and the Ice Basin get. Many of them are then refused because
+-- no lake fits the ground there, so this is not the share that ends up wet.
+LandformConfig.LakeChance = 0.60
 
 -- How far a lake's site may sit from the centre of its cell, as a fraction.
 -- Large on purpose: it is what stops a 300-block grid being readable as a
@@ -569,27 +558,48 @@ LandformConfig.LakeSeaMarginBlocks = 1
 LandformConfig.LakeRangeCeiling = 0.85
 
 --[[
-	How far the ground may stand above a lake before the lake gives up on it.
+	How far the ground may stand above a lake's surface and still be taken by
+	its bowl. Full strength up to Tolerance, gone by another Fade past it.
 
-	This is what stops a bowl gouging into a hillside, and it replaced a hard
-	cap on the DIG, which did the opposite of what it looked like: a cap stops
-	digging while the bowl is still asking for more, so the hole arrives exactly
-	as deep as the cap and still short of the water line. Six of every fourteen
-	lakes came out completely dry that way.
-
-	Full strength up to Tolerance above the surface, gone by another Fade past
-	it. Tolerance is roughly a biome hill amplitude, since that is what the
-	ground inside a lake's own footprint actually does.
+	Small on purpose: the level is fitted to the natural ground, so the inside
+	of a lake that was kept is already near the water, and anything standing
+	higher is a bank the lake should stop at. These were 24 and 16 when the
+	level came from the reference, which is what let a bowl take 30 blocks off
+	a hillside.
 ]]
-LandformConfig.LakeRiseToleranceBlocks = 24
-LandformConfig.LakeRiseFadeBlocks = 16
+LandformConfig.LakeRiseToleranceBlocks = 4
+LandformConfig.LakeRiseFadeBlocks = 9
+
+-- How many sites in its cell a lake tries, keeping the lowest.
+LandformConfig.LakeCandidates = 3
+
+-- A lake is a real hollow when at least this share of its inside is already
+-- below the level its rim holds.
+LandformConfig.LakeMinWetFraction = 0.45
+
+-- How far the surface sits below the lowest natural ground on the rim.
+LandformConfig.LakeNaturalFreeboardBlocks = 2
+
+-- A notch in the rim is closed by a sill up to this high, where the rest of
+-- the rim stands above it, instead of setting the level for the whole lake.
+LandformConfig.LakeSillBlocks = 3
+
+-- A lake whose rim touches a river's flood plain more strongly than this is a
+-- lake ON the river, and takes the river's level.
+LandformConfig.LakeRiverMix = 0.2
+
+-- The outer fraction of a lake's radius where the ground is kept above the
+-- water.
+LandformConfig.LakeLeveeBand = 0.12
 
 --[[
 	The sizes, and the mix between them.
 
 	  weight   relative share of lakes that are this kind
 	  radius   blocks, the mean semi-axis of the ellipse
-	  depth    blocks the bed is dug below the surface at the centre
+	  depth    blocks the bed lies below the surface at the centre
+	  dig      the most digging, averaged over the inside, this kind may need
+	           to hold water where the ground is not already a hollow
 	  shore    fraction of the radius spent sloping up to the rim. Small is a
 	           steep-sided lake with a broad flat bottom; large is a saucer
 	  stretch  how eccentric the ellipse may get, 0 for a circle. Area is
@@ -600,10 +610,10 @@ LandformConfig.LakeRiseFadeBlocks = 16
 	the outline comes out organic however round the ellipse underneath is.
 ]]
 LandformConfig.LakeKinds = {
-	{ name = "Pond", weight = 2.6, radius = 26, depth = 8, shore = 0.45, stretch = 0.35 },
-	{ name = "Tarn", weight = 2.2, radius = 52, depth = 14, shore = 0.38, stretch = 0.40 },
-	{ name = "Lake", weight = 1.3, radius = 95, depth = 20, shore = 0.32, stretch = 0.42 },
-	{ name = "Great", weight = 0.45, radius = 130, depth = 26, shore = 0.28, stretch = 0.45 },
+	{ name = "Pond", weight = 1.7, radius = 26, depth = 3, dig = 3.0, shore = 0.45, stretch = 0.35 },
+	{ name = "Tarn", weight = 2.2, radius = 52, depth = 4, dig = 3.5, shore = 0.38, stretch = 0.40 },
+	{ name = "Lake", weight = 1.3, radius = 95, depth = 6, dig = 4.5, shore = 0.32, stretch = 0.42 },
+	{ name = "Great", weight = 0.45, radius = 130, depth = 7, dig = 5.5, shore = 0.28, stretch = 0.45 },
 }
 
 -- ===========================================================================
@@ -688,6 +698,32 @@ LandformConfig.Landmarks = {
 }
 
 -- ===========================================================================
+-- COASTS, DUNES AND INFECTION LINES
+-- ===========================================================================
+
+--[[
+	The beach shelf. Ground up to BeachShelfBlocks above the sea is laid back:
+	right at the water its slope is BeachShelfSlope of what it was, easing to
+	unchanged at the top of the shelf. That is what makes a coast a strand a
+	few blocks wide, which is wide enough to be a place (see BiomeMap, Beach).
+]]
+LandformConfig.BeachShelfBlocks = 9
+LandformConfig.BeachShelfSlope = 0.42
+
+--[[
+	Dunes (a profile's duneAmplitude): crest to crest, how far the hill field
+	bends the crest lines (in wavelengths), and how far below the mean the
+	troughs sit as a fraction of the amplitude.
+]]
+LandformConfig.DuneWavelengthBlocks = 34
+LandformConfig.DuneWander = 2.5
+LandformConfig.DuneTrough = 0.35
+
+-- The finest lineScaleBlocks an infection treatment may ask for (BiomeConfig).
+-- The scar field's Perlin span is budgeted for this.
+LandformConfig.InfectionLineMinScaleBlocks = 80
+
+-- ===========================================================================
 -- SURFACE BY ALTITUDE
 -- ===========================================================================
 
@@ -735,6 +771,17 @@ LandformConfig.SurfaceContourVariationBlocks = 3
 -- temperate banks keep their turf; BiomeMap resolves the climate policy.
 LandformConfig.ShoreBlock = "Sand"
 LandformConfig.ShoreHeightBlocks = 2
+
+-- The spawn guarantee (Landform step 7) lifts low ground near spawn to at
+-- least this many blocks above SeaLevel: clear of the ShoreHeightBlocks
+-- beach band, so the starting area is grass with a bank down to any sea
+-- rather than a sand flat level with it.
+LandformConfig.SpawnDryHeightBlocks = 6
+
+-- Bare ice (BiomeMap): the block frozen water and the floor of an ice basin
+-- show, and what a cliff face must reach before it shows rock.
+LandformConfig.IceBlock = "Ice"
+LandformConfig.RockFaceThreshold = 0.5
 
 function LandformConfig.validate()
 	local span = TerrainConfig.WorldRadiusBlocks * 2

@@ -78,6 +78,11 @@ sub write_vox {
 		next unless $m->{glow}{ $m->{colors}[$i][0] };
 		$matl .= chunk('MATL', pack('V', $i + 1) . dict(_type => '_emit', _emit => '0.6', _flux => '1', _ldr => '0'));
 	}
+	# Colours a model lists in `glassy` (a set of names) are see-through glass.
+	for my $i (0 .. $#{ $m->{colors} }) {
+		next unless $m->{glassy} && $m->{glassy}{ $m->{colors}[$i][0] };
+		$matl .= chunk('MATL', pack('V', $i + 1) . dict(_type => '_glass', _trans => '0.6', _rough => '0.1', _ior => '0.3'));
+	}
 	my $main = chunk(q{MAIN}, q{}, $body . $root . $grp . $scene . $layer . chunk('RGBA', $rgba) . $matl);
 	open my $fh, '>:raw', $path or die "$path: $!";
 	print $fh 'VOX ' . pack(q{V}, 200) . $main;

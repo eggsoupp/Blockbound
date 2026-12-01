@@ -20,6 +20,7 @@ local TerrainConfig = require(TerrainShared:WaitForChild("TerrainConfig"))
 local StrataConfig = require(TerrainShared:WaitForChild("StrataConfig"))
 local OreRegistry = require(TerrainShared:WaitForChild("OreRegistry"))
 local CaveMap = require(TerrainShared:WaitForChild("CaveMap"))
+local BlockConfig = require(Shared:WaitForChild("Blocks"):WaitForChild("BlockConfig"))
 
 local GeneratedColumns = require(script.Parent:WaitForChild("GeneratedColumns"))
 local OreDepletion = require(script.Parent:WaitForChild("OreDepletion"))
@@ -77,9 +78,18 @@ ChunkData.loadedCount = 0 -- live size of `chunks`, kept incrementally
 -- chunkKey -> true while a coroutine is building it
 ChunkData.generating = {}
 
+-- "chunkKey:cell:by" -> why: open cells something that is not a block stands
+-- in (a world chest), which nothing may be built into.
+ChunkData.occupiedCells = {}
+
 -- chunkKey -> { cx, cz, dueAt }: loaded chunks nobody wants, unloading once
 -- their grace period is up (see ChunkStreaming).
 ChunkData.pendingUnload = {}
+
+-- chunkKey -> the OLD data of a chunk being built again in place (see
+-- ChunkBuilder.replaceChunk). Out of `chunks`, but its Parts stay in the
+-- world until the new build is, so a regrowing chunk never blinks out.
+ChunkData.replacing = {}
 
 -- chunkKey -> how many players want it
 local usageCounts = {}
@@ -179,6 +189,36 @@ local function isPresentInData(data, cell, by)
 
 	local removed = data.removed[cell]
 	return not (removed and removed[by])
+end
+
+--[[
+	Would the block here stop a body? Present and solid are not the same: a
+	walk-through one (a structure's weeds or pool, a cave's hanging roots:
+	BlockConfig.Surfaces `collides = false`) is there to draw, mine and build
+	against, and is nothing to a player, a creature or a falling item. Those
+	only ever stand in data.seeThrough, so every other cell costs one lookup
+	more than isPresentInData.
+]]
+local function isObstacleInData(data, cell, by)
+	if not isPresentInData(data, cell, by) then
+		return false
+	end
+	local set = data.seeThrough
+	local column = set and set[cell]
+	if not (column and column[by]) then
+		return true
+	end
+	local override = data.override[cell]
+	local name = override and override[by]
+	if not name then
+		local extra = data.extra[cell]
+		name = extra and extra[by]
+	end
+	if not name then
+		return true
+	end
+	local surface = BlockConfig.surfaceFor(name)
+	return surface == nil or surface.collides ~= false
 end
 
 --[[
@@ -404,6 +444,13 @@ local function applyRemoval(data, cell, by)
 	end
 
 	if by >= FLOOR_Y and by < data.currentHeight[cell] then
+		-- Its restyle goes with it, as when it was first broken
+		-- (BlockEdits.removeResolvedBlock): blockNameFor reads overrides first,
+		-- so one left here would rename whatever a player built in its place.
+		local override = data.override[cell]
+		if override then
+			override[by] = nil
+		end
 		markRemoved(data, cell, by)
 	end
 end
@@ -487,6 +534,50 @@ local function makeWriter(cx, cz, data)
 			override[by] = name
 		end,
 
+		--[[
+			A built structure's block, whether the cell is open or ground: added,
+			or restyled in place. `seeThrough` is a block that does not fill its
+			cell (a prop, a pane), so what it stands on and leans against stays
+			drawn, as under a cave decoration.
+		]]
+		putBlock = function(blockX, blockZ, by, name, seeThrough)
+			if by < FLOOR_Y or by > MAX_BLOCK_Y then
+				return
+			end
+
+			local cell = toCell(blockX, blockZ)
+			if not cell then
+				return
+			end
+
+			if isPresentInData(data, cell, by) then
+				local override = data.override[cell]
+				if not override then
+					override = {}
+					data.override[cell] = override
+				end
+				override[by] = name
+			else
+				applyPlacement(data, cell, by, name)
+			end
+
+			if seeThrough then
+				local set = data.seeThrough
+				if not set then
+					set = {}
+					data.seeThrough = set
+				end
+				local column = set[cell]
+				if not column then
+					column = {}
+					set[cell] = column
+				end
+				column[by] = true
+				markDisturbed(data, cell, by - 1)
+				markDisturbed(data, cell, by + 1)
+			end
+		end,
+
 		carve = function(blockX, blockZ, by)
 			local cell = toCell(blockX, blockZ)
 			if not cell or by < FLOOR_Y or by >= data.currentHeight[cell] then
@@ -527,6 +618,21 @@ end
 
 ChunkData.isPresentInData = isPresentInData
 ChunkData.isBlockPresent = isBlockPresent
+ChunkData.isObstacleInData = isObstacleInData
+
+-- isObstacleInData for any position, as isBlockPresent is to isPresentInData.
+function ChunkData.isObstacle(cx, cz, bx, bz, by)
+	if by < FLOOR_Y or by > MAX_BLOCK_Y then
+		return false
+	end
+	cx, cz, bx, bz = normalizeCell(cx, cz, bx, bz)
+	local data = chunks[chunkKey(cx, cz)]
+	if data then
+		return isObstacleInData(data, bx * CHUNK_SIZE + bz + 1, by)
+	end
+	-- Not loaded: generated ground, none of which is walk-through.
+	return isBlockPresent(cx, cz, bx, bz, by)
+end
 ChunkData.neighbourColumn = neighbourColumn
 ChunkData.markDisturbed = markDisturbed
 ChunkData.blockNameFor = blockNameFor

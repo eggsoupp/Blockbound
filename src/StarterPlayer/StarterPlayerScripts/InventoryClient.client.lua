@@ -206,9 +206,10 @@ local function updateItemLabelFromEquipped()
 	end
 end
 
--- The hotbar is always up; rows 2-6 are hidden until the inventory opens. This
--- is what keeps live slot views affordable - a closed inventory renders the
--- hotbar and nothing else.
+-- The hotbar is always up; rows 2-6 are hidden until the inventory opens. A
+-- hidden row's live views cost nothing, so they are made when the item
+-- arrives and kept: building ~30 of them each time the bag opened was the
+-- hitch on opening it (see Shared.UI.ItemPreview).
 local HOTBAR_SLOTS = InventoryConstants.HotbarSlots
 
 local function slotIsVisible(index: number): boolean
@@ -261,7 +262,6 @@ local function renderSlot(i)
 
 		local live = def ~= nil
 			and not wantsImage
-			and slotIsVisible(i)
 			and ItemPreview.fillSlot(icon, itemName)
 
 		if live then
@@ -274,7 +274,7 @@ local function renderSlot(i)
 			ItemThumbnails.bind(icon, if def then itemName else nil, function(image)
 				-- Nothing loaded either. Worth one more try at a live view: the
 				-- cap may have freed up, or the model may have replicated since.
-				if image == "" and not wantsImage and slotIsVisible(i) then
+				if image == "" and not wantsImage then
 					ItemPreview.fillSlot(icon, itemName)
 				end
 			end)
@@ -390,12 +390,8 @@ local function toggleInventory()
 	-- for the rows that just became visible have to be measured now.
 	task.defer(updateCoordinateRanges)
 
-	-- The slots below the hotbar are redrawn either way: opening gives them
-	-- their live views, closing takes those views back rather than leaving
-	-- thirty-odd viewports rendering behind a hidden frame.
-	for i = HOTBAR_SLOTS + 1, #slots do
-		renderSlot(i)
-	end
+	-- Nothing is redrawn: every slot already holds its view or image, and a
+	-- hidden row's views cost nothing while it is closed.
 end
 
 -- Every tile, in slot order: the hotbar, the bag, the gear and the bin. Where
@@ -676,17 +672,39 @@ end
 	Pressing the slot you are already on puts the tool away, which is the
 	quickest way to get your hands free.
 ]]
-local function selectHotbarSlot(idx: number)
-	local name = slotItemNames[idx]
-	local def = name and ItemDefinitions[name]
+--[[
+	What the server was last told to hold, so a change to the selected slot's
+	CONTENTS can be noticed. Swapping the held sword for an axe in the bag
+	leaves the same slot selected; without this the hand kept the sword until
+	the slot was selected again.
+]]
+local heldName: string? = nil
 
-	if name and idx ~= equippedSlot then
+local function holdableIn(idx: number?): string?
+	local name = idx and slotItemNames[idx]
+	if name and isEquippable(ItemDefinitions[name]) then
+		return name
+	end
+	return nil
+end
+
+local function sendHeld(name: string?)
+	heldName = name
+	RequestEquipTool:FireServer(name)
+end
+
+-- `keepEmpty`: the wheel lands on empty slots and keeps them selected, as a
+-- hotbar cursor does; a key or click on an empty slot frees the hands.
+local function selectHotbarSlot(idx: number, keepEmpty: boolean?)
+	local name = slotItemNames[idx]
+
+	if (name or keepEmpty) and idx ~= equippedSlot then
 		equippedSlot = idx
-		RequestEquipTool:FireServer(if isEquippable(def) then name else nil)
+		sendHeld(holdableIn(idx))
 	else
 		-- An empty slot, or the one already selected: hands free.
 		equippedSlot = nil
-		RequestEquipTool:FireServer(nil)
+		sendHeld(nil)
 	end
 
 	log("hotbar", idx, "->", tostring(equippedSlot))
@@ -696,12 +714,21 @@ local function selectHotbarSlot(idx: number)
 
 	-- The slot taken up bumps, so the eye lands on what is now in hand. Not on
 	-- putting things away: empty hands are not an event.
-	if equippedSlot and slots[equippedSlot] then
+	if equippedSlot and slots[equippedSlot] and slotItemNames[equippedSlot] then
 		Motion.pulse(slots[equippedSlot], 1.1)
 	end
 
 	player:SetAttribute(EQUIPPED_SLOT_ATTRIBUTE, equippedSlot)
 end
+
+-- Another script asking for a slot, as if its key were pressed (the tutorial
+-- hands the axe over once). Ignored if that slot is already in hand, so the
+-- ask can never put a tool away.
+require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Inventory"):WaitForChild("HotbarRequest")).onSelect(function(idx)
+	if idx ~= equippedSlot and idx >= 1 and idx <= HOTBAR_SLOTS then
+		selectHotbarSlot(idx)
+	end
+end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	-- Number keys should not swap what you are holding while a menu is up.
@@ -713,6 +740,24 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if idx then
 		selectHotbarSlot(idx)
 	end
+end)
+
+--[[
+	The mouse wheel steps through the hotbar (the camera no longer zooms on it:
+	Q switches first and third person, see FirstPerson). Down is the next slot,
+	up the previous, wrapping round, landing on empty slots too. Not over a
+	scrolling list (`processed`), not with the bag or a menu open.
+]]
+local wheelSlot = 1
+UserInputService.InputChanged:Connect(function(input, processed)
+	if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+	if processed or inventoryVisible or MenuState.isAnyOpen() then return end
+	local step = if input.Position.Z > 0 then -1 elseif input.Position.Z < 0 then 1 else 0
+	if step == 0 then return end
+	local from = equippedSlot or wheelSlot
+	local idx = (from - 1 + step) % HOTBAR_SLOTS + 1
+	wheelSlot = idx
+	selectHotbarSlot(idx, true)
 end)
 
 -- With the bag closed, clicking or tapping a hotbar item equips it.
@@ -940,6 +985,14 @@ InventoryMirror.onChanged(function(snapshot, changed)
 	log("received inventory update from server")
 	updateSlots(snapshot, changed)
 	updateCoordinateRanges()
+	-- The selected slot's item changed under it (swapped in the bag, used up,
+	-- dropped): hold what is there now.
+	if equippedSlot then
+		local want = holdableIn(equippedSlot)
+		if want ~= heldName then
+			sendHeld(want)
+		end
+	end
 	updateHotbarHighlight(equippedSlot)
 	player:SetAttribute(EQUIPPED_SLOT_ATTRIBUTE, equippedSlot)
 end)
@@ -953,7 +1006,7 @@ player.CharacterAdded:Connect(function()
 	equippedSlot = nil
 	-- Roblox puts an equipped tool back in the Backpack on death, so without
 	-- this the server is still holding one the hotbar no longer shows.
-	RequestEquipTool:FireServer(nil)
+	sendHeld(nil)
 
 	updateHotbarHighlight(equippedSlot)
 	updateItemLabelFromEquipped()
@@ -978,5 +1031,7 @@ UserInputService.InputBegan:Connect(function(input,processed)
  if not equippedSlot then return end
  local held=slotItemNames[equippedSlot]
  if held=="ScrollChest" then ScrollChestRequest:FireServer("open",equippedSlot)
- elseif held=="GelatinousCrown" then AltarUseRequest:FireServer(equippedSlot,useMouse.Target,useMouse.Hit.Position) end
+ elseif held=="GelatinousCrown" then AltarUseRequest:FireServer(equippedSlot,useMouse.Target,useMouse.Hit.Position)
+ -- Potions are drunk the same way; PotionService checks the slot and the sickness.
+ elseif held and require(Shared.Potions.PotionConfig).get(held) then remotes.PotionRequest:FireServer(equippedSlot) end
 end)

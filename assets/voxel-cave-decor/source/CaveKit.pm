@@ -3,9 +3,10 @@ package CaveKit;
 # block-texture colours, re-sampled by exposed face) and the enemy rigs'
 # VoxLib (shapes).
 #
-# A decoration is one block wide and 1-3 blocks tall, so a model is
+# A decoration is one block wide and 1-4 blocks tall, so a model is
 # 16 x 16*tall x 16 voxels of 0.25 studs: x and z run -8..7, y runs
-# 0..16*tall-1. The cell's middle is the line between voxels -1 and 0, so in
+# 0..16*tall-1. A big piece (footprint => 1) is three blocks wide: x and z
+# run -24..23 ($HALF). The cell's middle is the line between voxels -1 and 0, so in
 # CELL-CENTRED coordinates (dx = x + 0.5, dz = z + 0.5) every voxel centre
 # is a half integer from -7.5 to 7.5, and a shape written with |dx| and |dz|
 # is symmetric by construction. cave() mirrors the finished model anyway and
@@ -23,14 +24,31 @@ use VoxLib;
 use DecorKit;
 use VoxOut;
 
-our @EXPORT = qw(cave models P field cone dome metric orbit_axis orbit_diag);
+our @EXPORT = qw(cave models P field cone dome metric orbit_axis orbit_diag snoise);
 
 my @MODELS;
+
+# Half the model's width in voxels: 8 for a one-cell piece, 24 for a big
+# piece (CaveDecorConfig footprint 1) that spreads over the 3 x 3 cells round
+# its stem. cave() sets it while a body runs; field() covers -HALF..HALF-1.
+our $HALF = 8;
+
+# Blocks or biomes to build (build.pl's arguments); empty builds everything.
+our %ONLY;
 
 sub models { return @MODELS }
 
 # Cell-centred (dx, y, dz) -> voxel index coordinates for VoxLib shapes.
 sub P { return [ $_[0] - 0.5, $_[1], $_[2] - 0.5 ] }
+
+# Noise that is the same under all eight mirrors of the square, for
+# roughening a d4 piece without breaking its symmetry: (dx, dz) cell-centred.
+sub snoise {
+	my ($dx, $y, $dz, $seed) = @_;
+	my ($a, $b) = (abs $dx, abs $dz);
+	($a, $b) = ($b, $a) if $a > $b;
+	return VoxLib::noise(floor($a), floor($y), floor($b), $seed // 3);
+}
 
 # Four points round the middle: on the axes, or on the diagonals.
 sub orbit_axis { my $d = shift; return ([ $d, 0 ], [ -$d, 0 ], [ 0, $d ], [ 0, -$d ]) }
@@ -58,8 +76,8 @@ sub field {
 	my ($y0, $y1, $test, $c) = @_;
 	($y0, $y1) = ($y1, $y0) if $y0 > $y1;
 	for my $y (ceil($y0 - 1e-9) .. floor($y1 + 1e-9)) {
-		for my $x (-8 .. 7) {
-			for my $z (-8 .. 7) {
+		for my $x (-$HALF .. $HALF - 1) {
+			for my $z (-$HALF .. $HALF - 1) {
 				VoxLib::setv($x, $y, $z, $c) if $test->($x + 0.5, $y, $z + 0.5);
 			}
 		}
@@ -115,7 +133,10 @@ sub symmetrize {
 	return 0 if $sym eq 'none';
 	my $g = $m->{grid};
 	my @add;
-	while (my ($k, $v) = each %$g) {
+	# Sorted, so where two voxels mirror onto the same gap the same one
+	# always gives it its colour.
+	for my $k (sort keys %$g) {
+		my $v = $g->{$k};
 		my ($x, $y, $z) = split /,/, $k;
 		for my $p (images($sym, $x, $z)) {
 			my $key = "$p->[0],$y,$p->[1]";
@@ -130,6 +151,30 @@ sub symmetrize {
 	return scalar keys %seen;
 }
 
+sub prune {
+	my ($m, $min) = @_;
+	my $g = $m->{grid};
+	my %seen;
+	for my $k (sort keys %$g) {
+		next if $seen{$k};
+		my @stack = ($k);
+		my @comp;
+		$seen{$k} = 1;
+		while (@stack) {
+			my $c = pop @stack;
+			push @comp, $c;
+			my ($x, $y, $z) = split /,/, $c;
+			for my $d ([ 1, 0, 0 ], [ -1, 0, 0 ], [ 0, 1, 0 ], [ 0, -1, 0 ], [ 0, 0, 1 ], [ 0, 0, -1 ]) {
+				my $n = ($x + $d->[0]) . ',' . ($y + $d->[1]) . ',' . ($z + $d->[2]);
+				next if $seen{$n} || !exists $g->{$n};
+				$seen{$n} = 1;
+				push @stack, $n;
+			}
+		}
+		delete @{$g}{@comp} if @comp < $min;
+	}
+}
+
 # ---------------------------------------------------------------- pieces
 
 # cave(Block, anchor => 'floor'|'ceiling', talls => [1, 2], sym => 'd4',
@@ -139,7 +184,11 @@ sub symmetrize {
 sub cave {
 	my ($block, %o) = @_;
 	my $anchor = $o{anchor} or die "$block: no anchor\n";
+	return if %ONLY && !$ONLY{$block} && !$ONLY{ $o{biome} // '' };
 	my $sym = $o{sym} // 'd4';
+	# footprint => 1: a big piece, art over the 3 x 3 cells round its stem.
+	my $foot = $o{footprint} // 0;
+	local $HALF = 8 * (2 * $foot + 1);
 	for my $tall (@{ $o{talls} }) {
 		my $H = 16 * $tall;
 		my $TOP = $H - 1;
@@ -149,17 +198,22 @@ sub cave {
 			my (undef, $y) = split /,/, $k;
 			delete $m->{grid}{$k} if $y > $TOP;
 		}
+		# prune => n: drop specks, pieces of fewer than n voxels joined by no
+		# face to the rest (a leaning crystal's last voxels, stepping off
+		# diagonally). The pieces are whole mirror images, so this keeps the
+		# symmetry.
+		prune($m, $o{prune}) if $o{prune};
 		my $added = symmetrize($m, $sym);
 		DecorKit::resolve($m);
 
 		my ($lo, $hi) = VoxOut::bounds([ map { [ split /,/ ] } keys %{ $m->{grid} } ]);
-		die sprintf("%s spans x %d..%d z %d..%d, the cell is -8..7\n", $id, $lo->[0], $hi->[0], $lo->[2], $hi->[2])
-			if $lo->[0] < -8 || $hi->[0] > 7 || $lo->[2] < -8 || $hi->[2] > 7;
+		die sprintf("%s spans x %d..%d z %d..%d, its cells are %d..%d\n", $id, $lo->[0], $hi->[0], $lo->[2], $hi->[2], -$HALF, $HALF - 1)
+			if $lo->[0] < -$HALF || $hi->[0] > $HALF - 1 || $lo->[2] < -$HALF || $hi->[2] > $HALF - 1;
 		die "$id does not touch the floor\n" if $anchor eq 'floor' && $lo->[1] != 0;
 		die "$id does not touch the ceiling\n" if $anchor eq 'ceiling' && $hi->[1] != $TOP;
 
 		push @MODELS, {
-			block => $block, id => $id, tall => $tall, anchor => $anchor, sym => $sym,
+			block => $block, id => $id, tall => $tall, anchor => $anchor, sym => $sym, half => $HALF,
 			parts => $o{parts} || {}, m => $m, mirrored => $added, biome => $o{biome} // '',
 		};
 	}

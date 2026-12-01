@@ -121,6 +121,8 @@ local function pushStats(player, defense)
 
 	defense = defense or CombatService.getDefense(player)
 	sentDefense[player] = defense
+	-- For the biome scroll, which shows it beside the biome's recommendation.
+	player:SetAttribute("Defense", defense)
 
 	CombatStatsRE:FireClient(player, {
 		health = humanoid.Health,
@@ -136,6 +138,19 @@ end
 
 -- Told about every hit; see CombatService.onDamaged.
 local damageListeners = {}
+
+-- guard(player, dealt, humanoid, source) -> what is left of the blow; see
+-- CombatService.addGuard.
+local guards = {}
+
+--[[
+	A guard sees every blow after armour and before it lands, and returns how
+	much of it still lands (0 cancels it). Synchronous and called in order;
+	keep it cheap.
+]]
+function CombatService.addGuard(guard)
+	table.insert(guards, guard)
+end
 
 --[[
 	Hurts a player, after armour.
@@ -185,6 +200,20 @@ function CombatService.applyDamage(player, amount, source)
 
 	local defense = CombatService.getDefense(player)
 	local dealt = CombatConfig.mitigate(amount, defense)
+	if dealt <= 0 then
+		return 0
+	end
+
+	-- Guards (Accessories.AccessoryService: a dodge, a ward, an ankh) may
+	-- shrink or cancel the blow after armour, knowing what it would leave.
+	for _, guard in ipairs(guards) do
+		local ok, result = pcall(guard, player, dealt, humanoid, source)
+		if ok and type(result) == "number" then
+			dealt = math.max(0, result)
+		elseif not ok then
+			warn("[CombatService] guard errored:", result)
+		end
+	end
 	if dealt <= 0 then
 		return 0
 	end

@@ -1,7 +1,7 @@
 --[[
 	Crab Monster - a crab-man of the Swamp with a pincer on each arm, and a
 	wall: you have to get round it. Head, arms, claws, legs and tail are
-	jointed (Shared.Enemies.CreatureRigs.CrabMonster).
+	jointed (Shared.Enemies.VoxelRigs.CrabMonster).
 
 	GUARD. Whenever it is facing you and not attacking, its claws are up
 	crossed in front of it and a blow from in front (within `guardArc` of where
@@ -169,8 +169,11 @@ function Trait.step(entry, target, targetPosition, position, dt, now)
 		step = heading * Tuning.scuttleSpeed * dt
 		CreatureKit.pose(entry, "scuttle")
 	else
-		step = toward * Tuning.walkSpeed * dt
+		-- Too far to circle, or inside the circle: walk (round whatever
+		-- is in the way) to the ring, or up to pinching distance.
 		CreatureKit.pose(entry, "guard")
+		local reach = if distance > Tuning.scuttleRange then Tuning.scuttleRange * 0.9 else Tuning.pinchRange * 0.8
+		return CreatureKit.engage(entry, targetPosition, dt, Tuning.walkSpeed, reach)
 	end
 	if not CreatureKit.slide(entry, step, toward, nil, Tuning.slideStep) then
 		-- A step or a wall in the way of the circle: try the other way next.

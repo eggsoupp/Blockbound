@@ -17,6 +17,7 @@ local TerrainGrid = require(TerrainShared:WaitForChild("TerrainGrid"))
 local BiomeMap = require(TerrainShared:WaitForChild("BiomeMap"))
 local IslandShape = require(TerrainShared:WaitForChild("IslandShape"))
 local CaveConfig = require(TerrainShared:WaitForChild("CaveConfig"))
+local LandformConfig = require(TerrainShared:WaitForChild("LandformConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
@@ -75,8 +76,10 @@ local function plateauHeight()
 		return villageHeight
 	end
 	local heights = {}
-	for bx = -VILLAGE_FLAT, VILLAGE_FLAT - 1 do
-		for bz = -VILLAGE_FLAT, VILLAGE_FLAT - 1 do
+	-- Every other column each way: the median of ~530 samples, the same cost
+	-- as the old 13-block village's full survey (this runs once, unsliced).
+	for bx = -VILLAGE_FLAT, VILLAGE_FLAT - 1, 2 do
+		for bz = -VILLAGE_FLAT, VILLAGE_FLAT - 1, 2 do
 			local x, z = bx + 0.5, bz + 0.5
 			if x * x + z * z <= VILLAGE_FLAT * VILLAGE_FLAT then
 				table.insert(heights, (ColumnSource.sampleColumn(bx, bz)))
@@ -88,23 +91,72 @@ local function plateauHeight()
 	return villageHeight
 end
 
--- Height and water of a column after the plateau, or the inputs unchanged.
--- Only called on a cache miss, so its cost is per column, not per query.
-local function villageColumn(blockX, blockZ, height, water)
+--[[
+	THE LEVEE PASS
+
+	Water must be held. A lake fitted to its hollow, or a river cut below its
+	banks, can still leave a dry column beside it whose ground is LOWER than
+	the water's surface; Terrain water does not flow, so that stood a sheer
+	face of water in the air - one block tall (a lone 4x4x4 "waterfall"
+	cube) up to a whole lake hanging over a drop.
+
+	So a dry column BiomeMap marks as near water (a river's flood plain, or
+	below a nearby lake's level) looks at its four neighbours and is raised
+	to the highest water standing beside it: a bank. Only those columns pay
+	the four extra samples, and the answer depends on raw columns alone, so
+	it is the same whichever order chunks are built in.
+]]
+local function leveeHeight(blockX, blockZ, height)
+	local raise = height
+	for i = 1, 4 do
+		local nx = blockX + (if i == 1 then 1 elseif i == 2 then -1 else 0)
+		local nz = blockZ + (if i == 3 then 1 elseif i == 4 then -1 else 0)
+		local h, _, _, _, _, w = ColumnSource.sampleColumn(nx, nz)
+		if w > h and w > raise then
+			raise = w
+		end
+	end
+	if raise > height then
+		Profiler.count("Terrain.leveeRaised")
+	end
+	return raise
+end
+
+-- The plateau's own ground: a column raised out of water (or off a beach)
+-- keeps the block it had down there unless told otherwise, which left the
+-- plateau a disc of sand and seabed dirt where spawn met the sea.
+local VILLAGE_TOP, VILLAGE_UNDER = "Grass", "Dirt"
+local SHORE_BLOCK = LandformConfig.ShoreBlock
+
+-- Height, water and surface blocks of a column after the plateau, or the
+-- inputs unchanged. Only called on a cache miss, so its cost is per column,
+-- not per query. Inside the flat circle the ground is always grass over dirt;
+-- in the blend ring only a column that was wet or beach turns to grass.
+local function villageColumn(blockX, blockZ, height, water, top, under)
 	local x, z = blockX + 0.5, blockZ + 0.5
 	local d2 = x * x + z * z
 	if d2 >= VILLAGE_OUTER_SQUARED then
-		return height, water
+		return height, water, top, under
 	end
 	local target = plateauHeight()
 	local d = math.sqrt(d2)
 	if d <= VILLAGE_FLAT then
-		return target, math.min(water, target)
+		return target, math.min(water, target), VILLAGE_TOP, VILLAGE_UNDER
 	end
 	local t = (d - VILLAGE_FLAT) / (VILLAGE_OUTER - VILLAGE_FLAT)
 	local ease = t * t * (3 - 2 * t)
 	local eased = math.floor(target + (height - target) * ease + 0.5)
-	return eased, math.min(water, eased)
+	-- Still under the water there (the plateau meets the sea): the ring is a
+	-- shore sloping into it. Drying it out instead left a sheer wall of water
+	-- standing at the ring's edge. Lakes and rivers never come this close
+	-- (the spawn guarantee keeps them out), only the sea.
+	if water > eased then
+		return eased, water, top, under
+	end
+	if water > height or top == SHORE_BLOCK then
+		top, under = VILLAGE_TOP, VILLAGE_UNDER
+	end
+	return eased, water, top, under
 end
 
 -- The plateau's ground height in blocks (open world only).
@@ -131,32 +183,51 @@ end
 -- Anything still in use therefore survives every rotation, and anything cold is
 -- released one rotation after it stops being touched. Each generation is capped
 -- at half of ColumnCacheLimit, so the configured ceiling is unchanged.
+--
+-- SHARDED. Each field is SHARDS tables, picked by the key (which here is the
+-- column's z, mod SHARDS), rather than one table of up to 80000 columns. A
+-- Luau table rehashes everything it holds when it outgrows a power of two,
+-- and six parallel tables crossing 65536 together cost 12 ms inside one
+-- column lookup - the longest stretches left in a chunk build. A shard holds
+-- ~1/64 of that, so it rehashes in a fraction of a millisecond, and the
+-- shards fill (and rehash) at different moments. Same columns kept, same
+-- eviction, same answers.
 
-local genHeight = {}
-local genBiome = {}
-local genTop = {}
-local genUnder = {}
-local genVariant = {}
-local genWater = {}
+local SHARDS = 64
+
+local function newShards()
+	local list = table.create(SHARDS)
+	for index = 1, SHARDS do
+		list[index] = {}
+	end
+	return list
+end
+
+local genHeight = newShards()
+local genBiome = newShards()
+local genTop = newShards()
+local genUnder = newShards()
+local genVariant = newShards()
+local genWater = newShards()
 local genCount = 0
 
-local oldHeight = {}
-local oldBiome = {}
-local oldTop = {}
-local oldUnder = {}
-local oldVariant = {}
-local oldWater = {}
+local oldHeight = newShards()
+local oldBiome = newShards()
+local oldTop = newShards()
+local oldUnder = newShards()
+local oldVariant = newShards()
+local oldWater = newShards()
 local oldGenCount = 0
 
 local COLUMN_GENERATION_LIMIT = math.max(1, math.floor(TerrainConfig.ColumnCacheLimit / 2))
 
 local function rotateColumnGenerations()
-	oldHeight, genHeight = genHeight, {}
-	oldBiome, genBiome = genBiome, {}
-	oldTop, genTop = genTop, {}
-	oldUnder, genUnder = genUnder, {}
-	oldVariant, genVariant = genVariant, {}
-	oldWater, genWater = genWater, {}
+	oldHeight, genHeight = genHeight, newShards()
+	oldBiome, genBiome = genBiome, newShards()
+	oldTop, genTop = genTop, newShards()
+	oldUnder, genUnder = genUnder, newShards()
+	oldVariant, genVariant = genVariant, newShards()
+	oldWater, genWater = genWater, newShards()
 	oldGenCount = genCount
 	genCount = 0
 	Profiler.count("Terrain.columnCacheRotated")
@@ -169,32 +240,33 @@ end
 ]]
 local function getGeneratedColumn(blockX, blockZ)
 	local key = (blockX + BLOCK_KEY_OFFSET) * BLOCK_KEY_STRIDE + (blockZ + BLOCK_KEY_OFFSET)
+	local shard = key % SHARDS + 1
 
-	local height = genHeight[key]
+	local height = genHeight[shard][key]
 	if height ~= nil then
-		return height, genBiome[key], genTop[key], genUnder[key], genVariant[key], genWater[key]
+		return height, genBiome[shard][key], genTop[shard][key], genUnder[shard][key], genVariant[shard][key], genWater[shard][key]
 	end
 
 	-- Read out of the old generation BEFORE any rotation, which would otherwise
 	-- overwrite the table these values live in.
-	local agedHeight = oldHeight[key]
+	local agedHeight = oldHeight[shard][key]
 	if agedHeight ~= nil then
-		local agedBiome = oldBiome[key]
-		local agedTop = oldTop[key]
-		local agedUnder = oldUnder[key]
-		local agedVariant = oldVariant[key]
-		local agedWater = oldWater[key]
+		local agedBiome = oldBiome[shard][key]
+		local agedTop = oldTop[shard][key]
+		local agedUnder = oldUnder[shard][key]
+		local agedVariant = oldVariant[shard][key]
+		local agedWater = oldWater[shard][key]
 
 		if genCount >= COLUMN_GENERATION_LIMIT then
 			rotateColumnGenerations()
 		end
 
-		genHeight[key] = agedHeight
-		genBiome[key] = agedBiome
-		genTop[key] = agedTop
-		genUnder[key] = agedUnder
-		genVariant[key] = agedVariant
-		genWater[key] = agedWater
+		genHeight[shard][key] = agedHeight
+		genBiome[shard][key] = agedBiome
+		genTop[shard][key] = agedTop
+		genUnder[shard][key] = agedUnder
+		genVariant[shard][key] = agedVariant
+		genWater[shard][key] = agedWater
 		genCount += 1
 
 		Profiler.count("Terrain.columnPromoted")
@@ -205,10 +277,13 @@ local function getGeneratedColumn(blockX, blockZ)
 		rotateColumnGenerations()
 	end
 
-	local biome, top, under, variant, water
-	height, biome, top, under, variant, water = ColumnSource.sampleColumn(blockX, blockZ)
+	local biome, top, under, variant, water, nearWater
+	height, biome, top, under, variant, water, nearWater = ColumnSource.sampleColumn(blockX, blockZ)
+	if nearWater then
+		height = leveeHeight(blockX, blockZ, height)
+	end
 	if VILLAGE_ENABLED then
-		height, water = villageColumn(blockX, blockZ, height, water)
+		height, water, top, under = villageColumn(blockX, blockZ, height, water, top, under)
 	end
 
 	--[[
@@ -223,12 +298,13 @@ local function getGeneratedColumn(blockX, blockZ)
 		water = FLOOR_Y
 	end
 
-	genHeight[key] = height
-	genBiome[key] = biome
-	genTop[key] = top
-	genUnder[key] = under
-	genVariant[key] = variant
-	genWater[key] = water
+	-- Indexed afresh: the sample above may have rotated the generations.
+	genHeight[shard][key] = height
+	genBiome[shard][key] = biome
+	genTop[shard][key] = top
+	genUnder[shard][key] = under
+	genVariant[shard][key] = variant
+	genWater[shard][key] = water
 	genCount += 1
 
 	Profiler.count("Terrain.columnSampled")
@@ -243,21 +319,16 @@ end
 
 -- Drops every cached column (benchmark cold starts). Pure cache: safe any time.
 function GeneratedColumns.clear()
-	table.clear(genHeight)
-	table.clear(genBiome)
-	table.clear(genTop)
-	table.clear(genUnder)
-	table.clear(genVariant)
-	table.clear(genWater)
+	for _, field in ipairs({ genHeight, genBiome, genTop, genUnder, genVariant, genWater,
+		oldHeight, oldBiome, oldTop, oldUnder, oldVariant, oldWater }) do
+		for _, shard in ipairs(field) do
+			table.clear(shard)
+		end
+	end
 	genCount = 0
-
-	table.clear(oldHeight)
-	table.clear(oldBiome)
-	table.clear(oldTop)
-	table.clear(oldUnder)
-	table.clear(oldVariant)
-	table.clear(oldWater)
 	oldGenCount = 0
+	-- Depends on the seed (TerrainManager:Reseed).
+	villageHeight = nil
 end
 
 return GeneratedColumns

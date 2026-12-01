@@ -40,6 +40,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local EnemyConfig = require(Shared:WaitForChild("Enemies"):WaitForChild("EnemyConfig"))
+local BiomeProgression = require(Shared:WaitForChild("Combat"):WaitForChild("BiomeProgression"))
 local TerrainConfig = require(Shared:WaitForChild("Terrain"):WaitForChild("TerrainConfig"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
@@ -51,6 +52,12 @@ local CombatService = require(ServerScriptService:WaitForChild("CombatService"))
 local BossService = require(ServerScriptService:WaitForChild("BossService"))
 local GroundDrops = require(ServerScriptService:WaitForChild("GroundDrops"))
 local EnemyFeedback = require(ServerScriptService:WaitForChild("EnemyFeedback"))
+
+-- The minds and legs of ordinary creatures (who they are after, idling,
+-- walking the block grid). Neither requires this module at load.
+local Creatures = ServerScriptService:WaitForChild("Creatures")
+local Brain = require(Creatures:WaitForChild("CreatureBrain"))
+local GroundNav = require(Creatures:WaitForChild("GroundNav"))
 
 local buildNamePlate = EnemyFeedback.buildNamePlate
 local refreshNamePlate = EnemyFeedback.refreshNamePlate
@@ -74,6 +81,9 @@ local CombatFeedback = Remotes.ensure("CombatFeedback", "RemoteEvent")
 -- Its own source, so the drop rolls cannot be shifted by anything else pulling
 -- numbers out of a shared generator - the spawner, the size jitter.
 local dropRandom = Random.new()
+
+-- Told about every credited kill; see EnemyService.onKilled.
+local killListeners = {}
 
 local STUD_SIZE = TerrainConfig.StudSize
 
@@ -429,37 +439,13 @@ end
 EnemyService.inSafeZone = inSafeZone
 
 --[[
-	A `passive` creature - an ordinary animal - goes after nobody until it is
-	hurt, and then only after whoever hurt it (EnemyService.damage records
-	them in entry.provokedBy).
+	WHO A CREATURE IS AFTER is Creatures.CreatureBrain's call (Brain.target):
+	the rules that used to live here - the spawn clearing, `passive` animals
+	going only after whoever hurt them (entry.provokedBy), wild flyers leaving
+	players in caves alone - are kept there, along with noticing (a beat, and
+	a line of sight unless you are close enough to be heard), hunting where a
+	lost target was last seen, and the walk home.
 ]]
-local function findTarget(entry, position)
-	local best, bestDistance = nil, entry.def.aggroRange
-	local passive = entry.def.passive
-
-	for _, player in ipairs(Players:GetPlayers()) do
-		local character = player.Character
-		local hrp = character and character:FindFirstChild("HumanoidRootPart")
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-
-		-- A wild enemy leaves anybody inside the spawn clearing alone.
-		if hrp and entry.wild and inSafeZone(hrp.Position) then
-			hrp = nil
-		end
-		if passive and not (entry.provokedBy and entry.provokedBy[player]) then
-			hrp = nil
-		end
-
-		if hrp and humanoid and humanoid.Health > 0 then
-			local distance = (hrp.Position - position).Magnitude
-			if distance < bestDistance then
-				best, bestDistance = player, distance
-			end
-		end
-	end
-
-	return best, bestDistance
-end
 
 -- ---------------------------------------------------------------------------
 -- Crowds
@@ -590,8 +576,16 @@ local function stepFly(entry, position, targetPosition, dt, crowd)
 		* entry.def.bobAmplitude
 
 	local speed = entry.def.speed * entry.speedScale
-	local desired = flankPoint(entry, position, targetPosition)
-		+ Vector3.new(0, entry.def.hoverHeight + bob, 0)
+	local desired
+	-- A swooping or drifting flyer picks its own line (CreatureBrain).
+	local goal, speedScale = Brain.flyGoal(entry, position, targetPosition, dt, os.clock())
+	if goal then
+		desired = goal + Vector3.new(0, bob * 0.6, 0)
+		speed *= speedScale
+	else
+		desired = flankPoint(entry, position, targetPosition)
+			+ Vector3.new(0, entry.def.hoverHeight + bob, 0)
+	end
 	local delta = desired - position
 	local distance = delta.Magnitude
 
@@ -604,6 +598,29 @@ local function stepFly(entry, position, targetPosition, dt, crowd)
 end
 
 --[[
+	A flyer with nobody to chase: toward `goal` (a pivot position: the patrol
+	point CreatureBrain picked over its patch) at a third of its speed,
+	bobbing. Returns the new pivot and facing (nil to keep it).
+]]
+local IDLE_FLY_SHARE = 0.35
+
+local function stepIdleFly(entry, position, dt, goal: Vector3?)
+	entry.phase += dt
+	local def = entry.def
+	local bob = math.sin(entry.phase * (2 * math.pi) / (def.bobPeriod or 2.4)) * (def.bobAmplitude or 0.8)
+	local base = goal or (entry.home + Vector3.new(0, entry.feetOffset, 0))
+	local delta = base + Vector3.new(0, bob, 0) - position
+	local distance = delta.Magnitude
+	if distance < 0.02 then
+		return nil, nil
+	end
+
+	local moved = position + delta.Unit * math.min(def.speed * IDLE_FLY_SHARE * dt, distance)
+	local flat = Vector3.new(delta.X, 0, delta.Z)
+	return moved, if flat.Magnitude > 2 then flat.Unit else nil
+end
+
+--[[
 	Where the ground is under a point, counting EVERY solid block.
 
 	GetSupportY asks the same "is this cell solid" test that mining and placement
@@ -611,11 +628,47 @@ end
 	generated terrain alike, and drops into anything that has been mined out.
 	GetSurfaceY - the terrain column height - would only see the last of those,
 	which is what previously let slimes hop straight through walls.
+
+	Asked from the FEET (GetStandY), not from the pivot plus a climb: that
+	start could be inside a low cave's ceiling, and the hopper then landed on
+	top of the rock over its head. `referenceY` is the pivot, as before.
+
+	Feet buried deeper than the climb (a block placed on it, a bad spawn)
+	fall back to the old scan, which lifts it out instead of letting it sink.
 ]]
 local function supportAt(entry, x, z, referenceY)
-	return TerrainManager:GetSupportY(
-		x, z, referenceY, entry.def.scanUpBlocks, entry.def.scanDownBlocks
-	)
+	local def = entry.def
+	local feetY = referenceY - entry.feetOffset
+	local stand = TerrainManager:GetStandY(x, z, feetY, def.scanUpBlocks, def.scanDownBlocks)
+	if stand then
+		return stand
+	end
+	if TerrainManager:IsObstacleAt(
+		math.floor(x / STUD_SIZE),
+		math.floor(feetY / STUD_SIZE + 0.001),
+		math.floor(z / STUD_SIZE)
+	) then
+		return TerrainManager:GetSupportY(x, z, referenceY, def.scanUpBlocks, def.scanDownBlocks)
+	end
+	return nil
+end
+
+--[[
+	Studs of open air above a hopper's head in its own column, up to `limit`
+	studs (more counts as `limit`). A jump is never higher than this, so a
+	slime in a low tunnel makes low hops instead of rising into the rock.
+]]
+local function headroomAt(entry, x, z, headY, limit)
+	local blockX = math.floor(x / STUD_SIZE)
+	local blockZ = math.floor(z / STUD_SIZE)
+	local first = math.floor(headY / STUD_SIZE)
+	local last = math.floor((headY + limit) / STUD_SIZE)
+	for by = first, last do
+		if TerrainManager:IsObstacleAt(blockX, by, blockZ) then
+			return math.max(0, by * STUD_SIZE - headY)
+		end
+	end
+	return limit
 end
 
 --[[
@@ -626,11 +679,77 @@ end
 	column scan could not tell that apart from running into it.
 ]]
 local function blockedAt(x, y, z)
-	return TerrainManager:IsSolidAt(
+	return TerrainManager:IsObstacleAt(
 		math.floor(x / STUD_SIZE),
 		math.floor(y / STUD_SIZE),
 		math.floor(z / STUD_SIZE)
 	)
+end
+
+-- How much of a body's radius the wall test reaches out to. A little short
+-- of all of it, so a slime can still squeeze through a gap its own width.
+local EDGE_SHARE = 0.8
+
+--[[
+	Does a body moving its edge from (ox, oz) to (px, pz) push into rock, at
+	the feet, the head, or (a body taller than two blocks) halfway up? Only
+	where the point it is leaving was open; see stepHop.
+]]
+local function bodyEnters(px, pz, ox, oz, feetY, feetNow, headY, headNow)
+	if blockedAt(px, feetY, pz) and not blockedAt(ox, feetNow, oz) then
+		return true
+	end
+	if blockedAt(px, headY, pz) and not blockedAt(ox, headNow, oz) then
+		return true
+	end
+	if headY - feetY > STUD_SIZE * 2 then
+		local midY, midNow = (feetY + headY) * 0.5, (feetNow + headNow) * 0.5
+		if blockedAt(px, midY, pz) and not blockedAt(ox, midNow, oz) then
+			return true
+		end
+	end
+	return false
+end
+
+-- A jelly body (SlimeBody) stretches tall as it takes off; the ceiling tests
+-- count it this much taller than it measured at spawn.
+local BODY_STRETCH = 1.4
+
+local function collisionHeight(entry)
+	return if entry.body then entry.height * BODY_STRETCH else entry.height
+end
+
+--[[
+	On landing, slides the body out of any wall its edge came down into: the
+	in-air test only watches the LEADING edge, so dropping off a step left the
+	trailing half of a slime inside the step. Each axis is pushed to the
+	block boundary, and only when the centre is not in rock (or a gap
+	narrower than the body would push it into the other wall).
+]]
+local function pushClear(px, pz, level, reach)
+	if blockedAt(px + reach, level, pz) and not blockedAt(px - reach, level, pz) then
+		px = math.floor((px + reach) / STUD_SIZE) * STUD_SIZE - reach - 0.05
+	elseif blockedAt(px - reach, level, pz) and not blockedAt(px + reach, level, pz) then
+		px = (math.floor((px - reach) / STUD_SIZE) + 1) * STUD_SIZE + reach + 0.05
+	end
+	if blockedAt(px, level, pz + reach) and not blockedAt(px, level, pz - reach) then
+		pz = math.floor((pz + reach) / STUD_SIZE) * STUD_SIZE - reach - 0.05
+	elseif blockedAt(px, level, pz - reach) and not blockedAt(px, level, pz + reach) then
+		pz = (math.floor((pz - reach) / STUD_SIZE) + 1) * STUD_SIZE + reach + 0.05
+	end
+	return px, pz
+end
+
+local function settleClear(x, z, feetY, headY, reach)
+	if reach <= 0 then
+		return x, z
+	end
+	local px, pz = pushClear(x, z, feetY, reach)
+	px, pz = pushClear(px, pz, headY, reach)
+	if blockedAt(px, feetY, pz) or blockedAt(px, headY, pz) then
+		return x, z
+	end
+	return px, pz
 end
 
 --[[
@@ -686,9 +805,31 @@ local function beginJump(entry, position, targetPosition, isLunge)
 	local flat = Vector3.new(targetPosition.X - position.X, 0, targetPosition.Z - position.Z)
 	local distance = flat.Magnitude
 	local direction = if distance > 0.01 then flat.Unit else entry.facing
+	local reach = math.min(distance, maxDistance)
+
+	--[[
+		Not into a wall it cannot clear, and high enough to clear the one it
+		can (GroundNav.hopPlan): a slime used to hop at a two-block step with
+		the same jump as on flat ground and bounce off it forever. A lunge
+		keeps its line; it is the attack, aimed where you stand.
+	]]
+	if not isLunge then
+		local dx, dz
+		dx, dz, reach, power = GroundNav.hopPlan(entry, position, direction.X, direction.Z, reach, power)
+		direction = Vector3.new(dx, 0, dz)
+	end
+
+	-- Under a ceiling the arc is flattened to fit: the peak (power^2 / 2g)
+	-- stays half a stud below the rock. Open sky costs a few lookups and
+	-- changes nothing.
+	local apex = power * power / (2 * def.gravity)
+	local headY = position.Y - entry.feetOffset + collisionHeight(entry)
+	local room = headroomAt(entry, position.X, position.Z, headY, apex + 1) - 0.5
+	if room < apex then
+		power = math.sqrt(2 * def.gravity * math.max(room, 0.75))
+	end
 
 	local airTime = (2 * power) / def.gravity
-	local reach = math.min(distance, maxDistance)
 	local speed = math.min(reach / math.max(airTime, 0.01), maxSpeed)
 
 	entry.velocity = Vector3.new(direction.X * speed, power, direction.Z * speed)
@@ -746,7 +887,9 @@ end
 	track the player through the arc is exactly what would make the lunge feel
 	unfair rather than committed.
 ]]
-local function stepHop(entry, position, targetPosition, dt, now, crowd)
+-- `idle`: a stroll round its patch (CreatureBrain.idle), not a chase: no
+-- lunges, no flanking, and longer sits between hops.
+local function stepHop(entry, position, targetPosition, dt, now, crowd, idle: boolean?)
 	local def = entry.def
 
 	if entry.state == HOP_AIRBORNE then
@@ -774,11 +917,56 @@ local function stepHop(entry, position, targetPosition, dt, now, crowd)
 			AND the cell being left is not. When both read solid the question is
 			meaningless, and doing nothing lets the enemy hop back out instead of
 			trapping it.
+
+			Tested at the body's LEADING EDGE, one axis at a time, at the feet
+			and the head (and the middle of a tall body): testing only the
+			centre let a slime come to rest half inside a cave wall or a
+			stalagmite, and let a tall one walk its head into an overhang. One
+			axis at a time, so a hop along a wall slides along it.
 		]]
+		local feetNow = position.Y - entry.feetOffset + 0.1
 		local feetY = y - entry.feetOffset + 0.1
-		if blockedAt(x, feetY, z) and not blockedAt(position.X, feetY, position.Z) then
-			x, z = position.X, position.Z
-			velocity = Vector3.new(0, velocity.Y, 0)
+		local tall = collisionHeight(entry)
+		local headNow = feetNow + tall - 0.2
+		local headY = feetY + tall - 0.2
+		local reach = (entry.bodyRadius or 0) * EDGE_SHARE
+
+		--[[
+			Rising, it keeps its forward speed against the face and goes over
+			once its feet clear the top - a jump onto a ledge, not a bounce
+			off it. Only on the way down does a wall take the speed away.
+		]]
+		local rising = velocity.Y > 0
+		if velocity.X ~= 0 then
+			local side = if velocity.X > 0 then reach else -reach
+			if bodyEnters(
+				x + side, position.Z, position.X + side, position.Z,
+				feetY, feetNow, headY, headNow
+			) then
+				x = position.X
+				if not rising then
+					velocity = Vector3.new(0, velocity.Y, velocity.Z)
+				end
+			end
+		end
+		if velocity.Z ~= 0 then
+			local side = if velocity.Z > 0 then reach else -reach
+			if bodyEnters(
+				x, z + side, x, position.Z + side,
+				feetY, feetNow, headY, headNow
+			) then
+				z = position.Z
+				if not rising then
+					velocity = Vector3.new(velocity.X, velocity.Y, 0)
+				end
+			end
+		end
+
+		-- Rising into a cave's ceiling or an overhang stops the rise; it
+		-- drops from there. Same guard as the walls.
+		if velocity.Y > 0 and blockedAt(x, headY, z) and not blockedAt(x, headNow, z) then
+			y = position.Y
+			velocity = Vector3.new(velocity.X, 0, velocity.Z)
 		end
 
 		-- Only look for ground on the way down. Half the arc costs no scan at
@@ -807,13 +995,25 @@ local function stepHop(entry, position, targetPosition, dt, now, crowd)
 				entry.velocity = Vector3.zero
 				entry.state = HOP_GROUNDED
 				-- Its own sit each time, so a pack that landed together does not
-				-- take off together. See CROWDS.
-				entry.stateUntil = now + def.groundedSeconds * jitter(CROWD.sitJitter)
+				-- take off together. See CROWDS. Strolling, it sits longer.
+				entry.stateUntil = now + def.groundedSeconds * jitter(CROWD.sitJitter) * (if idle then 2.5 else 1)
+				GroundNav.landed(entry)
 				entry.lunging = false
 				entry.landingAt = nil
+				-- Out of any wall its trailing edge came down into, as long
+				-- as that leaves it on the same floor.
+				local pivotY = support + entry.feetOffset
+				local sx, sz = settleClear(
+					x, z, support + 0.1, support + collisionHeight(entry) - 0.2,
+					(entry.bodyRadius or 0) * EDGE_SHARE
+				)
+				if (sx ~= x or sz ~= z) and supportAt(entry, sx, sz, pivotY) == support then
+					x, z = sx, sz
+				end
+
 				entry.groundY = support
 				entry.nextGroundCheck = now + 0.25
-				return Vector3.new(x, support + entry.feetOffset, z), nil
+				return Vector3.new(x, pivotY, z), nil
 			end
 		end
 
@@ -850,14 +1050,17 @@ local function stepHop(entry, position, targetPosition, dt, now, crowd)
 	if entry.state == HOP_WINDUP then
 		if now >= entry.stateUntil then
 			local isLunge = entry.pendingLunge == true
-			beginJump(entry, position, hopAim(entry, position, targetPosition, isLunge, crowd), isLunge)
+			local aim = if idle and not isLunge
+				then targetPosition
+				else hopAim(entry, position, targetPosition, isLunge, crowd)
+			beginJump(entry, position, aim, isLunge)
 		end
 		return position, facing
 	end
 
 	if now >= entry.stateUntil then
 		-- Close enough, and off cooldown, means commit to the big one.
-		local canLunge = distance <= def.lungeRange and now >= (entry.nextLungeAt or 0)
+		local canLunge = not idle and distance <= def.lungeRange and now >= (entry.nextLungeAt or 0)
 
 		entry.pendingLunge = canLunge
 		entry.state = HOP_WINDUP
@@ -936,6 +1139,7 @@ local function removeEntry(model, reason)
 	end
 
 	traitCall(entry, "finish", reason)
+	Brain.forget(entry)
 
 	-- Before the model goes, so a behaviour still has something to tidy up
 	-- against - a telegraph on the ground, a projectile in the air.
@@ -974,8 +1178,13 @@ end
 
 	Returns the model, or nil plus a reason - callers are commands and future
 	spawners, both of which want to say why rather than fail silently.
+
+	`wild` marks it as EnemySpawner's: kept out of the spawn clearing, facing
+	any way, and put away by the spawner rather than by the give-up timer.
+	Every enemy remembers `home`, where it was put; an idle flyer drifts back
+	to it.
 ]]
-function EnemyService.spawn(name, position)
+function EnemyService.spawn(name, position, wild: boolean?, scale: number?)
 	local def = EnemyConfig.Definitions[name]
 	if not def then
 		return nil, string.format("no enemy called '%s'", tostring(name))
@@ -1049,6 +1258,11 @@ function EnemyService.spawn(name, position)
 		-- size. The authored size is what the variation happens around.
 		model:ScaleTo(model:GetScale() * (1 + (math.random() * 2 - 1) * sizeVariance))
 	end
+	-- A promoted creature's bigger body (EnemyService.promote), before its
+	-- feet are measured just below.
+	if scale and scale ~= 1 then
+		model:ScaleTo(model:GetScale() * scale)
+	end
 
 	--[[
 		How far the model's feet are BELOW the point movement steers by.
@@ -1076,6 +1290,8 @@ function EnemyService.spawn(name, position)
 		height = height,
 		feetOffset = feetOffset,
 		health = def.health,
+		-- def.health until setTier scales it for where the creature lives.
+		maxHealth = def.health,
 		phase = math.random() * 100, -- so a batch does not bob in lockstep
 
 		-- Hopper state. Started grounded with a staggered first wait, so a
@@ -1083,10 +1299,15 @@ function EnemyService.spawn(name, position)
 		state = "Grounded",
 		stateUntil = os.clock() + math.random() * (def.groundedSeconds or 1),
 		velocity = Vector3.zero,
-		facing = Vector3.new(0, 0, 1),
+		-- A wild pack faces every which way, as a pack that was there would.
+		facing = if wild
+			then CFrame.Angles(0, math.random() * math.pi * 2, 0).LookVector
+			else Vector3.new(0, 0, 1),
 		lunging = false,
 		nextGroundCheck = 0,
 		lastSeenPlayerAt = os.clock(),
+		wild = wild == true,
+		home = position,
 		-- Weak, so a player leaving cannot keep their own record alive.
 		lastHitAt = setmetatable({}, { __mode = "k" }),
 	}
@@ -1101,6 +1322,11 @@ function EnemyService.spawn(name, position)
 
 	entry.behaviour = behaviourFor(def)
 	entry.trait = if def.behaviour then nil else traitFor(def)
+	-- How it behaves (Creatures.Temperaments), for CreatureBrain and GroundNav.
+	if not def.behaviour then
+		entry.mind = Brain.mind(entry)
+		model:SetAttribute("Awareness", "calm")
+	end
 
 	--[[
 		The asset's own idea of which way is up, corrected once, here.
@@ -1221,6 +1447,7 @@ function EnemyService.adopt(name, model)
 		height = boundsSize.Y,
 		feetOffset = pivot.Position.Y - (boundsCFrame.Position.Y - boundsSize.Y * 0.5),
 		health = def.health,
+		maxHealth = def.health,
 		phase = 0,
 		state = "Grounded",
 		stateUntil = 0,
@@ -1302,15 +1529,19 @@ local spotWaterRay = RaycastParams.new()
 spotWaterRay.FilterType = Enum.RaycastFilterType.Include
 spotWaterRay.IgnoreWater = false
 
-function EnemyService.findStandingSpot(x: number, z: number, nearY: number, band: number?): number?
+-- `clearance` (studs, optional) is the room a big creature needs instead of
+-- SPOT_CLEARANCE; it also sets how many open blocks must be over the floor.
+function EnemyService.findStandingSpot(x: number, z: number, nearY: number, band: number?, clearance: Vector3?): number?
 	local studs = TerrainConfig.StudSize
 	local blockX = math.floor(x / studs)
 	local blockZ = math.floor(z / studs)
 	local nearBlock = math.floor(nearY / studs + 0.5)
 	band = band or 12
+	local box = clearance or SPOT_CLEARANCE
+	local room = math.max(STANDING_ROOM, math.ceil(box.Y / studs))
 
 	local function solid(by)
-		return TerrainManager:IsSolidAt(blockX, by, blockZ)
+		return TerrainManager:IsObstacleAt(blockX, by, blockZ)
 	end
 
 	-- Nearest to nearY first: 0, +1, -1, +2, -2, ...
@@ -1320,7 +1551,7 @@ function EnemyService.findStandingSpot(x: number, z: number, nearY: number, band
 		local by = nearBlock + offset
 		if solid(by - 1) then
 			local open = true
-			for above = 0, STANDING_ROOM - 1 do
+			for above = 0, room - 1 do
 				if solid(by + above) then
 					open = false
 					break
@@ -1341,7 +1572,13 @@ function EnemyService.findStandingSpot(x: number, z: number, nearY: number, band
 	local terrainRoot = workspace:FindFirstChild("GeneratedTerrain")
 
 	-- Not under water: a lake bed is solid ground with open "air" above it as
-	-- far as the blocks are concerned, but the water is Roblox Terrain.
+	-- far as the blocks are concerned, but the water is Roblox Terrain. The
+	-- chunk data answers for loaded chunks: the ray below starts only
+	-- STANDING_ROOM blocks up, inside any deeper water, and a ray that starts
+	-- in water never hits it (that was every sea bed spawning mobs).
+	if TerrainManager.IsWaterAt(blockX, floorBlock, blockZ) then
+		return nil
+	end
 	spotWaterRay.FilterDescendantsInstances = { workspace.Terrain }
 	local wet = workspace:Raycast(
 		Vector3.new(x, groundY + STANDING_ROOM * studs, z),
@@ -1357,8 +1594,8 @@ function EnemyService.findStandingSpot(x: number, z: number, nearY: number, band
 	if terrainRoot then
 		spotOverlap.FilterDescendantsInstances = { terrainRoot }
 		local inside = workspace:GetPartBoundsInBox(
-			CFrame.new(x, groundY + 0.5 + SPOT_CLEARANCE.Y * 0.5, z),
-			SPOT_CLEARANCE,
+			CFrame.new(x, groundY + 0.5 + box.Y * 0.5, z),
+			box,
 			spotOverlap
 		)
 		if #inside > 0 then
@@ -1447,6 +1684,73 @@ function EnemyService.setDamageScale(model, scale: number)
 	end
 end
 
+--[[
+	Makes a freshly spawned creature as hard as the place it lives in:
+	`where` is a habitat as EnemyConfig's `spawnBiomes` names it, and
+	BiomeProgression.EnemyScale says how much harder its hits land and how
+	much more health it has. A boss keeps its own numbers. Called once, by
+	whoever spawned it (EnemySpawner, and /spawn through spawnNear).
+]]
+function EnemyService.setTier(model, where: string?)
+	local entry = entries[model]
+	if not entry or entry.def.boss or not where or entry.tier then
+		return
+	end
+	local damage, health = BiomeProgression.enemyScale(where)
+	entry.tier = where
+	entry.damageScale = (entry.damageScale or 1) * damage
+
+	local fraction = entry.health / math.max(1, entry.maxHealth)
+	entry.maxHealth = math.max(1, math.floor(entry.def.health * health + 0.5))
+	entry.health = entry.maxHealth * fraction
+	if entry.humanoid then
+		entry.humanoid.MaxHealth = entry.maxHealth
+		entry.humanoid.Health = entry.health
+	end
+	model:SetAttribute("Tier", where)
+	refreshNamePlate(entry)
+end
+
+--[[
+	Makes a freshly spawned creature a mini boss or a champion: `rank` is a
+	LandmarkConfig.Ranks entry (health and damage on top of its tier, so call
+	this after setTier) and `title` the format its name goes into. Its size
+	is spawn's `scale`, which has to come before it is measured.
+]]
+function EnemyService.promote(model, rank, title: string)
+	local entry = entries[model]
+	if not entry or entry.rank or entry.def.boss then
+		return
+	end
+	entry.rank = rank
+	entry.damageScale = (entry.damageScale or 1) * rank.damage
+	entry.maxHealth = math.max(1, math.floor(entry.maxHealth * rank.health + 0.5))
+	entry.health = entry.maxHealth
+	if entry.humanoid then
+		entry.humanoid.MaxHealth = entry.maxHealth
+		entry.humanoid.Health = entry.health
+	end
+	local text = string.format(title, entry.def.displayName or entry.name)
+	model:SetAttribute("Rank", (string.gsub(text, "\n", ", ")))
+	EnemyFeedback.setRank(entry, text, rank.color)
+	refreshNamePlate(entry)
+end
+
+--[[
+	Where a player stands, as a habitat name for setTier: their cave biome or
+	"Caves" underground, else their surface biome (PlayerBiome's attributes).
+	A landform is not published, so a lake reads as its biome.
+]]
+function EnemyService.placeOf(player: Player): string?
+	local depth = player:GetAttribute("Depth")
+	if type(depth) == "number" and depth >= EnemyConfig.Spawning.caveDepth then
+		local zone = player:GetAttribute("CaveBiome")
+		return if type(zone) == "string" and zone ~= "" then zone else "Caves"
+	end
+	local biome = player:GetAttribute("Biome")
+	return if type(biome) == "string" and biome ~= "" then biome else nil
+end
+
 -- Sets a passive creature on a player as if that player had hurt it: a herd
 -- answering for one of its own.
 function EnemyService.provoke(model, player: Player)
@@ -1491,7 +1795,10 @@ end
 	`wild` marks the pack as the world's own - EnemySpawner's - which is what
 	keeps it out of the spawn clearing (EnemyConfig.Spawning.safeBlocks).
 ]]
-function EnemyService.spawnPack(name, center, count, spread, wild: boolean?)
+-- `accept(position) -> boolean`, optional and wild packs only: a further
+-- test each scattered member's spot must pass (the spawner's "not in the
+-- player's sight" for caves). The first member's spot was already tested.
+function EnemyService.spawnPack(name, center, count, spread, wild: boolean?, accept: ((Vector3) -> boolean)?)
 	if typeof(center) ~= "Vector3" then
 		return 0, "no position to spawn at"
 	end
@@ -1518,6 +1825,9 @@ function EnemyService.spawnPack(name, center, count, spread, wild: boolean?)
 				local tryX = center.X + (math.random() - 0.5) * 2 * spread
 				local tryZ = center.Z + (math.random() - 0.5) * 2 * spread
 				local ground = EnemyService.findStandingSpot(tryX, tryZ, center.Y, 3)
+				if ground and accept and not accept(Vector3.new(tryX, ground, tryZ)) then
+					ground = nil
+				end
 				if ground then
 					x, y, z = tryX, ground, tryZ
 					break
@@ -1533,12 +1843,9 @@ function EnemyService.spawnPack(name, center, count, spread, wild: boolean?)
 			y = groundAt(x, z, center.Y)
 		end
 
-		local model, reason = EnemyService.spawn(name, Vector3.new(x, y, z))
+		local model, reason = EnemyService.spawn(name, Vector3.new(x, y, z), wild)
 		if model then
 			spawned += 1
-			if wild and entries[model] then
-				entries[model].wild = true
-			end
 		else
 			lastReason = reason
 		end
@@ -1568,6 +1875,7 @@ function EnemyService.spawnNear(player, name, count, radius)
 
 	local origin = hrp.Position
 	local spawned, lastReason = 0, nil
+	local where = EnemyService.placeOf(player)
 
 	for index = 1, count do
 		local angle = (index / count) * math.pi * 2
@@ -1577,6 +1885,7 @@ function EnemyService.spawnNear(player, name, count, radius)
 
 		local model, reason = EnemyService.spawn(name, Vector3.new(x, y, z))
 		if model then
+			EnemyService.setTier(model, where)
 			spawned += 1
 		else
 			lastReason = reason
@@ -1607,6 +1916,15 @@ end
 	another - drops nothing, which is correct rather than a gap: there is nobody
 	for it to drop TO.
 ]]
+--[[
+	Calls `listener(dealer, name, position, isBoss)` after every kill that
+	has someone to credit (Accessories.AccessoryService: luck, on-kill
+	effects). Spawned, so a listener can never hold up a death.
+]]
+function EnemyService.onKilled(listener)
+	table.insert(killListeners, listener)
+end
+
 function EnemyService.damage(model, amount, dealer)
 	local entry = entries[model]
 	if not entry then
@@ -1625,10 +1943,14 @@ function EnemyService.damage(model, amount, dealer)
 	if dealt > 0 and dealer then
 		entry.dealer = dealer
 	end
-	-- Even a parried or shrugged-off blow provokes an animal.
+	-- Even a parried or shrugged-off blow provokes an animal, and turns any
+	-- ordinary creature on whoever dealt it (CreatureBrain.hurt).
 	if typeof(dealer) == "Instance" and dealer:IsA("Player") then
 		entry.provokedBy = entry.provokedBy or {}
 		entry.provokedBy[dealer] = true
+		if not entry.behaviour and entry.health > 0 then
+			Brain.hurt(entry, dealer)
+		end
 	end
 
 	if entry.def.boss and dealt > 0 then
@@ -1701,6 +2023,9 @@ function EnemyService.damage(model, amount, dealer)
 		if entry.dealer then
 			require(game:GetService("ServerScriptService").TutorialService).EnemyDefeated(entry.dealer)
 			require(game:GetService("ServerScriptService").Bestiary).killed(entry.dealer, entry.name)
+			for _, listener in ipairs(killListeners) do
+				task.spawn(listener, entry.dealer, entry.name, where, entry.def.boss == true)
+			end
 		end
 
 		removeEntry(model, "died")
@@ -1790,7 +2115,7 @@ function EnemyService.describe(model)
 		return nil
 	end
 
-	return entry.name, entry.health, entry.def.health
+	return entry.name, entry.health, entry.maxHealth
 end
 
 -- Custom movers are anchored; physics impulses cannot push them. Feed the
@@ -1808,8 +2133,28 @@ function EnemyService.knockback(model, direction, speed, lift)
 	entry.state, entry.lunging = HOP_AIRBORNE, false
 	entry.facing = -flat
 	entry.landingAt = model:GetPivot().Position + flat*speed*(2*lift/entry.def.gravity)
+	GroundNav.reset(entry)
 	bounceStretch(entry,.18)
 	return true
+end
+
+--[[
+	A creature that just went for `player` calls the rest of its kind within
+	`radius` to come too (CreatureBrain.alert): a pack wakes as a pack.
+]]
+function EnemyService.alertPack(source, player: Player, radius: number)
+	local origin = source.model:GetPivot().Position
+	local rangeSquared = radius * radius
+	for model, entry in pairs(entries) do
+		if entry ~= source and entry.name == source.name and not entry.behaviour
+			and not entry.chasing and not held[model] and model.Parent
+		then
+			local offset = model:GetPivot().Position - origin
+			if offset:Dot(offset) <= rangeSquared then
+				Brain.alert(entry, player)
+			end
+		end
+	end
 end
 
 --[[
@@ -1906,6 +2251,7 @@ function EnemyService.hold(model, holder)
 		entry.velocity = Vector3.zero
 		entry.lunging = false
 		entry.lastSeenPlayerAt = os.clock()
+		GroundNav.reset(entry)
 	end
 
 	return grip
@@ -1938,7 +2284,7 @@ function EnemyService.heal(model, amount: number)
 	end
 
 	local before = entry.health
-	entry.health = math.min(entry.def.health, entry.health + math.max(0, amount))
+	entry.health = math.min(entry.maxHealth, entry.health + math.max(0, amount))
 
 	local given = entry.health - before
 	if given <= 0 then
@@ -2047,9 +2393,40 @@ local function crowdSnapshot()
 	return crowd
 end
 
+--[[
+	Where every player is this tick, for "is anybody near enough to see
+	this creature idle" (farFromEveryone). Flat distance; reused table.
+]]
+local FAR_IDLE = 110
+local FAR_IDLE_STEP = 0.1
+local playerSpots = {}
+
+local function refreshPlayerSpots()
+	table.clear(playerSpots)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			table.insert(playerSpots, root.Position)
+		end
+	end
+end
+
+local function farFromEveryone(position: Vector3): boolean
+	for _, spot in ipairs(playerSpots) do
+		local dx, dz = spot.X - position.X, spot.Z - position.Z
+		if dx * dx + dz * dz < FAR_IDLE * FAR_IDLE then
+			return false
+		end
+	end
+	return true
+end
+
 local function stepAll(dt)
 	local now = os.clock()
 	local crowd = crowdSnapshot()
+	-- Walkers keep their elbow room through GroundNav.
+	GroundNav.setCrowd(crowd)
+	refreshPlayerSpots()
 
 	for model, entry in pairs(entries) do
 		if not model.Parent or not entry.root.Parent then
@@ -2129,25 +2506,17 @@ local function stepAll(dt)
 			continue
 		end
 
-		local target = findTarget(entry, position)
-
-		if target then
+		--[[
+			Who it is after, from its brain: nil while it is still noticing
+			somebody (the "!" beat) or hunting one it lost sight of - both of
+			which Brain.idle below acts out. A chase still runs past aggro
+			range up to giveUpRange.
+		]]
+		Profiler.enter("Enemy.brain")
+		local target, targetRoot = Brain.target(entry, position, now)
+		Profiler.leave("Enemy.brain")
+		if target or entry.chasing then
 			entry.lastSeenPlayerAt = now
-			entry.chasing = target
-		elseif entry.chasing then
-			-- Keep chasing past aggro range, up to giveUpRange, so a player does
-			-- not shed a pursuer by stepping one stud too far.
-			local character = entry.chasing.Character
-			local hrp = character and character:FindFirstChild("HumanoidRootPart")
-			if hrp and entry.wild and inSafeZone(hrp.Position) then
-				hrp = nil
-			end
-			if hrp and (hrp.Position - position).Magnitude <= entry.def.giveUpRange then
-				target = entry.chasing
-				entry.lastSeenPlayerAt = now
-			else
-				entry.chasing = nil
-			end
 		end
 
 		-- A passive animal that nobody has provoked is not "abandoned" while
@@ -2165,19 +2534,26 @@ local function stepAll(dt)
 		-- A trait gets first refusal on the tick, target or not: a move it
 		-- has committed to finishes after the player it was aimed at runs off.
 		if entry.trait then
-			local character = target and target.Character
-			local targetRoot = character and character:FindFirstChild("HumanoidRootPart")
+			Profiler.enter("Enemy.trait")
 			local handled = traitCall(
 				entry, "step", target, targetRoot and targetRoot.Position, position, dt, now
 			)
+			Profiler.leave("Enemy.trait")
 			if handled then
 				continue
 			end
 		end
 
+		local gait = entry.mind and entry.mind.gait
+
 		if target then
-			local hrp = target.Character:FindFirstChild("HumanoidRootPart")
-			if hrp then
+			local hrp = targetRoot
+			if hrp and gait == "walk" and entry.state == HOP_GROUNDED then
+				-- A walker whose trait let the tick go: plain footwork at it.
+				-- (Its airborne arcs - jumps, lunges, falls - are the hop's.)
+				Brain.engage(entry, hrp.Position, dt, entry.def.speed, entry.def.contactRange * 0.8)
+				applyContactDamage(entry, model:GetPivot().Position, now)
+			elseif hrp then
 				local targetPosition = hrp.Position
 				local moved
 
@@ -2237,9 +2613,49 @@ local function stepAll(dt)
 				entry, moved - Vector3.new(0, entry.feetOffset, 0), nil
 			)
 			traitCall(entry, "pose", now)
-		elseif now - entry.lastSeenPlayerAt >= entry.def.despawnSeconds then
-			removeEntry(model, "abandoned")
-			continue
+		else
+			--[[
+				Nobody to chase: its brain decides - the "!" beat, hunting a
+				lost target, a look about, the walk home, strolling, grazing,
+				herding, patrolling. A walker is moved there and then; a
+				hopper or a flyer gets a point back, made for with its own
+				state machine (a flyer bobs, a slime hops and sits).
+			]]
+			-- Far from everyone, a calm creature is stepped a few times a
+			-- second instead of every tick, in bigger steps: nobody is near
+			-- enough to see the difference, and most idle cost is placement.
+			local idleDt = dt
+			local skip = false
+			if entry.state == HOP_GROUNDED and farFromEveryone(position) then
+				entry.idleAcc = (entry.idleAcc or 0) + dt
+				if entry.idleAcc < FAR_IDLE_STEP then
+					skip = true
+				else
+					idleDt = entry.idleAcc
+					entry.idleAcc = 0
+				end
+			end
+			Profiler.enter("Enemy.idle")
+			local wish = if skip then nil else Brain.idle(entry, position, idleDt, now)
+			Profiler.leave("Enemy.idle")
+			if wish and entry.def.movement == "Fly" then
+				local moved, facing = stepIdleFly(entry, position, idleDt, wish)
+				if moved then
+					EnemyService.placeModel(entry, moved - Vector3.new(0, entry.feetOffset, 0), facing)
+					traitCall(entry, "pose", now)
+				end
+			elseif wish and gait == "hop" then
+				local moved, facing = stepHop(entry, position, wish, idleDt, now, crowd, true)
+				EnemyService.placeModel(entry, moved - Vector3.new(0, entry.feetOffset, 0), facing)
+				traitCall(entry, "pose", now)
+			end
+
+			-- A wild one is EnemySpawner's to put away, out of sight; a timer
+			-- here took packs away in front of the people watching them.
+			if not entry.wild and now - entry.lastSeenPlayerAt >= entry.def.despawnSeconds then
+				removeEntry(model, "abandoned")
+				continue
+			end
 		end
 	end
 

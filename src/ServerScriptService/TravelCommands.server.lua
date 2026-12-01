@@ -56,29 +56,11 @@ end
 
 -- The island half of /savestatus, read off the attributes IslandService keeps
 -- on Workspace. nil in the open world.
-local function describeIsland()
+local function describeIsland(player)
 	if not PlaceConfig.isIsland() then
 		return nil
 	end
-
-	local owner = workspace:GetAttribute("IslandOwnerId")
-	if owner == nil then
-		return "Island: still loading"
-	end
-
-	if not workspace:GetAttribute("IslandSaving") then
-		return string.format(
-			"Island %d: saving OFF (%s)", owner, tostring(workspace:GetAttribute("IslandSaveProblem"))
-		)
-	end
-
-	local lastSaved = workspace:GetAttribute("IslandLastSaved")
-	return string.format(
-		"Island %d: saving on, %s%s",
-		owner,
-		if lastSaved then string.format("last saved %ds ago", os.time() - lastSaved) else "not saved yet this session",
-		if workspace:GetAttribute("IslandUnsaved") then ", unsaved changes" else ""
-	)
+	return require(ServerScriptService:WaitForChild("IslandLobby")).describe(player)
 end
 
 -- The tutorial's "Go to my island" button: open to every player once the
@@ -108,7 +90,7 @@ local function onChatted(player, message)
 	if destination == "status" then
 		tell(player, string.format("Place: %s, published version %d", PlaceConfig.kind(), game.PlaceVersion))
 		tell(player, "Inventory: " .. InventoryStore.summary(player))
-		local island = describeIsland()
+		local island = describeIsland(player)
 		if island then
 			tell(player, island)
 		end

@@ -1,6 +1,6 @@
 # Voxel decor
 
-83 placeable furniture and prop pieces, modelled as MagicaVoxel `.vox`
+88 placeable furniture and prop pieces, modelled as MagicaVoxel `.vox`
 files. Each voxel is 0.25 studs, so a 4-stud block is 16 voxels across, and
 one voxel is one pixel of the game's 16×16 block textures. Wood, stone,
 cobblestone and stone bricks reuse the block textures pixel for pixel. Metal,
@@ -66,3 +66,9 @@ names, kinds, recipes and heights. `Shared.Building.DecorModels` clones the
 voxel model and adds the code-side parts: the hinge, an invisible Seat, flame
 emitters, lights and rungs. `ServerScriptService.DecorServer` makes doors
 swing, lights go out and back on, and seats seat you.
+
+## MeshParts, not unions
+
+The live models are MeshParts made from this same box data, so the loading
+screen can preload them. After rebuilding the unions, redo the swap:
+see `assets/voxel-meshes/README.md`.

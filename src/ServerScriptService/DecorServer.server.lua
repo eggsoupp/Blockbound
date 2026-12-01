@@ -7,6 +7,11 @@
 	  door   swings its Swing parts a quarter turn about its Hinge part and
 	         back, a little under a third of a second each way
 	  light  douses and relights: every LightFx emitter and light, on or off
+	  altar  (islands only) gives the island the altar's biome sky, or the
+	         plains back if it already had it: IslandLobby.awakenAltar
+	         decides and saves it, then every client is told through the
+	         AltarAwakened remote (model, backdrop or false) so the ones
+	         near it can play the awakening (IslandBackdrop.client)
 	(Seats have no prompt: their Seat part sits whoever walks into it.)
 
 	Doors open away from whoever opens them, so a door never swings into the
@@ -145,6 +150,32 @@ local function toggleLight(model, prompt)
 	prompt.ActionText = if lit then "Douse" else "Light"
 end
 
+-- ---------------------------------------------------------------------------
+-- Altars
+-- ---------------------------------------------------------------------------
+
+local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local CommandFeedback = require(ServerScriptService:WaitForChild("CommandFeedback"))
+
+local altarAwakened = Remotes.ensure("AltarAwakened", "RemoteEvent")
+-- The open world has no islands (and an altar cannot be placed there).
+local IslandLobby = if PlaceConfig.isIsland() then require(ServerScriptService:WaitForChild("IslandLobby")) else nil
+
+local function awakenAltar(model, prompt, player, entry)
+	if not IslandLobby then
+		return
+	end
+	local ok, result = IslandLobby.awakenAltar(player, prompt.Parent.Position, entry.backdrop)
+	if not ok then
+		if result then
+			CommandFeedback.tell(player, result, "bad")
+		end
+		return
+	end
+	altarAwakened:FireAllClients(model, result or false)
+end
+
 ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 	local id = prompt:GetAttribute("DecorId")
 	local entry = type(id) == "string" and DecorCatalog.get(id)
@@ -160,6 +191,8 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		toggleDoor(model, prompt, player)
 	elseif entry.kind == "light" then
 		toggleLight(model, prompt)
+	elseif entry.kind == "altar" then
+		awakenAltar(model, prompt, player, entry)
 	end
 end)
 

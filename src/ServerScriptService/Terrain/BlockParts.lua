@@ -22,6 +22,13 @@ local StrataConfig = require(TerrainShared:WaitForChild("StrataConfig"))
 local OreRegistry = require(TerrainShared:WaitForChild("OreRegistry"))
 local LandformConfig = require(TerrainShared:WaitForChild("LandformConfig"))
 local BlockConfig = require(Shared:WaitForChild("Blocks"):WaitForChild("BlockConfig"))
+-- Required for its side effect as well: it registers the placeholder surface
+-- blocks with BlockConfig before any template is built.
+local SurfaceBlockConfig = require(TerrainShared:WaitForChild("SurfaceBlockConfig"))
+-- The same, for the built structures' blocks.
+local LandmarkBlocks = require(TerrainShared:WaitForChild("Landmarks"):WaitForChild("LandmarkBlocks"))
+local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local PlaceholderArt = require(script.Parent:WaitForChild("PlaceholderArt"))
 local Profiler = require(Shared:WaitForChild("Debug"):WaitForChild("Profiler"))
 
 local BlockParts = {}
@@ -124,16 +131,25 @@ BlockParts.Faces = Faces
 	surface settings rather than inventing its own.
 ]]
 local function buildGeneratedTemplate(name, description)
-	local donor = BlocksFolder:FindFirstChild("Stone")
+	local donor = (description.donor and BlocksFolder:FindFirstChild(description.donor))
+		or BlocksFolder:FindFirstChild("Stone")
 		or BlocksFolder:FindFirstChildWhichIsA("BasePart")
 
 	local part
+	local tint = description.tint
 	if donor and donor:IsA("BasePart") then
 		part = donor:Clone()
-		-- Decals from the donor would show the wrong texture on the new block.
+		-- Decals from the donor would show the wrong texture on the new block,
+		-- unless the block asked for them tinted (a structure's own variant of
+		-- an existing block).
 		for _, child in ipairs(part:GetChildren()) do
 			if child:IsA("Decal") or child:IsA("Texture") then
-				child:Destroy()
+				if tint and donor.Name == description.donor then
+					local base = child.Color3
+					child.Color3 = Color3.new(base.R * tint.R, base.G * tint.G, base.B * tint.B)
+				else
+					child:Destroy()
+				end
 			end
 		end
 	else
@@ -142,11 +158,58 @@ local function buildGeneratedTemplate(name, description)
 	end
 
 	part.Name = name
-	part.Color = description.color or Color3.fromRGB(120, 120, 120)
-	part.Material = description.material or Enum.Material.Rock
+	if tint and donor and donor:IsA("BasePart") then
+		-- What a donor with bare faces shows there (Sandstone has four
+		-- textured), tinted like the rest of it.
+		local base = donor.Color
+		part.Color = Color3.new(base.R * tint.R, base.G * tint.G, base.B * tint.B)
+	else
+		part.Color = description.color or Color3.fromRGB(120, 120, 120)
+	end
+	part.Material = description.material or (tint and Enum.Material.SmoothPlastic) or Enum.Material.Rock
 	part.Reflectance = description.reflectance or 0
 	part.Transparency = description.transparency or 0
+	-- So a stand-in is never mistaken for an authored block.
+	part:SetAttribute("GeneratedPlaceholder", true)
 	part.Anchored = true
+
+	if description.art then
+		PlaceholderArt.dress(part, description.art, BlocksFolder)
+	end
+
+	--[[
+		A big cave decoration's stand-in (CaveDecorConfig `placeholder.crown`):
+		a box welded on top showing the space its art will fill, like a
+		mushroom's cap over the 3 x 3 round its stem. Carried the way voxel
+		art is (see baseFor): unanchored, Welded, no collision or ray of its
+		own, so it follows the pooled Part wherever it is put.
+	]]
+	local crown = description.crown
+	if crown then
+		local size = crown.size * STUD_SIZE
+		local box = Instance.new("Part")
+		box.Name = "Crown"
+		box.Size = size
+		box.Color = crown.color
+		box.Material = crown.material or Enum.Material.SmoothPlastic
+		box.Transparency = crown.transparency or 0
+		box.Anchored = false
+		box.Massless = true
+		box.CanCollide = false
+		box.CanQuery = false
+		box.CanTouch = false
+		box.CastShadow = false
+		-- Centred on the cell, its top flush with the cell's top.
+		local offset = CFrame.new(0, (STUD_SIZE - size.Y) / 2, 0)
+		box.CFrame = part.CFrame * offset
+		local weld = Instance.new("Weld")
+		weld.Part0 = part
+		weld.Part1 = box
+		weld.C0 = offset
+		weld.Parent = box
+		box.Parent = part
+	end
+
 	part.Parent = BlocksFolder
 
 	return part
@@ -160,6 +223,40 @@ local function ensureGeneratedTemplates()
 	for name, description in pairs(BlockConfig.Generated) do
 		if not BlocksFolder:FindFirstChild(name) then
 			buildGeneratedTemplate(name, description)
+		end
+	end
+
+	--[[
+		The surface blocks that are waiting for a finished model
+		(SurfaceBlockConfig). One warning each, once per server: which block,
+		which model it looked for, and what it is drawing instead. A model of
+		that name in TerrainAssets.Blocks is found by the test above, so
+		dropping one in is the whole fix.
+	]]
+	for _, entry in ipairs(SurfaceBlockConfig.Blocks) do
+		local template = BlocksFolder:FindFirstChild(entry.id)
+		if template and template:GetAttribute("GeneratedPlaceholder") then
+			warn(string.format(
+				"[Terrain] Block '%s' has no model. Expected %s.%s; using a generated placeholder "
+					.. "(a plain %s cube, RGB %d %d %d, cloned from '%s').",
+				entry.id, SurfaceBlockConfig.ModelFolder, entry.id, entry.material.Name,
+				math.floor(entry.color.R * 255 + 0.5), math.floor(entry.color.G * 255 + 0.5),
+				math.floor(entry.color.B * 255 + 0.5), entry.like
+			))
+		end
+	end
+
+	-- One line for the structures' blocks: there are well over a hundred.
+	if not PlaceConfig.isIsland() then
+		local missing = LandmarkBlocks.missingModels(function(id)
+			local template = BlocksFolder:FindFirstChild(id)
+			return template ~= nil and not template:GetAttribute("GeneratedPlaceholder")
+		end)
+		if #missing > 0 then
+			print(string.format(
+				"[Terrain] %d of %d structure blocks are placeholders. /bbstructures missing lists them.",
+				#missing, #LandmarkBlocks.List
+			))
 		end
 	end
 end

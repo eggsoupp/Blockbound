@@ -2,7 +2,6 @@
 -- Each row rolls independently; chance is 0..1, min/max are inclusive.
 -- Progression ores and gel remain available. Creature materials use atlas
 -- entries. Reserved weapons, keys and unopened bags are not loot rewards.
--- CatMagicianDecoy is an illusion and deliberately awards nothing.
 local EnemyDrops = {}
 
 EnemyDrops.Tables = {
@@ -63,6 +62,309 @@ EnemyDrops.Tables = {
 		{ item = "GoldOre", chance = 1, min = 2, max = 4 },
 		{ item = "EssenceShard", chance = 1, min = 3, max = 5 },
 		{ item = "VoidCrystal", chance = 0.25, min = 1, max = 1 },
+	},
+	Gorehound = {
+		{ item = "FleshChunk", chance = 1, min = 1, max = 2 },
+		{ item = "Bone", chance = 0.5, min = 1, max = 2 },
+		{ item = "Fang", chance = 0.4, min = 1, max = 1 },
+		{ item = "BloodSac", chance = 0.25, min = 1, max = 1 },
+	},
+	CrimsonThrall = {
+		{ item = "FleshChunk", chance = 1, min = 1, max = 2 },
+		{ item = "BloodSac", chance = 0.4, min = 1, max = 1 },
+		{ item = "Bone", chance = 0.5, min = 1, max = 2 },
+	},
+	Heartbeast = {
+		{ item = "FleshChunk", chance = 1, min = 3, max = 5 },
+		{ item = "BloodSac", chance = 1, min = 1, max = 3 },
+		{ item = "Bone", chance = 1, min = 2, max = 4 },
+		{ item = "EssenceShard", chance = 1, min = 2, max = 3 },
+		{ item = "GoldOre", chance = 0.4, min = 1, max = 2 },
+	},
+	RimebackYeti = {
+		{ item = "Pelt", chance = 1, min = 1, max = 2 },
+		{ item = "Wool", chance = 0.6, min = 1, max = 3 },
+		{ item = "FrostShard", chance = 0.6, min = 1, max = 2 },
+		{ item = "Horns", chance = 0.3, min = 1, max = 1 },
+	},
+	BlizzardWraith = {
+		{ item = "FrostShard", chance = 1, min = 1, max = 3 },
+		{ item = "Ectoplasm", chance = 0.6, min = 1, max = 2 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 1 },
+	},
+	BileToad = {
+		{ item = "PurpleGel", chance = 1, min = 1, max = 2 },
+		{ item = "VenomSac", chance = 0.4, min = 1, max = 1 },
+		{ item = "CorruptedDirt", chance = 0.3, min = 1, max = 2 },
+	},
+	BlightCultist = {
+		{ item = "PurpleCloth", chance = 1, min = 1, max = 2 },
+		{ item = "Bone", chance = 0.4, min = 1, max = 1 },
+		{ item = "Lens", chance = 0.2, min = 1, max = 1 },
+		{ item = "EssenceShard", chance = 0.3, min = 1, max = 1 },
+	},
+	StarhornUnicorn = {
+		{ item = "Leather", chance = 0.7, min = 1, max = 2 },
+		{ item = "Hallowlily", chance = 0.6, min = 1, max = 2 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 2 },
+	},
+	VoltailEel = {
+		{ item = "GreenScale", chance = 1, min = 1, max = 3 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 2 },
+	},
+	RockjawMole = {
+		{ item = "Coal", chance = 1, min = 2, max = 4 },
+		{ item = "IronOre", chance = 0.6, min = 1, max = 3 },
+		{ item = "GoldOre", chance = 0.25, min = 1, max = 2 },
+		{ item = "DarkPelt", chance = 0.5, min = 1, max = 1 },
+	},
+	Shroomling = {
+		{ item = "Herb", chance = 1, min = 1, max = 2 },
+		{ item = "Gel", chance = 0.4, min = 1, max = 1 },
+	},
+	MagmaSalamander = {
+		{ item = "EmberDust", chance = 1, min = 1, max = 3 },
+		{ item = "Coal", chance = 0.6, min = 1, max = 3 },
+		{ item = "GreenScale", chance = 0.4, min = 1, max = 1 },
+	},
+	EmberImp = {
+		{ item = "EmberDust", chance = 1, min = 1, max = 2 },
+		{ item = "Horns", chance = 0.3, min = 1, max = 1 },
+	},
+	GeodeGolem = {
+		{ item = "EssenceShard", chance = 1, min = 1, max = 3 },
+		{ item = "MythrilOre", chance = 0.5, min = 1, max = 2 },
+		{ item = "GoldOre", chance = 0.5, min = 1, max = 2 },
+		{ item = "VoidCrystal", chance = 0.2, min = 1, max = 1 },
+	},
+	PrismBeetle = {
+		{ item = "EssenceShard", chance = 0.6, min = 1, max = 2 },
+		{ item = "MythrilOre", chance = 0.3, min = 1, max = 1 },
+	},
+	AstralStalker = {
+		{ item = "EssenceShard", chance = 1, min = 1, max = 2 },
+		{ item = "DarkPelt", chance = 0.6, min = 1, max = 1 },
+		{ item = "Fang", chance = 0.4, min = 1, max = 1 },
+	},
+	Starseer = {
+		{ item = "EssenceShard", chance = 1, min = 3, max = 5 },
+		{ item = "VoidCrystal", chance = 0.4, min = 1, max = 1 },
+		{ item = "VoidLens", chance = 0.3, min = 1, max = 1 },
+		{ item = "MythrilOre", chance = 0.5, min = 1, max = 2 },
+	},
+	VineLurker = {
+		{ item = "Herb", chance = 1, min = 1, max = 3 },
+		{ item = "Stick", chance = 0.6, min = 1, max = 2 },
+	},
+	MossTortoise = {
+		{ item = "CrabShell", chance = 0.6, min = 1, max = 1 },
+		{ item = "Herb", chance = 1, min = 2, max = 3 },
+		{ item = "Leather", chance = 0.4, min = 1, max = 1 },
+	},
+	GlacierCrab = {
+		{ item = "CrabShell", chance = 1, min = 1, max = 1 },
+		{ item = "FrostShard", chance = 0.6, min = 1, max = 2 },
+		{ item = "Claws", chance = 0.3, min = 1, max = 1 },
+	},
+	LanternAngler = {
+		{ item = "Lens", chance = 0.5, min = 1, max = 1 },
+		{ item = "BlackLens", chance = 0.2, min = 1, max = 1 },
+		{ item = "Fang", chance = 0.4, min = 1, max = 1 },
+	},
+	Scarecrow = {
+		{ item = "Wood", chance = 1, min = 1, max = 3 },
+		{ item = "BlueCloth", chance = 0.5, min = 1, max = 1 },
+		{ item = "BlackFeather", chance = 0.5, min = 1, max = 2 },
+	},
+	Goblin = {
+		{ item = "Leather", chance = 0.6, min = 1, max = 2 },
+		{ item = "IronOre", chance = 0.25, min = 1, max = 1 },
+		{ item = "GoldOre", chance = 0.06, min = 1, max = 1 },
+	},
+	GoblinBomber = {
+		{ item = "Coal", chance = 0.8, min = 1, max = 3 },
+		{ item = "Leather", chance = 0.4, min = 1, max = 1 },
+	},
+	GoblinOgre = {
+		{ item = "Leather", chance = 1, min = 3, max = 5 },
+		{ item = "Wood", chance = 0.8, min = 2, max = 4 },
+		{ item = "IronOre", chance = 0.5, min = 1, max = 3 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 2 },
+	},
+	Mudmask = {
+		{ item = "Stick", chance = 0.7, min = 1, max = 2 },
+		{ item = "Feather", chance = 0.35, min = 1, max = 1 },
+		{ item = "Herb", chance = 0.3, min = 1, max = 1 },
+	},
+	MudmaskBrute = {
+		{ item = "Wood", chance = 1, min = 2, max = 4 },
+		{ item = "Stone", chance = 0.8, min = 2, max = 5 },
+		{ item = "Rope", chance = 0.4, min = 1, max = 2 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 2 },
+	},
+	Zombie = {
+		{ item = "RottenChunk", chance = 0.8, min = 1, max = 2 },
+		{ item = "Bone", chance = 0.2, min = 1, max = 1 },
+	},
+	FrozenZombie = {
+		{ item = "RottenChunk", chance = 0.7, min = 1, max = 2 },
+		{ item = "Snow", chance = 0.5, min = 1, max = 3 },
+	},
+	Husk = {
+		{ item = "RottenChunk", chance = 0.7, min = 1, max = 2 },
+		{ item = "Sand", chance = 0.5, min = 1, max = 3 },
+	},
+	SkeletonArcher = {
+		{ item = "Bone", chance = 0.9, min = 1, max = 2 },
+		{ item = "Stick", chance = 0.5, min = 1, max = 3 },
+		{ item = "Feather", chance = 0.4, min = 1, max = 2 },
+	},
+	SkeletonWarrior = {
+		{ item = "Bone", chance = 0.9, min = 1, max = 2 },
+		{ item = "IronOre", chance = 0.35, min = 1, max = 2 },
+	},
+	ThornbackBoar = {
+		{ item = "Leather", chance = 1, min = 1, max = 2 },
+		{ item = "Pelt", chance = 0.5, min = 1, max = 1 },
+		{ item = "Fang", chance = 0.3, min = 1, max = 1 },
+	},
+	DuneMummy = {
+		{ item = "Silk", chance = 0.6, min = 1, max = 2 },
+		{ item = "Bone", chance = 0.6, min = 1, max = 2 },
+		{ item = "GoldOre", chance = 0.3, min = 1, max = 1 },
+	},
+	ScarabBeetle = {
+		{ item = "GoldOre", chance = 0.3, min = 1, max = 1 },
+		{ item = "Claws", chance = 0.3, min = 1, max = 1 },
+	},
+	SandWyrm = {
+		{ item = "Fang", chance = 0.8, min = 1, max = 3 },
+		{ item = "GoldOre", chance = 0.5, min = 1, max = 2 },
+		{ item = "EssenceShard", chance = 0.5, min = 1, max = 1 },
+		{ item = "Bone", chance = 0.5, min = 1, max = 2 },
+	},
+	FrostfangWolf = {
+		{ item = "Pelt", chance = 1, min = 1, max = 1 },
+		{ item = "Fang", chance = 0.5, min = 1, max = 1 },
+		{ item = "FrostShard", chance = 0.3, min = 1, max = 1 },
+	},
+	WoollyTusker = {
+		{ item = "Wool", chance = 1, min = 2, max = 4 },
+		{ item = "Leather", chance = 0.7, min = 1, max = 2 },
+		{ item = "Horns", chance = 0.4, min = 1, max = 1 },
+	},
+	LumenOwl = {
+		{ item = "Feather", chance = 1, min = 1, max = 3 },
+		{ item = "Hallowlily", chance = 0.4, min = 1, max = 1 },
+		{ item = "EssenceShard", chance = 0.3, min = 1, max = 1 },
+	},
+	RotCentipede = {
+		{ item = "VenomSac", chance = 0.5, min = 1, max = 1 },
+		{ item = "PurpleGel", chance = 0.6, min = 1, max = 2 },
+		{ item = "CorruptedDirt", chance = 0.3, min = 1, max = 1 },
+		{ item = "Claws", chance = 0.3, min = 1, max = 1 },
+	},
+	AncientTreant = {
+		{ item = "Wood", chance = 1, min = 4, max = 8 },
+		{ item = "Stick", chance = 1, min = 2, max = 4 },
+		{ item = "Herb", chance = 0.6, min = 1, max = 2 },
+		{ item = "EssenceShard", chance = 0.5, min = 1, max = 2 },
+		{ item = "GoldOre", chance = 0.3, min = 1, max = 3 },
+	},
+	SandSphinx = {
+		{ item = "GoldOre", chance = 1, min = 3, max = 6 },
+		{ item = "EssenceShard", chance = 0.6, min = 1, max = 3 },
+		{ item = "Claws", chance = 0.4, min = 1, max = 2 },
+		{ item = "Bone", chance = 0.4, min = 1, max = 2 },
+	},
+	FrostTitan = {
+		{ item = "FrostShard", chance = 1, min = 3, max = 6 },
+		{ item = "Snow", chance = 1, min = 3, max = 6 },
+		{ item = "IronOre", chance = 0.5, min = 2, max = 4 },
+		{ item = "EssenceShard", chance = 0.5, min = 1, max = 2 },
+		{ item = "Shiverthorn", chance = 0.3, min = 1, max = 1 },
+	},
+	Seraph = {
+		{ item = "Feather", chance = 1, min = 2, max = 4 },
+		{ item = "SoulofLight", chance = 0.6, min = 1, max = 2 },
+		{ item = "Hallowlily", chance = 0.5, min = 1, max = 2 },
+		{ item = "MythrilOre", chance = 0.4, min = 2, max = 4 },
+		{ item = "EssenceShard", chance = 0.6, min = 2, max = 3 },
+	},
+	MireHydra = {
+		{ item = "GreenScale", chance = 1, min = 3, max = 6 },
+		{ item = "VenomSac", chance = 0.8, min = 1, max = 2 },
+		{ item = "Fang", chance = 0.6, min = 1, max = 3 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 2 },
+	},
+	CaveTroll = {
+		{ item = "Leather", chance = 1, min = 2, max = 4 },
+		{ item = "IronOre", chance = 0.8, min = 3, max = 6 },
+		{ item = "Coal", chance = 0.6, min = 2, max = 4 },
+		{ item = "Bone", chance = 0.5, min = 1, max = 3 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 2 },
+	},
+	MeadowHare = {
+		{ item = "Leather", chance = 0.5, min = 1, max = 1 },
+		{ item = "Pelt", chance = 0.25, min = 1, max = 1 },
+	},
+	Bumblebee = {
+		{ item = "Wax", chance = 0.4, min = 1, max = 1 },
+		{ item = "Stinger", chance = 0.3, min = 1, max = 1 },
+		{ item = "HoneyBottle", chance = 0.15, min = 1, max = 1 },
+	},
+	BogFrog = {
+		{ item = "Gel", chance = 0.5, min = 1, max = 2 },
+		{ item = "Waterleaf", chance = 0.25, min = 1, max = 1 },
+	},
+	Mosquito = {
+		{ item = "BloodSac", chance = 0.35, min = 1, max = 1 },
+		{ item = "Stinger", chance = 0.3, min = 1, max = 1 },
+	},
+	SandScorpion = {
+		{ item = "Stinger", chance = 0.6, min = 1, max = 1 },
+		{ item = "VenomSac", chance = 0.3, min = 1, max = 1 },
+		{ item = "Claws", chance = 0.25, min = 1, max = 1 },
+	},
+	Penguin = {
+		{ item = "Feather", chance = 0.8, min = 1, max = 2 },
+		{ item = "Snow", chance = 0.4, min = 1, max = 2 },
+	},
+	Pixie = {
+		{ item = "PixieDust", chance = 0.8, min = 1, max = 2 },
+		{ item = "Hallowlily", chance = 0.2, min = 1, max = 1 },
+	},
+	RotGrub = {
+		{ item = "RottenChunk", chance = 0.7, min = 1, max = 1 },
+		{ item = "PurpleGel", chance = 0.4, min = 1, max = 1 },
+		{ item = "CorruptedDirt", chance = 0.25, min = 1, max = 1 },
+	},
+	BloodTick = {
+		{ item = "BloodSac", chance = 0.6, min = 1, max = 1 },
+		{ item = "FleshChunk", chance = 0.4, min = 1, max = 1 },
+	},
+	PillBug = {
+		{ item = "CrabShell", chance = 0.35, min = 1, max = 1 },
+		{ item = "Coal", chance = 0.3, min = 1, max = 2 },
+		{ item = "IronOre", chance = 0.2, min = 1, max = 1 },
+	},
+	GlowMoth = {
+		{ item = "MushroomGlowing", chance = 0.5, min = 1, max = 1 },
+		{ item = "PixieDust", chance = 0.3, min = 1, max = 1 },
+		{ item = "Silk", chance = 0.3, min = 1, max = 1 },
+	},
+	EmberBeetle = {
+		{ item = "EmberDust", chance = 0.7, min = 1, max = 2 },
+		{ item = "MagmaShard", chance = 0.3, min = 1, max = 1 },
+		{ item = "Coal", chance = 0.3, min = 1, max = 1 },
+	},
+	CrystalMite = {
+		{ item = "Amethyst", chance = 0.35, min = 1, max = 1 },
+		{ item = "EssenceShard", chance = 0.3, min = 1, max = 1 },
+	},
+	StarSprite = {
+		{ item = "FallenStar", chance = 0.6, min = 1, max = 1 },
+		{ item = "EssenceShard", chance = 0.4, min = 1, max = 1 },
 	},
 	BlueSlime = {
 		{ item = "Gel", chance = 1, min = 1, max = 2 },
@@ -158,20 +460,9 @@ EnemyDrops.Tables = {
 		{ item = "CorruptedDirt", chance = 0.3, min = 1, max = 2 },
 		{ item = "EssenceShard", chance = 0.2, min = 1, max = 2 },
 	},
-	RabbicCleric = {
-		{ item = "Herb", chance = 0.7, min = 1, max = 3 },
-		{ item = "Hallowlily", chance = 0.3, min = 1, max = 1 },
-		{ item = "EssenceShard", chance = 0.25, min = 1, max = 2 },
-	},
 	FootedPiranha = {
 		{ item = "GreenScale", chance = 0.6, min = 1, max = 1 },
 		{ item = "Fang", chance = 0.3, min = 1, max = 1 },
-	},
-	BearidWizard = {
-		{ item = "Leather", chance = 1, min = 1, max = 3 },
-		{ item = "Pelt", chance = 0.5, min = 1, max = 2 },
-		{ item = "EssenceShard", chance = 0.3, min = 1, max = 2 },
-		{ item = "ManaPotion", chance = 0.1, min = 1, max = 1 },
 	},
 	PitDevil = {
 		{ item = "Leather", chance = 1, min = 1, max = 2 },
@@ -188,30 +479,6 @@ EnemyDrops.Tables = {
 		{ item = "Leather", chance = 0.7, min = 1, max = 2 },
 		{ item = "RottenChunk", chance = 0.5, min = 1, max = 2 },
 		{ item = "EssenceShard", chance = 0.35, min = 1, max = 2 },
-	},
-	OgreBrute = {
-		{ item = "Leather", chance = 1, min = 2, max = 4 },
-		{ item = "IronOre", chance = 0.3, min = 1, max = 2 },
-		{ item = "EssenceShard", chance = 0.2, min = 1, max = 2 },
-	},
-	CatMagician = {
-		{ item = "ManaPotion", chance = 0.4, min = 1, max = 1 },
-		{ item = "PurpleCloth", chance = 0.5, min = 1, max = 2 },
-		{ item = "EssenceShard", chance = 0.3, min = 1, max = 2 },
-	},
-	CatMagicianDecoy = {
-	},
-	GoatShaman = {
-		{ item = "Wool", chance = 0.8, min = 1, max = 3 },
-		{ item = "ManaPotion", chance = 0.3, min = 1, max = 1 },
-		{ item = "Shiverthorn", chance = 0.4, min = 1, max = 2 },
-		{ item = "EssenceShard", chance = 0.25, min = 1, max = 2 },
-	},
-	TigerBlademaster = {
-		{ item = "Leather", chance = 1, min = 1, max = 3 },
-		{ item = "Claws", chance = 0.4, min = 1, max = 1 },
-		{ item = "GoldOre", chance = 0.25, min = 1, max = 2 },
-		{ item = "EssenceShard", chance = 0.3, min = 1, max = 2 },
 	},
 	ZombieRat = {
 		{ item = "RottenChunk", chance = 0.5, min = 1, max = 1 },
@@ -249,12 +516,6 @@ EnemyDrops.Tables = {
 		{ item = "DarkHorns", chance = 0.35, min = 1, max = 1 },
 		{ item = "EssenceShard", chance = 0.3, min = 1, max = 2 },
 	},
-	WerewolfLord = {
-		{ item = "Leather", chance = 1, min = 2, max = 3 },
-		{ item = "DarkPelt", chance = 0.75, min = 1, max = 2 },
-		{ item = "Claws", chance = 0.4, min = 1, max = 1 },
-		{ item = "EssenceShard", chance = 0.35, min = 1, max = 2 },
-	},
 	Beagle = {
 		{ item = "Pelt", chance = 0.6, min = 1, max = 1 },
 	},
@@ -271,11 +532,6 @@ EnemyDrops.Tables = {
 		{ item = "GreenScale", chance = 0.7, min = 1, max = 1 },
 		{ item = "Claws", chance = 0.25, min = 1, max = 1 },
 	},
-	CatMonk = {
-		{ item = "BlueCloth", chance = 0.5, min = 1, max = 2 },
-		{ item = "ManaPotion", chance = 0.2, min = 1, max = 1 },
-		{ item = "EssenceShard", chance = 0.25, min = 1, max = 2 },
-	},
 	Cannon = {
 		{ item = "Coal", chance = 1, min = 2, max = 4 },
 		{ item = "IronOre", chance = 0.4, min = 1, max = 2 },
@@ -291,11 +547,6 @@ EnemyDrops.Tables = {
 		{ item = "RottenChunk", chance = 0.5, min = 1, max = 2 },
 		{ item = "EssenceShard", chance = 0.25, min = 1, max = 2 },
 	},
-	LemurianWarrior = {
-		{ item = "Pelt", chance = 0.8, min = 1, max = 2 },
-		{ item = "Leather", chance = 0.4, min = 1, max = 2 },
-		{ item = "EssenceShard", chance = 0.25, min = 1, max = 2 },
-	},
 	AxeGolem = {
 		{ item = "Wood", chance = 1, min = 2, max = 4 },
 		{ item = "Stick", chance = 0.5, min = 1, max = 3 },
@@ -308,6 +559,23 @@ EnemyDrops.Tables = {
 		{ item = "GoldOre", chance = 0.5, min = 2, max = 5 },
 	},
 }
+
+-- Accessories: each Shared.Accessories.AccessoryCatalog `drops` row is one
+-- more line in that enemy's table.
+do
+	local Shared = script.Parent:WaitForChild("Shared")
+	local AccessoryCatalog = require(Shared:WaitForChild("Accessories"):WaitForChild("AccessoryCatalog"))
+	for _, entry in ipairs(AccessoryCatalog.Entries) do
+		for _, drop in ipairs(entry.drops or {}) do
+			local rows = EnemyDrops.Tables[drop[1]]
+			if not rows then
+				rows = {}
+				EnemyDrops.Tables[drop[1]] = rows
+			end
+			table.insert(rows, { item = entry.id, chance = drop[2], min = 1, max = 1, accessory = true })
+		end
+	end
+end
 
 function EnemyDrops.roll(enemyName: string, random: Random): { { item: string, amount: number } }
 	local rows = EnemyDrops.Tables[enemyName]

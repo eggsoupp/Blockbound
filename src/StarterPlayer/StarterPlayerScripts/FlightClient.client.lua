@@ -35,8 +35,10 @@
 	  (more on a boost or a dive, back when reversing) and banks into turns
 	  and strafes.
 
-	Hovering bobs gently. Take-off starts with a lift, so it reads as a wing
-	beat rather than a switch. The field of view widens with speed, and two
+	Hovering bobs gently. Take-off is a launch (WingParticles.Launch): the
+	body hangs and rocks back while the wings wind up, then their downstroke
+	throws it up (and along the move input) with a kick of field of view and
+	a whoosh, and momentum eases the burst into normal flight. The field of view widens with speed, and two
 	wind wisps (the slash pack's wind texture, as the dash streak uses) stream
 	off the shoulders at cruising speed.
 
@@ -55,8 +57,10 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Sounds = require(Shared:WaitForChild("Audio"):WaitForChild("Sounds"))
 local MenuState = require(Shared:WaitForChild("UI"):WaitForChild("MenuState"))
+local CameraFov = require(Shared.UI:WaitForChild("CameraFov"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local WingParticles = require(Shared:WaitForChild("Flight"):WaitForChild("WingParticles"))
+local Launch = WingParticles.Launch
 
 local player = Players.LocalPlayer
 
@@ -80,7 +84,6 @@ local FLIGHT = {
 	glide = 1.5, -- the same once the input lets go: a coast, not a stop
 	pitchSteer = 0.9, -- how much looking up/down turns forward flight into a climb/dive
 	pitchDeadzone = 0.18, -- camera look Y inside which forward flight stays level
-	takeoffLift = 18, -- upward speed of the first wing beat, eased away
 	doubleTap = 0.3, -- seconds between the two jump taps
 	landGrace = 0.5, -- seconds after take-off before the ground can land you
 	landProbe = 0.9, -- studs below the feet that count as touching down
@@ -96,7 +99,7 @@ local FLIGHT = {
 	turnResponsiveness = 12,
 	bobHeight = 0.35, -- studs, while hovering
 	bobRate = 0.55, -- cycles per second
-	fovBase = 70,
+	-- The resting FOV is the player's setting (Shared.UI.CameraFov).
 	fovBoost = 14, -- added at full boost
 	beatLift = 3, -- studs/s of lift per unit of WingPulse: the body rises on each downstroke
 	trailSpeed = 0.85, -- fraction of cruise above which the wisps show
@@ -325,7 +328,7 @@ local function stopFlight()
 		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	end
 
-	easeFov(if character:GetAttribute("Sprinting") == true then 80 else FLIGHT.fovBase)
+	easeFov(if character:GetAttribute("Sprinting") == true then CameraFov.sprint() else CameraFov.base())
 end
 
 local function startFlight()
@@ -342,8 +345,9 @@ local function startFlight()
 	attachment.Name = "FlightAttachment"
 	attachment.Parent = root
 
+	-- The wings wind up first (LAUNCH): the body hangs, a fall is caught.
 	local start = root.AssemblyLinearVelocity
-	local initial = Vector3.new(start.X, math.max(start.Y, FLIGHT.takeoffLift), start.Z)
+	local initial = Vector3.new(start.X * 0.5, Launch.hang, start.Z * 0.5)
 
 	local velocity = Instance.new("LinearVelocity")
 	velocity.Name = "Flight"
@@ -391,6 +395,8 @@ local function startFlight()
 		wisps = makeWisps(root),
 		wanted = initial,
 		startedAt = os.clock(),
+		launchAt = os.clock() + Launch.windup,
+		launched = false,
 		yaw = yawOf(facing),
 		bank = 0,
 		lean = 0,
@@ -495,6 +501,20 @@ local function step(dt)
 	local height = current.wanted.Y + (wanted.Y - current.wanted.Y) * (1 - math.exp(-FLIGHT.response * dt))
 	current.wanted = Vector3.new(eased.X, math.max(height, sinkCap), eased.Z)
 
+	-- LAUNCH: hang while the wings wind up, then the downstroke throws the body
+	-- up (and along the move input); momentum above eases the burst away.
+	if not current.launched then
+		if os.clock() < current.launchAt then
+			current.wanted = Vector3.new(current.wanted.X, Launch.hang, current.wanted.Z)
+		else
+			current.launched = true
+			local flat = Vector3.new(current.wanted.X, 0, current.wanted.Z)
+			current.wanted = flat + Vector3.yAxis * Launch.lift + steer * Launch.push
+			camera.FieldOfView += Launch.fovKick
+			Sounds.play("ability.whoosh")
+		end
+	end
+
 	-- A dash (WeaponClient) pushes the root itself; stand aside for it and pick
 	-- up from wherever it leaves the body.
 	if root:FindFirstChild("Dash") then
@@ -540,7 +560,10 @@ local function step(dt)
 	else
 		lean = -FLIGHT.backLean * math.clamp(-ahead / FLIGHT.cruise, 0, 1)
 	end
-	current.lean += (lean - current.lean) * (1 - math.exp(-5 * dt))
+	if not current.launched then
+		lean = Launch.lean -- rocked back under the raised wings
+	end
+	current.lean += (lean - current.lean) * (1 - math.exp(-(if current.launched then 5 else 20) * dt))
 
 	current.align.CFrame = CFrame.lookAt(Vector3.zero, facing)
 		* CFrame.Angles(-math.rad(current.lean), 0, 0)
@@ -558,7 +581,7 @@ local function step(dt)
 	-- Field of view and wisps by speed.
 	local speedNow = velocity.Magnitude
 	local rush = math.clamp((speedNow - FLIGHT.cruise * 0.6) / (FLIGHT.boost - FLIGHT.cruise * 0.6), 0, 1)
-	local fov = FLIGHT.fovBase + FLIGHT.fovBoost * rush
+	local fov = CameraFov.base() + FLIGHT.fovBoost * rush
 	camera.FieldOfView += (fov - camera.FieldOfView) * (1 - math.exp(-4 * dt))
 	local streaming = speedNow > FLIGHT.cruise * FLIGHT.trailSpeed
 	for _, wisp in ipairs(current.wisps) do

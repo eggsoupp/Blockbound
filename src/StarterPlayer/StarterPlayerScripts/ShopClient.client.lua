@@ -476,11 +476,12 @@ RunService.RenderStepped:Connect(function()
 	ring.Visible = window.Visible
 end)
 
-game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, triggeringPlayer)
-	if triggeringPlayer ~= player or prompt.Name ~= "StarfallShop" then return end
-	local hub = workspace:FindFirstChild("StarfallHub")
-	if not hub or not prompt:IsDescendantOf(hub.StarfallMerchant) then return end
+-- Opened from the Starfall Merchant's dialogue (StarterPlayerScripts.VillageDialogue).
+require(UI:WaitForChild("VillageWindows")).on("AspectShop", function()
 	window.Visible = true
 	status.Text = ""
 	refresh()
 end)
+
+-- An open menu while it shows (no movement lock): see VillageWindows.track.
+require(UI:WaitForChild("VillageWindows")).track("AspectShop", window)

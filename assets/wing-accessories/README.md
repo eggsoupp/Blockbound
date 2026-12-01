@@ -65,10 +65,7 @@ your character. For a target whose forward direction is -Z, turn the entire rig
 different scales to individual bones. `L_` and `R_` designate negative/positive
 source X respectively; rename sides if your destination convention differs.
 
-These are authoring assets. They have not been uploaded or connected to Roblox's
-equipment or flight scripts. Importer behavior in Roblox/Blender has not been
-tested in those applications. Bone names, texture, transforms and skinning are
-contained in each GLB; no external textures are required.
+Roblox uses the seven Motor6D rigs in `roblox/WingAssets.rbxm`, synced by Rojo into ReplicatedStorage.WingAssets. The meshes are revision 3 of group asset 107425431430490. At the in-game scale of 0.05 studs per voxel, their original rest spans are Angel 6.95, Bat 6.85, Demon 7.45, Fairy 5.25, Flame 6.95, Frost 6.85, and Leaf 6.75 studs.
 
 ## Review and validation
 

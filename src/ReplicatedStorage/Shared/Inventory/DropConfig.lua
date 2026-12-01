@@ -55,7 +55,31 @@ DropConfig.OwnerSeconds = 10
 
 DropConfig.DespawnSeconds = 300
 
--- A ceiling on drops in the world at once. Past it the oldest goes.
+-- A ceiling on drops in the world at once. Past it the oldest goes, chest
+-- loot last of all: that only ever pays once.
 DropConfig.MaxDrops = 300
+
+--[[
+	What comes out of a world chest (ServerScriptService.WorldChests). It
+	jumps out and has to be seen lying on the floor: you walk onto it, so it
+	is taken from nearer than an ordinary drop, and it waits longer.
+]]
+DropConfig.Chest = {
+	-- How close you come before it opens, across and up or down, in studs.
+	TriggerRadius = 9,
+	TriggerHeight = 6.5,
+	-- Locked while any hostile creature is alive this close to it (studs):
+	-- the structure's guards first have to be beaten.
+	GuardRadius = 56,
+	-- How often a locked chest says so to someone standing at it.
+	LockedNoticeSeconds = 3,
+	LidSeconds = 0.3,
+	-- Between one item leaving and the next.
+	StaggerSeconds = 0.12,
+	FlightSeconds = 0.55,
+	ArcHeight = 4.5,
+	PickupRadius = 4.5,
+	DespawnSeconds = 600,
+}
 
 return DropConfig

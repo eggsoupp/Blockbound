@@ -62,9 +62,9 @@ local spawnStation
 -- See StationService.setChangeListener.
 local changeListener = nil
 
-local function notifyChanged()
+local function notifyChanged(blockX, blockZ)
 	if changeListener then
-		changeListener()
+		changeListener(blockX, blockZ)
 	end
 end
 
@@ -241,6 +241,57 @@ local function buildStandIn(def)
 	return model
 end
 
+--[[
+	A storage chest's stand-in, until its voxel model is in
+	TerrainAssets.Stations: a body, a lid, corner bands and a latch in the
+	tier's `appearance` colours, front +Z, pivot at the middle of the bottom.
+	`open` stands the lid up behind, hinged on the back edge, which is what
+	ChestServer swaps in while somebody has the chest open. Plain and
+	unlit on purpose: the open world's loot chests shine and wear a biome
+	stripe, and a storage chest should never be mistaken for one.
+]]
+local function buildChestStandIn(def, open)
+	local appearance = def.appearance or {}
+	local wood = appearance.color or Color3.fromRGB(122, 84, 46)
+	local trim = appearance.topColor or wood
+	local material = appearance.material or Enum.Material.WoodPlanks
+	local width, height, depth, lid = 3.2, 1.9, 2.3, 0.8
+
+	local model = Instance.new("Model")
+	model.Name = def.id .. (if open then "Open" else "")
+	local function part(name, size, cframe, color, partMaterial)
+		local piece = Instance.new("Part")
+		piece.Name = name
+		piece.Size = size
+		piece.CFrame = cframe
+		piece.Color = color
+		piece.Material = partMaterial or material
+		piece.Anchored = true
+		piece.TopSurface = Enum.SurfaceType.Smooth
+		piece.BottomSurface = Enum.SurfaceType.Smooth
+		piece.Parent = model
+		return piece
+	end
+
+	part("Body", Vector3.new(width, height, depth), CFrame.new(0, height / 2, 0), wood)
+	-- The lid about its back edge: shut it lies on the body, open it stands
+	-- up 100 degrees back.
+	local hinge = CFrame.new(0, height, -depth / 2) * CFrame.Angles(if open then -math.rad(100) else 0, 0, 0)
+	part("Lid", Vector3.new(width, lid, depth), hinge * CFrame.new(0, lid / 2, depth / 2), wood:Lerp(trim, 0.35))
+	for _, side in ipairs({ -1, 1 }) do
+		local x = side * (width / 2 - 0.3)
+		part("Band", Vector3.new(0.25, height + 0.02, depth + 0.1), CFrame.new(x, height / 2, 0), trim, Enum.Material.Metal)
+		part("LidBand", Vector3.new(0.25, lid + 0.1, depth + 0.1), hinge * CFrame.new(x, lid / 2, depth / 2), trim, Enum.Material.Metal)
+	end
+	part("Latch", Vector3.new(0.5, 0.55, 0.15), hinge * CFrame.new(0, 0.05, depth + 0.07), trim, Enum.Material.Metal)
+	if open then
+		-- The inside, so an open chest is not a box with a lid on its back.
+		part("Inside", Vector3.new(width - 0.3, 0.1, depth - 0.3), CFrame.new(0, height - 0.12, 0), wood:Lerp(Color3.new(0, 0, 0), 0.45))
+	end
+	model.WorldPivot = CFrame.identity
+	return model
+end
+
 local function getTemplate(def)
 	local cached = templateCache[def.id]
 	if cached ~= nil then
@@ -257,7 +308,7 @@ local function getTemplate(def)
 		end
 	end
 
-	local template = authored or buildStandIn(def)
+	local template = authored or (if def.storage then buildChestStandIn(def, false) else buildStandIn(def))
 	templateCache[def.id] = template
 	return template
 end
@@ -466,7 +517,8 @@ function StationService.place(player, blockX, by, blockZ, stationId)
 			return false, if o == Vector3.zero then "Cell occupied" else "Not enough room"
 		end
 		-- The same spawn zones a block obeys (Shared.Terrain.WorldZones).
-		local allowed, zoneReason = TerrainManager:CheckBuildZone(x, y, z)
+		-- On an island, also whether its owner lets this player build.
+		local allowed, zoneReason = TerrainManager:CheckBuildZone(x, y, z, player)
 		if not allowed then
 			return false, zoneReason
 		end
@@ -480,7 +532,7 @@ function StationService.place(player, blockX, by, blockZ, stationId)
 		-- In the open world this chunk now has something to clear away once
 		-- it is abandoned; see removeInChunk.
 		TerrainManager:NoteChange(blockX, blockZ)
-		notifyChanged()
+		notifyChanged(blockX, blockZ)
 	end
 	return ok, reason
 end
@@ -553,7 +605,8 @@ function StationService.exportAll()
 end
 
 --[[
-	Called with no arguments whenever a player places or picks up a station.
+	Called whenever a player places or picks up a station, or a chest's
+	contents change, with the block column it stands in (blockX, blockZ).
 	Restores do not count: they change nothing that is not already saved.
 ]]
 function StationService.setChangeListener(listener)
@@ -657,6 +710,16 @@ end
 local function buildStorage(def, blockX, by, blockZ, facing, key)
 	local closed = asModel(getTemplate(def):Clone())
 	local openTemplate = getAuthored(def.openModel)
+	if not openTemplate and not getAuthored(def.modelSource or def.id) then
+		-- No models at all: the stand-in's own open look. (An authored closed
+		-- model with no open one keeps its lid shut rather than pairing with
+		-- a stand-in.)
+		openTemplate = templateCache[def.openModel or (def.id .. "Open")]
+		if not openTemplate then
+			openTemplate = buildChestStandIn(def, true)
+			templateCache[def.openModel or (def.id .. "Open")] = openTemplate
+		end
+	end
 	local open = openTemplate and asModel(openTemplate:Clone()) or nil
 
 	local turn = CFrame.Angles(0, (facing or 0) * math.pi / 2, 0)
@@ -801,13 +864,18 @@ function spawnStation(def, blockX, by, blockZ, ownerUserId, items, facing)
 		prepareParts(instance, key)
 
 		if instance:IsA("Model") then
-			-- Centre the model's BOUNDING BOX on the cell rather than its
-			-- pivot. An authored model can have its pivot anywhere, and the
-			-- stand-in's is on its table top; either way what should line up
-			-- with the grid is the shape, not the origin someone happened to
-			-- build it around.
-			local bounds = instance:GetBoundingBox()
-			instance:PivotTo(instance:GetPivot() + (centre - bounds.Position))
+			-- Turned to face its placer (front +Z), then its BOUNDING BOX
+			-- centred across the cell and stood on the cell's floor rather
+			-- than its pivot. An authored model can have its pivot anywhere,
+			-- and the stand-in's is on its table top; either way what should
+			-- line up with the grid is the shape, not the origin someone
+			-- happened to build it around. A model shorter than the cell
+			-- (an anvil, a voxel workbench) rests on the floor, not mid-air.
+			local pivot = instance:GetPivot()
+			instance:PivotTo(CFrame.new(pivot.Position) * CFrame.Angles(0, facing * math.pi / 2, 0) * pivot.Rotation)
+			local bounds, size = instance:GetBoundingBox()
+			local seat = Vector3.new(centre.X, by * STUD_SIZE + size.Y / 2, centre.Z)
+			instance:PivotTo(instance:GetPivot() + (seat - bounds.Position))
 		else
 			instance.CFrame = CFrame.new(centre)
 		end
@@ -831,8 +899,11 @@ function spawnStation(def, blockX, by, blockZ, ownerUserId, items, facing)
 		prompt.HoldDuration = 0
 		prompt.RequiresLineOfSight = false
 		prompt.MaxActivationDistance = def.useRange
+		-- Drawn by InteractClient (ground ring + label), never Roblox's own.
+		prompt.Style = Enum.ProximityPromptStyle.Custom
 		prompt:SetAttribute(idAttribute, def.id)
 		prompt.Parent = promptParent
+		CollectionService:AddTag(prompt, "Interact")
 	end
 
 	instance.Parent = worldFolder
@@ -915,9 +986,14 @@ function StationService.tryBreak(player, target)
 		return false, nil, "not_empty"
 	end
 
+	-- On somebody else's island, only with their say-so.
+	if not TerrainManager:MayEdit(player, station.x, station.z) then
+		return false, nil, "no_permission"
+	end
+
 	unregister(station)
 	destroyStation(station)
-	notifyChanged()
+	notifyChanged(station.x, station.z)
 
 	return true, station.stationId
 end
@@ -949,9 +1025,17 @@ end
 	Something about a station changed that a save should keep - a chest's
 	contents. Marks the island unsaved, exactly as placing one does.
 ]]
-function StationService.markChanged()
-	notifyChanged()
+function StationService.markChanged(station)
+	if station then
+		notifyChanged(station.x, station.z)
+	else
+		notifyChanged()
+	end
 end
+
+-- Removes every station standing in a chunk, with nothing handed back: for
+-- an island being cleared out of its plot once it has been saved.
+StationService.removeInChunk = removeInChunk
 
 --[[
 	Is this player standing close enough to a live station of the given type?

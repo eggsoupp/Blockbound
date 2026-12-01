@@ -36,6 +36,8 @@
 	negated), so "*UpperArm" covers both arms.
 ]]
 
+local Gait = require(script.Parent.Gait)
+
 local Player = {}
 
 local RAD = math.pi / 180
@@ -195,6 +197,7 @@ function Player.rig(spec)
 			rig.model = model
 			rig.scale = if model then model:GetScale() else 1
 			rig.out = {}
+			rig.springs = rig.springs or {}
 			if spec.setup then
 				spec.setup(rig)
 			end
@@ -203,6 +206,16 @@ function Player.rig(spec)
 		animate = function(rig, ctx)
 			local out = rig.out
 			table.clear(out)
+			-- CreatureFX eases every joint toward this frame's pose and writes
+			-- the eased value itself, so it hands over `rig.goal` (joint ->
+			-- CFrame) to be filled instead: writing each Transform here only for
+			-- it to be read back and overwritten in the same frame was two of
+			-- the three property accesses per joint. The Bestiary has no goal
+			-- table and is posed directly, as before.
+			local goal = rig.goal
+			if goal then
+				table.clear(goal)
+			end
 			spec.base(rig, ctx, out)
 
 			local clip = spec.moves and spec.moves[ctx.pose]
@@ -217,11 +230,41 @@ function Player.rig(spec)
 					clip.extra(out, t, ctx, rig)
 				end
 			end
+			-- After the clip, so planted feet answer the body the clip
+			-- actually poses (a rear, a crouch); `clip` says which joints
+			-- it took over.
+			if spec.post then
+				spec.post(rig, ctx, out, clip)
+			end
+			-- Weight for the rigs that do not walk on Gait.walker (it does this
+			-- itself and sets rig.surge): a lean into a start and back on a stop,
+			-- and a sink on landing that springs back.
+			local dt = ctx.dt or 0
+			if not rig.surge and dt > 0 then
+				local speed = ctx.speed or 0
+				local accel = (speed - (rig.lastSpeed or speed)) / math.max(dt, 1 / 240)
+				rig.lastSpeed = speed
+				local lean = Gait.spring(rig, "weight", math.clamp(accel * 0.5, -6, 6), 2.5, 0.55, dt)
+				local land = Gait.spring(rig, "land", 0, 2.5, 0.45, dt)
+				local fall = ctx.vy or 0
+				if (rig.falling or 0) < -12 and fall > -3 then
+					rig.springs.land.v -= math.clamp((-(rig.falling or 0) - 10) * 0.2, 0, 5)
+				end
+				rig.falling = fall
+				Player.add(out, "Root", { -lean, 0, 0, 0, land, 0 })
+			end
 
 			local scale = rig.scale
-			for name, joint in pairs(rig.joints) do
-				local v = out[name]
-				joint.Transform = if v then toCFrame(v, scale) else CFrame.identity
+			if goal then
+				for name, joint in pairs(rig.joints) do
+					local v = out[name]
+					goal[joint] = if v then toCFrame(v, scale) else CFrame.identity
+				end
+			else
+				for name, joint in pairs(rig.joints) do
+					local v = out[name]
+					joint.Transform = if v then toCFrame(v, scale) else CFrame.identity
+				end
 			end
 		end,
 	}
